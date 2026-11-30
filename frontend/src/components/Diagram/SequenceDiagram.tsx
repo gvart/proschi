@@ -457,11 +457,18 @@ export default function SequenceDiagram({
    */
   const toolbarAt = (() => {
     if (!focused) return { left: 0, beside: true };
-    const right = focused.x1 === focused.x2 ? focused.x1 + SEQ.loop + 8 + focused.labelWidth + SEQ.labelChrome + 14 : Math.max(focused.x1, focused.x2) + 14;
-    if (right + toolbarWidth <= span - 4) return { left: right, beside: true };
-    const left = Math.min(focused.x1, focused.x2) - 14 - toolbarWidth;
-    if (left >= 4 - offset && focused.x1 !== focused.x2) return { left, beside: true };
-    const centre = focused.x1 === focused.x2 ? focused.x1 + SEQ.loop + 40 : (focused.x1 + focused.x2) / 2;
+    const self = focused.x1 === focused.x2;
+    const [lo, hi] = [Math.min(focused.x1, focused.x2), Math.max(focused.x1, focused.x2)];
+    // Clear of the arrow, its label, and the label's field while it is edited (as wide as editBox below draws it).
+    let end = self ? focused.x1 + SEQ.loop + 8 + focused.labelWidth + SEQ.labelChrome : hi;
+    if (editing?.line === focused.step.line) end = Math.max(end, lo + 6 + Math.max(260, self ? SEQ.loop + focused.labelWidth + SEQ.labelChrome + 24 : hi - lo - 12));
+    // Inside the frames the step is in: it never lies across their borders.
+    const around = layout.frames.filter((f) => f.y < focused.y && focused.y < f.y + f.height);
+    const maxRight = Math.min(span - 4, ...around.map((f) => f.x + f.width - 6));
+    const minLeft = Math.max(4 - offset, ...around.map((f) => f.x + 6));
+    if (end + 14 + toolbarWidth <= maxRight) return { left: end + 14, beside: true };
+    if (!self && lo - 14 - toolbarWidth >= minLeft) return { left: lo - 14 - toolbarWidth, beside: true };
+    const centre = self ? focused.x1 + SEQ.loop + 40 : (lo + hi) / 2;
     return { left: Math.max(4 - offset, Math.min(span - toolbarWidth - 4, centre - toolbarWidth / 2)), beside: false };
   })();
   // Whether the rows make room for it follows where it fits (which the rows' room never changes: it is sideways).
@@ -897,7 +904,7 @@ export default function SequenceDiagram({
           layout.adds.map((a) => {
             const index = layout.slots.find((s) => sameSlot(s.slot, a.slot))?.index ?? 0;
             const par = a.slot.kind === 'par';
-            const label = par ? 'Add alongside' : a.slot.kind === 'scenario' ? `Add a step to ${a.slot.name}` : 'Add step';
+            const label = par ? 'Add alongside' : a.slot.kind === 'scenario' ? `Add step to ${a.slot.name}` : 'Add step';
             return (
               <button
                 key={slotKey(a.slot)}
@@ -912,7 +919,7 @@ export default function SequenceDiagram({
                 <span className="grid h-4 w-4 place-items-center rounded-full border-bw-1 border-current">
                   <Plus size={10} aria-hidden="true" />
                 </span>
-                {par ? 'Add alongside' : 'Add step'}
+                {label}
               </button>
             );
           })}

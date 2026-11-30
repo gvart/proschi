@@ -300,12 +300,13 @@ export default function StepLabelField({
           } else if (e.key === 'Enter' && expanded && index >= 0 && withStart(value, rows[index].insert).trim() !== value.trim()) {
             e.preventDefault();
             choose(rows[index]);
-          } else if (onKeyDown) {
-            onKeyDown(e);
           } else if (e.key === 'Escape' && expanded) {
+            // The first Escape closes the list, keeping what is typed; the next is the owner's.
             e.preventDefault();
             e.stopPropagation();
             setOpen(false);
+          } else if (onKeyDown) {
+            onKeyDown(e);
           }
         }}
         placeholder={kind === 'response' ? 'Pick or type the answer' : 'Pick or type an operation'}

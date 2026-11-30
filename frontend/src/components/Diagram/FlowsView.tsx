@@ -72,8 +72,11 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
 interface FlowsScrollerProps {
   /** The sequence diagram, given the width it has to fit its lanes in (the view's). */
   children: (fit: number | undefined) => ReactNode;
-  /** Floats over the diagram's bottom right corner (the architecture map), and keeps clear of the selected step. */
-  float?: ReactNode;
+  /**
+   * Floats over the diagram's bottom right corner (the architecture map), and keeps clear of the diagram: to the top
+   * corner while the bottom one is busy; `crowded` while both are, so it can tuck itself away.
+   */
+  float?: (crowded: boolean) => ReactNode;
 }
 
 /** The sticky lane headers' strip (SequenceDiagram's HEADER): what floats up goes under it. */
@@ -114,8 +117,12 @@ export function FlowsScroller({ children, float }: FlowsScrollerProps) {
     return () => observer.disconnect();
   }, [floats]);
 
-  // Up in the top corner while what is being worked on (the selected step, the draft of a new one) is under the bottom corner.
+  // Up in the top corner while the bottom one has the diagram under it (its steps and controls, what is being worked
+  // on); crowded while both do. Measured at its full size (the last it had uncrowded), so a tucked one doesn't flip back.
   const [up, setUp] = useState(false);
+  const [crowded, setCrowded] = useState(false);
+  const full = useRef<{ width: number; height: number }>(undefined);
+  const crowdedRef = useRef(false);
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || !floats) return;
@@ -123,12 +130,21 @@ export function FlowsScroller({ children, float }: FlowsScrollerProps) {
     const check = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const box = floatRef.current?.getBoundingClientRect();
-        if (!box) return;
+        const now = floatRef.current?.getBoundingClientRect();
+        if (!now) return;
+        if (!crowdedRef.current) full.current = { width: now.width, height: now.height };
+        const box = full.current ?? { width: now.width, height: now.height };
         const s = scroller.getBoundingClientRect();
-        const bottom = { left: box.left, right: box.right, top: s.top + scroller.clientHeight - GAP - box.height, bottom: s.top + scroller.clientHeight - GAP };
-        const work = [...scroller.querySelectorAll<HTMLElement>('[role="option"][aria-selected="true"], [role="dialog"], [data-step-toolbar], [data-label-editor], [data-card], [data-draft]')].map((el) => el.getBoundingClientRect());
-        setUp(work.some((w) => w.left < bottom.right && w.right > bottom.left && w.top < bottom.bottom && w.bottom > bottom.top));
+        const right = s.left + scroller.clientWidth - GAP;
+        const corner = (top: number) => ({ left: right - box.width, right, top, bottom: top + box.height });
+        const bottom = corner(s.top + scroller.clientHeight - GAP - box.height);
+        const top = corner(s.top + LANE_HEADERS + GAP);
+        const work = [...scroller.querySelectorAll<HTMLElement>('[role="option"], [role="dialog"], [data-step-toolbar], [data-label-editor], [data-card], [data-draft], [data-add-row], [data-frame-title]')].map((el) => el.getBoundingClientRect());
+        const busy = (c: ReturnType<typeof corner>) => work.some((w) => w.left < c.right && w.right > c.left && w.top < c.bottom && w.bottom > c.top);
+        const [low, high] = [busy(bottom), busy(top)];
+        setUp(low && !high);
+        crowdedRef.current = low && high;
+        setCrowded(low && high);
       });
     };
     check();
@@ -160,7 +176,7 @@ export function FlowsScroller({ children, float }: FlowsScrollerProps) {
           className="absolute z-30"
           style={{ right: (size?.bar ?? 0) + GAP, ...(up ? { top: LANE_HEADERS + GAP } : { bottom: (size?.barBottom ?? 0) + GAP }) }}
         >
-          {float}
+          {float(crowded)}
         </div>
       )}
     </div>

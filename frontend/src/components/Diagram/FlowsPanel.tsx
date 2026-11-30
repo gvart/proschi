@@ -177,11 +177,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setNews(text);
     setToast({ text, undo, at: Date.now() });
   };
+  /** The pointer or the focus on the toast: it stays while it is read. */
+  const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toastHeld) return;
     const timer = setTimeout(() => setToast(undefined), 5000);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastHeld]);
   /** The empty use case whose ready draft was put away: it waits for its Add step, not drafted again at once. */
   const [putAway, setPutAway] = useState<string>();
   /** The step being drafted on the diagram: where (and how many messages are drawn before it), its kind when chosen, how many it chained. Its ends are `pick`. */
@@ -274,6 +276,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     ];
     const next = [...lines, ...replies].sort((a, b) => b - a).reduce((text, line) => removeStep(text, line), source);
     const index = drawn.findIndex((d) => d.line === list[0].line);
+    // The last step gone, the use case waits for its Add step: no draft of its own right after a delete.
+    setPutAway(current);
     const what = list.length > 1 ? `${list.length} steps` : `Step ${index + 1}`;
     notify(replies.length ? `${what} and ${replies.length > 1 ? 'their replies' : 'its reply'} deleted.` : `${what} deleted.`, true);
     commit({ source: next }, (after) => {
@@ -564,6 +568,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     return true;
   };
 
+  /** The step drawn after the selected one, when the two can run at the same time (neither is in a par block yet). */
+  const nextAlone = (() => {
+    if (!chosen || !outline || inParallel(outline.items, chosen.line)) return undefined;
+    const next = drawn[drawn.findIndex((d) => d.line === chosen.line) + 1];
+    const same = (line: number) => JSON.stringify(setOfStep(outline.items, line) ?? null);
+    return next && !inParallel(outline.items, next.line) && same(next.line) === same(chosen.line) ? next : undefined;
+  })();
   const toolbar =
     followed.length > 1 ? (
       <GroupToolbar
@@ -583,6 +594,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         kind={chosen.kind}
         onKind={setKind}
         onReply={reply}
+        onEdit={() => setLabelEdit(chosen.line)}
+        onGroupNext={nextAlone && (() => groupSteps([chosen, nextAlone]))}
         onMove={move}
         canMove={{ up: moveStep(source, chosen.line, 'up').source !== source, down: moveStep(source, chosen.line, 'down').source !== source }}
         details={detailsOpen}
@@ -646,7 +659,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           chooseBranch(set >= 0 ? set : sets.length, clean, result.source);
           setNews(`Scenario ${clean} added.`);
           // The field goes: the focus goes to the new tab, not the page.
-          requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('[data-flows-focus] [role="tab"][aria-selected="true"]')].find((t) => t.textContent?.trim() === clean)?.focus({ preventScroll: true }));
+          requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('[data-flows-focus] [role="tab"]')].find((t) => t.textContent?.trim() === clean)?.focus({ preventScroll: true }));
           return true;
         },
         onRename: (set, from, to) => {
@@ -798,10 +811,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   }, [diagram, parts, starter]);
 
   // The architecture beside the sequence: the selected steps lit up, or the step whose ends are being picked (clicks on it pick them).
-  const map = pane && (
+  // Tucked to its pill while it would cover the diagram in either corner (`crowded`); its pill opens it for a peek, until the work moves on.
+  const [peek, setPeek] = useState(false);
+  const workKey = `${followed.map((st) => st.line).join(' ')}|${draft ? slotKeyOf(draft.slot) : ''}`;
+  useEffect(() => setPeek(false), [workKey]);
+  const map = (crowded: boolean) => (
     <ArchitectureMap
-      open={mapOpen}
-      onOpen={setMapOpen}
+      open={crowded ? peek : mapOpen}
+      onOpen={(open) => (crowded ? setPeek(open) : setMapOpen(open))}
       steps={pick?.from && pick.to ? [{ from: pick.from, to: pick.to }] : followed}
       marked={pick ? [pick.from, pick.to].filter((id): id is string => !!id) : []}
       focus={stepless || pick ? [] : shownLanes}
@@ -995,13 +1012,19 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         {toast && (
           // What the last change did, for the eye (the live region above says it): an Undo where there is one.
           <div data-testid="flows-toast" className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-4">
-            <div className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
+            <div
+              onPointerEnter={() => setToastHeld(true)}
+              onPointerLeave={() => setToastHeld(false)}
+              onFocus={() => setToastHeld(true)}
+              onBlur={() => setToastHeld(false)}
+              className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
               <span>{toast.text}</span>
               {toast.undo && onUndo && (
                 <button
                   type="button"
                   onClick={() => {
                     setToast(undefined);
+                    setToastHeld(false);
                     onUndo();
                   }}
                   className="rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
@@ -1021,7 +1044,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             </button>
           </div>
         ) : current && outline ? (
-          <FlowsScroller float={map}>
+          <FlowsScroller float={pane ? map : undefined}>
             {(fit) => (
               <SequenceDiagram
                 outline={outline}
@@ -1059,7 +1082,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         ) : (
           <div className="relative min-h-0 flex-1 bg-paper p-6">
             {!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} />}
-            {map && <div className="absolute bottom-3 right-3">{map}</div>}
+            {pane && <div className="absolute bottom-3 right-3">{map(false)}</div>}
           </div>
         )}
       </section>

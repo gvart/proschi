@@ -122,7 +122,7 @@ test.describe('editing on the Flows view', () => {
 
     // With a branch shown on its set's tab, its frame's "Add step" row adds to it; the request waiting for an answer is offered first.
     await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
-    await flows(page).getByRole('button', { name: 'Add a step to Cart expired' }).click();
+    await flows(page).getByRole('button', { name: 'Add step to Cart expired' }).click();
     await expect(draftStatus(page)).toHaveAccessibleName('New step: From Orders DB. Click where it goes.');
     const reply = draft(page).getByRole('button', { name: /^Reply to 5: Orders DB answers Checkout API$/ });
     await expect(reply).toBeVisible();
@@ -179,9 +179,9 @@ test.describe('editing on the Flows view', () => {
   test('one way to add a step: one "Add step" row per flow and frame and nothing else; N starts the draft, Enter chains, Escape cancels', async ({ page }) => {
     await openPane(page, SOURCE.replace(/ {2}par \{\n[\s\S]*?\n {2}\}\n/, ''));
     // Every add affordance there was or is, but the hover "+"s (named for the step they are by).
-    const adds = () => flows(page).getByRole('button', { name: /^(add step|add a step|add the first step|new step|add alongside|add a step to .*)$/i }).filter({ visible: true });
+    const adds = () => flows(page).getByRole('button', { name: /^(add step|add a step|add the first step|new step|add alongside|add a step to .*|add step to .*)$/i }).filter({ visible: true });
     // The scenario frame's row and the flow's own, and nothing in the bar or on the frames' strips.
-    await expect(adds()).toHaveText(['Add step', 'Add step']);
+    await expect(adds()).toHaveText(['Add step to Cart cached', 'Add step']);
     await expect(flows(page).locator('[data-add-row]')).toHaveCount(2);
 
     // N, from the diagram: a draft at the end, from where the last step went (the shopper).
@@ -212,7 +212,7 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
     expect(await useCase(page)).toBe(before);
-    await expect(adds()).toHaveText(['Add step', 'Add step']);
+    await expect(adds()).toHaveText(['Add step to Cart cached', 'Add step']);
     // Each added step is one undo.
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => useCase(page)).not.toContain('SELECT orders');
@@ -614,6 +614,9 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.press('Enter');
     await expect(flows(page).locator('[data-draft-arrow="set"]')).toHaveCount(1);
     await expect(draftField(page)).toBeFocused();
+    // The first Escape closes the field's list, keeping the draft; the next puts the draft away.
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
 
@@ -793,7 +796,7 @@ test.describe('scenario tabs on the frames', () => {
     await page.keyboard.press('[');
     await expect(tab(page, 'Mail failed', 1)).toHaveAttribute('aria-selected', 'true');
     // A step of another branch of the same set added there goes to that branch: the text round-trips.
-    await flows(page).getByRole('button', { name: 'Add a step to Mail failed' }).click();
+    await flows(page).getByRole('button', { name: 'Add step to Mail failed' }).click();
     await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
     await page.keyboard.type('PUBLISH MailFailed');
     await page.keyboard.press('Enter');

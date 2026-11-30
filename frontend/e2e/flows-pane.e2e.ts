@@ -346,6 +346,8 @@ test.describe('one scrolling surface', () => {
     await flows(page).getByRole('combobox', { name: 'Operation' }).fill('');
     await expect(page.getByRole('listbox', { name: 'Labels' })).toBeVisible();
     expect(await scrollers()).toEqual(['surface']);
+    // The first Escape closes the list, the next leaves the field.
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.keyboard.press('d');
     await expect(flows(page).getByRole('dialog', { name: 'Details of step 4' })).toBeVisible();
@@ -358,6 +360,7 @@ test.describe('one scrolling surface', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('listbox', { name: 'Labels' })).toBeVisible();
     expect(await scrollers()).toEqual(['surface']);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(flows(page).locator('[data-draft]')).toHaveCount(0);
     // The surface scrolls both ways; scrolled, the lane headers stay at its top.

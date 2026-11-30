@@ -294,6 +294,8 @@ export default function Playground() {
   const viewCode = (loc?: SourceLoc) => setCodeView((v) => ({ at: loc ? { ...loc, n: (v?.at?.n ?? 0) + 1 } : null }));
   const closeCodeView = useCallback(() => setCodeView(null), []);
   const [view, setView] = useState<View>(initialView);
+  /** Whether the diagram pane shows the Flows view (DiagramView.tsx), which names and picks the scenarios itself. */
+  const [flowsShown, setFlowsShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tour, setTour] = useState<StartMode>(initialTourMode);
   /** Bumped by Help → Take the tour, so a replay starts at the first step. */
@@ -1454,7 +1456,8 @@ export default function Playground() {
           <section id="pane-panel-diagram" className="relative flex flex-col flex-1 min-h-0 min-w-0">
             <ZenCollapse zen={zen.zen}>
               {!playing && <ViewTabs view={view} onChange={setView} results={simulation.results} />}
-              {hasScenarios && useCase && scenario && (view === 'diagram' || playing) && (
+              {/* The Flows view shows the scenarios itself: its bar names the one shown, its frames' tabs pick one. */}
+              {hasScenarios && useCase && scenario && (view === 'diagram' || playing) && (playing || !flowsShown) && (
                 <ScenarioBar useCase={useCase} current={scenario.id} onPick={pickScenario} />
               )}
             </ZenCollapse>
@@ -1544,7 +1547,7 @@ export default function Playground() {
                           onDuplicateNodes={canvasEdits.duplicate}
                           onReconnect={canvasEdits.reconnect}
                           onUnpinNode={canvasEdits.unpin}
-                          flows={systems.focusFile ? undefined : { source, diagram, onChange: (next) => editSource(() => next), useCase: useCase?.id, onUseCase: chooseUseCase, scenario: scenario?.id, onScenario: showScenario }}
+                          flows={systems.focusFile ? undefined : { source, diagram, onChange: (next) => editSource(() => next), useCase: useCase?.id, onUseCase: chooseUseCase, scenario: scenario?.id, onScenario: showScenario, onShown: setFlowsShown }}
                           viewOnly={!visual}
                           onJumpToCode={jumpToCode}
                           onSelectionLink={linkSelection}

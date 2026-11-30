@@ -132,7 +132,17 @@ export interface DiagramViewProps {
   /** Navigates into a system box (double-click). */
   onOpenSystem: (id: string) => void;
   /** Offers the Flows builder (use cases and scenarios without code, FlowsPanel.tsx) on this document's text. */
-  flows?: { source: string; diagram: Diagram; onChange: (next: string) => void; useCase: string | undefined; onUseCase: (id: string) => void; scenario?: string; onScenario?: (id: string | undefined) => void };
+  flows?: {
+    source: string;
+    diagram: Diagram;
+    onChange: (next: string) => void;
+    useCase: string | undefined;
+    onUseCase: (id: string) => void;
+    scenario?: string;
+    onScenario?: (id: string | undefined) => void;
+    /** Whether the Flows view is shown over the canvas (the page hides what it shows itself, its scenario bar). */
+    onShown?: (shown: boolean) => void;
+  };
   /** What an empty canvas shows (the editor's starter card), centred on the canvas. */
   empty?: ReactNode;
   /**
@@ -211,6 +221,9 @@ export default function DiagramView({
   // on phones too. As on the practice canvas.
   const [flowsShown, setFlowsShown] = usePaletteOpen('proschi.canvas.flows');
   const flowsOpen = canAdd && !!flows && flowsShown;
+  const onFlowsShown = flows?.onShown;
+  // A phone's Flows list has no tabs of its own: the page's scenario bar stays there.
+  useEffect(() => onFlowsShown?.(flowsOpen && !phone), [flowsOpen, phone, onFlowsShown]);
   /** The ends of a step being added in the Flows view (the command bar's "Add a step" gives it the first). */
   const [pick, setPick] = useState<StepPick | null>(null);
   const paletteOpen = canAdd && (phone ? sheet : docked);
