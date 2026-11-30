@@ -172,11 +172,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   /** What the last change did, for the live region. */
   const [news, setNews] = useState('');
   /** What the last change did, shown for a moment where it can be undone (a delete, a group, a link the step added). */
-  const [toast, setToast] = useState<{ text: string; undo: boolean; at: number; fresh: boolean }>();
-  const notify = (text: string, undo = false) => {
+  /** `restore`: the lines selected before the change, selected again when its Undo puts the text back as it was. */
+  const [toast, setToast] = useState<{ text: string; undo: boolean; at: number; fresh: boolean; restore?: number[] }>();
+  const notify = (text: string, undo = false, restore?: number[]) => {
     setNews(text);
-    setToast({ text, undo, at: Date.now(), fresh: true });
+    setToast({ text, undo, at: Date.now(), fresh: true, restore });
   };
+  /** The lines to select once an Undo's text is in (the outline follows it a render later). */
+  const restoring = useRef<number[]>(undefined);
   // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
   // Undo would undo that instead: it goes.
   useEffect(() => setToast((t) => t && (t.fresh ? { ...t, fresh: false } : undefined)), [source]);
@@ -207,6 +210,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [laneAdds, setLaneAdds] = useState<Record<string, string[]>>({});
   /** Changed to put the focus back on the diagram's selected message after an edit. */
   const [focusKey, setFocusKey] = useState(0);
+  // An Undo from the toast: its steps selected again, the focus on them, once the text it put back is drawn.
+  useEffect(() => {
+    if (!restoring.current) return;
+    const lines = restoring.current;
+    restoring.current = undefined;
+    setSel(lines.flatMap((line) => steps.find((s) => s.line === line) ?? []));
+    setFocusKey((k) => k + 1);
+  }, [steps]);
   /** The steps the diagram draws, in order: each set of scenarios as its chosen branch. */
   const drawn = useMemo(() => (outline ? entrySteps(sequenceEntries(outline.items, choiceNow)) : []), [outline, choiceNow]);
   const endsOf = (s: OutlineStep) => ({ from: s.from, to: s.to });
@@ -287,7 +298,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // The last step gone, the use case waits for its Add step: no draft of its own right after a delete.
     setPutAway(current);
     const what = list.length > 1 ? `${list.length} steps` : `Step ${index + 1}`;
-    notify(replies.length ? `${what} and ${replies.length > 1 ? 'their replies' : 'its reply'} deleted.` : `${what} deleted.`, true);
+    notify(replies.length ? `${what} and ${replies.length > 1 ? 'their replies' : 'its reply'} deleted.` : `${what} deleted.`, true, list.map((s) => s.line));
     commit({ source: next }, (after) => {
       if (list.length > 1) return [];
       const left = after.length ? entrySteps(sequenceEntries(outlineOf(next, current)!.items, choiceNow)) : [];
@@ -304,9 +315,12 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     commit(groupParallel(source, list.map((s) => s.line)), (after) => {
       const placed = samePlaces(steps, after, list);
       return placed && [placed.reduce((a, b) => (b.line < a.line ? b : a))];
-    }, true) && notify(`${list.length} steps now run at the same time.`, true);
+    }, true) && notify(`${list.length} steps now run at the same time.`, true, list.map((s) => s.line));
   const group = () => groupSteps(followed);
-  const ungroup = (line: number) => commit(ungroupParallel(source, line), (after) => samePlaces(steps, after, followed), true) && notify('Ungrouped: the steps run one after another.', true);
+  const ungroup = (line: number) => {
+    const before = followed.map((s) => s.line);
+    return commit(ungroupParallel(source, line), (after) => samePlaces(steps, after, followed), true) && notify('Ungrouped: the steps run one after another.', true, before);
+  };
   /** A step dragged to an insertion point: moved there in one edit, and selected where it went. */
   const moveTo = (step: OutlineStep, slot: Slot) => {
     if (!current) return;
@@ -507,7 +521,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       return false;
     }
     const ok = commit(setStep(source, chosen.line, step, diagram), (after) => samePlaces(steps, after, [chosen]), focus);
-    if (ok && links(step) && (step.from !== chosen.from || step.to !== chosen.to || step.kind !== chosen.kind)) notify(`${done.replace(/\.$/, '')}, and ${name(step.from)} → ${name(step.to)} connected on the architecture.`, true);
+    if (ok && links(step) && (step.from !== chosen.from || step.to !== chosen.to || step.kind !== chosen.kind)) notify(`${done.replace(/\.$/, '')} · connected ${name(step.from)} → ${name(step.to)}`, true);
     else if (ok) setNews(done);
     return ok;
   };
@@ -828,7 +842,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (!apply(result)) return undefined;
     const after = outlineOf(result.source!, current);
     const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
-    if (links(step)) notify(`Step ${live.index + 1} added, and ${name(step.from)} → ${name(step.to)} connected on the architecture.`, true);
+    if (links(step)) notify(`Step ${live.index + 1} added · connected ${name(step.from)} → ${name(step.to)}`, true);
     else setNews(`Step ${live.index + 1} added.`);
     return added ?? null;
   };
@@ -1023,14 +1037,16 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           {useCases.length > 0 && <div className="min-w-0 shrink-0">{headerPicker ? title : picker}</div>}
           {toast && (
             // What the last change did, for the eye (the live region says it): an Undo where there is one. In the bar, over nothing of the diagram.
-            <div data-testid="flows-toast" className="pointer-events-none absolute inset-y-0 right-3 z-10 flex items-center">
+            <div data-testid="flows-toast" className="pointer-events-none absolute inset-y-0 right-3 z-10 flex max-w-[min(32rem,45%)] items-center">
               <div
                 onPointerEnter={() => setToastHeld(true)}
                 onPointerLeave={() => setToastHeld(false)}
                 onFocus={() => setToastHeld(true)}
                 onBlur={() => setToastHeld(false)}
-                className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
-                <span>{toast.text}</span>
+                className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
+                <span className="min-w-0 truncate whitespace-nowrap" title={toast.text}>
+                  {toast.text}
+                </span>
                 {toast.undo && onUndo && (
                   <button
                     type="button"
@@ -1038,9 +1054,10 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                       setToast(undefined);
                       setToastHeld(false);
                       setNews(`Undone: ${toast.text}`);
+                      restoring.current = toast.restore ?? [];
                       onUndo();
                     }}
-                    className="rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
+                    className="shrink-0 rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
                   >
                     Undo
                   </button>

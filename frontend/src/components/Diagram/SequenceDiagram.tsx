@@ -170,7 +170,19 @@ export default function SequenceDiagram({
 }: SequenceDiagramProps) {
   const nodes = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
   const name = (id: string) => nodes.get(id)?.name ?? id;
-  const own = useMemo(() => laneOrder(outline), [outline]);
+  // The lanes in the order the steps first meet them; while the use case is edited, a lane keeps its place (a step
+  // retargeted or deleted doesn't send lanes jumping under the pointer) and a new one comes in where it is first met.
+  const order = useRef<{ name: string; lanes: string[] }>(undefined);
+  const own = useMemo(() => {
+    const fresh = laneOrder(outline);
+    const kept = order.current?.name === outline.name ? order.current.lanes.filter((id) => fresh.includes(id)) : [];
+    const lanes = [...kept];
+    for (const id of fresh) if (!lanes.includes(id)) lanes.splice(fresh.indexOf(id) <= lanes.length ? fresh.indexOf(id) : lanes.length, 0, id);
+    return lanes;
+  }, [outline]);
+  useEffect(() => {
+    order.current = { name: outline.name, lanes: own };
+  }, [outline.name, own]);
   const rootRef = useRef<HTMLDivElement>(null);
   /** The width the diagram has (the Flows view's, else its box's), which the labels give room back to fit. */
   const [measured, setMeasured] = useState<number>();
@@ -548,7 +560,7 @@ export default function SequenceDiagram({
   const promptLeft = Math.max(4, Math.min((fromX ?? layout.lanes[0]?.x ?? SEQ.margin) - 12, layout.width - 280));
 
   return (
-    <div ref={rootRef} className="group/seq relative min-w-full" style={{ width }}>
+    <div ref={rootRef} className={`group/seq relative min-w-full ${reorder?.active ? 'select-none' : ''}`} style={{ width }}>
       {/* The lane headers: each component's icon and name, like its node on the canvas, and while a step's ends are
           picked, buttons that pick it; a lane no step uses yet is dashed. Then "+ Lane". Over what scrolls under them. */}
       <div
@@ -588,7 +600,15 @@ export default function SequenceDiagram({
               data-lane={lane.id}
               data-dashed={dashed(lane.id) || undefined}
               {...(picks ? { type: 'button' as const, 'aria-label': `Pick ${name(lane.id)}`, onClick: () => lanePick(lane.id) } : { 'aria-hidden': true })}
-              title={picks ? `Pick ${name(lane.id)} for the step` : node ? `${node.name} (${node.techStack})` : lane.id}
+              title={
+                picks
+                  ? draft?.from === lane.id && !draft.to
+                    ? `${name(lane.id)} starts the step: click it to start elsewhere`
+                    : `Pick ${name(lane.id)} for the step`
+                  : node
+                    ? `${node.name} (${node.techStack})`
+                    : lane.id
+              }
               className={`absolute top-2 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-sm border-bw-1 py-1 pl-1 pr-2 text-ink ${move} ${
                 dashed(lane.id) ? 'border-dashed border-ink/50 bg-surface/80' : 'border-ink bg-surface shadow-brutal-sm'
               } ${lit(lane.id) ? '!border-pop-pink' : ''} ${starts ? '!border-2 !bg-pop-pink/15 shadow-brutal-sm' : ''} ${
@@ -833,7 +853,8 @@ export default function SequenceDiagram({
           <div
             ref={underRef}
             data-under
-            className="pointer-events-none absolute z-30 flex flex-col items-start gap-1.5"
+            // Out of sight while a step is dragged, so it hides no drop line (it keeps its room: nothing moves).
+            className={`pointer-events-none absolute z-30 flex flex-col items-start gap-1.5 ${reorder?.active ? 'invisible' : ''}`}
             style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span }}
           >
             {toolbar && (
@@ -950,8 +971,10 @@ export default function SequenceDiagram({
               onKeyDown={onDraftKey}
               onClick={(e) => {
                 if (!choosing) return;
-                const lane = nearest(pointerAt(e).x, draft.from);
-                if (lane) draft.onLane(lane.id);
+                // The lane the pointer lights up, near enough, as the hover shows it; its start lane starts it over.
+                const x = pointerAt(e).x;
+                const lane = nearest(x);
+                if (lane && Math.abs(lane.x - x) <= 48) draft.onLane(lane.id);
               }}
               className={`absolute inset-0 rounded-sm border border-dashed border-pop-pink/45 bg-pop-pink/[0.05] outline-hidden focus-visible:ring-2 focus-visible:ring-pop-pink ${choosing ? 'cursor-crosshair' : ''}`}
             />

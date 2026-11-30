@@ -108,7 +108,7 @@ test.describe('editing on the Flows view', () => {
     // The next draft starts where it went, right after it.
     await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Email: click where it goes. Escape to stop.');
     // Not connected on the architecture: adding it connected them, and the toast says so, with an Undo.
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added, and Checkout API → Email connected on the architecture.');
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added · connected Checkout API → Email');
     await expect(page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' })).toBeVisible();
     const [added, row] = [(await option(page, 2).boundingBox())!, (await draft(page).boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(added.y + added.height - 2);
@@ -1239,5 +1239,27 @@ test.describe('backing out', () => {
     await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(0);
     await option(page, 2).click();
     await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(1);
+  });
+
+  test("the toast's Undo selects the restored step again and gives it the focus, so the keys work on it", async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 1).getAttribute('aria-label');
+    await option(page, 1).click();
+    await toolbar(page).getByRole('button', { name: 'Delete the step' }).click();
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    const restored = sequence(page).getByRole('option', { name: name! });
+    await expect(restored).toHaveAttribute('aria-selected', 'true');
+    await expect(restored).toBeFocused();
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(1);
+  });
+
+  test("a step's end moved to another lane leaves the lanes where they were", async ({ page }) => {
+    await openPane(page);
+    const lanes = () => flows(page).locator('[data-lane]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lane')));
+    const before = await lanes();
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => useCase(page)).not.toContain('shopper -> api : POST /checkout');
+    expect(await lanes()).toEqual(before);
   });
 });
