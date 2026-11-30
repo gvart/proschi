@@ -181,7 +181,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
     if (!toast || toastHeld) return;
-    const timer = setTimeout(() => setToast(undefined), 5000);
+    const timer = setTimeout(() => setToast(undefined), 8000);
     return () => clearTimeout(timer);
   }, [toast, toastHeld]);
   /** The empty use case whose ready draft was put away: it waits for its Add step, not drafted again at once. */
@@ -733,7 +733,9 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const { from, to } = pick ?? {};
     const before = drawn.slice(0, live.index);
     const kind = live.kind ?? (from && to ? defaultStepKind(before, from, to) : 'request');
-    const waiting = !to ? openRequest(before) : undefined;
+    // The request waiting for an answer, unless a step further on already answers it.
+    const open = !to ? openRequest(before) : undefined;
+    const waiting = open && drawn.some((s, i) => i < live.index && s.kind === 'request' && s.from === open.from && s.to === open.to && unanswered(drawn, s.line)) ? open : undefined;
     const asked = waiting && before.reduce((at, s, i) => (s.kind === 'request' && s.from === waiting.from && s.to === waiting.to ? i + 1 : at), 0);
     const status = !from
       ? 'Click the component that starts the flow.'
@@ -821,7 +823,6 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       onOpen={(open) => (crowded ? setPeek(open) : setMapOpen(open))}
       steps={pick?.from && pick.to ? [{ from: pick.from, to: pick.to }] : followed}
       marked={pick ? [pick.from, pick.to].filter((id): id is string => !!id) : []}
-      focus={stepless || pick ? [] : shownLanes}
       onPick={pick ? (id) => (live ? draftLane(id) : onPick(nextPick(pick, id))) : undefined}
       hint={pick && !live ? (!pick.from ? 'Click where it starts' : 'Click where it goes') : undefined}
     />
@@ -921,6 +922,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
    */
   const backOut = (all: boolean) => {
     const levels = [
+      peek && (() => setPeek(false)),
       editingLabel && (() => setLabelEdit(null)),
       (draft || pick) && endDraft,
       detailsOpen && (() => setDetailsOf(null)),
@@ -1025,6 +1027,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                   onClick={() => {
                     setToast(undefined);
                     setToastHeld(false);
+                    setNews(`Undone: ${toast.text}`);
                     onUndo();
                   }}
                   className="rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"

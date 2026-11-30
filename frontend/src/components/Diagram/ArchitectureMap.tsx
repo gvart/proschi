@@ -9,7 +9,8 @@ import { stepEdge } from './flows';
  * view (FlowsPanel.tsx), so a step is never far from where it happens. It is
  * drawn from the canvas's own React Flow store (the canvas stays mounted,
  * hidden, under the view): the same nodes where the layout put them and the
- * same routed connections, fitted to the components the use case touches.
+ * same routed connections, fitted to the whole design, so a component the
+ * use case doesn't touch yet is there to pick, whole.
  * The selected steps' components and the connections they travel light up,
  * the rest fades. While a step's ends are picked, a click on a component
  * picks it. It collapses to a pill, and whether it is open is remembered
@@ -29,8 +30,6 @@ interface ArchitectureMapProps {
   steps: { from: string; to: string }[];
   /** Components marked apart from the steps: a step's ends being picked. */
   marked: string[];
-  /** The components the use case touches, which the drawing is fitted to; all of them when empty. */
-  focus: string[];
   /** While a step's ends are picked: a click on a component picks it. */
   onPick?: (id: string) => void;
   /** The title bar's words while a click picks: what to click. */
@@ -49,15 +48,14 @@ const boxesOf = (state: ReactFlowState): string =>
   );
 const edgesOf = (state: ReactFlowState) => state.edges;
 
-export default function ArchitectureMap({ open, onOpen, steps, marked, focus, onPick, hint, className = '', style }: ArchitectureMapProps) {
+export default function ArchitectureMap({ open, onOpen, steps, marked, onPick, hint, className = '', style }: ArchitectureMapProps) {
   const boxesKey = useStore(boxesOf);
   const boxes = useMemo(() => JSON.parse(boxesKey) as Box[], [boxesKey]);
   const edges = useStore(edgesOf);
 
-  // The fitted view: the use case's components (all of them when it has none yet), with a margin, centred in the card.
+  // The fitted view: every component, with a margin, centred in the card.
   const view = useMemo(() => {
-    const fitted = boxes.filter((b) => focus.includes(b.id));
-    const shown = fitted.length ? fitted : boxes;
+    const shown = boxes;
     if (!shown.length) return undefined;
     const x0 = Math.min(...shown.map((b) => b.x)) - MARGIN;
     const y0 = Math.min(...shown.map((b) => b.y)) - MARGIN;
@@ -65,7 +63,7 @@ export default function ArchitectureMap({ open, onOpen, steps, marked, focus, on
     const y1 = Math.max(...shown.map((b) => b.y + b.height)) + MARGIN;
     const scale = Math.min(MAP_W / (x1 - x0), MAP_H / (y1 - y0), 0.9);
     return { scale, dx: (MAP_W - (x1 - x0) * scale) / 2 - x0 * scale, dy: (MAP_H - (y1 - y0) * scale) / 2 - y0 * scale };
-  }, [boxes, focus]);
+  }, [boxes]);
 
   // What lights up: each step's two components, and the connection it travels (or a dashed line where there is none).
   const lit = useMemo(() => {

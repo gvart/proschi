@@ -314,8 +314,21 @@ export default function SequenceDiagram({
   useEffect(() => {
     if (focusKey === lastFocusKey.current) return;
     lastFocusKey.current = focusKey;
-    listRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus({ preventScroll: true });
+    // On the message in focus; after a draft put away with nothing selected, on the flow's own "Add step" (else the
+    // view), not on a step the work was never on.
+    const target =
+      hadDraft.current && !selected.length
+        ? (rootRef.current?.querySelector<HTMLElement>('[data-add-row="end"]') ?? rootRef.current?.closest<HTMLElement>('[data-flows-focus]'))
+        : listRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+    target?.focus({ preventScroll: true });
+    // On a change of the key only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
+  // Whether there was a draft before this render (read by the effect above, which runs first).
+  const hadDraft = useRef(false);
+  useEffect(() => {
+    hadDraft.current = !!draft;
+  });
   // A message is keyed by its line, so an edit of the text (an undo, a move) can take the focused one away: the focus stays on the diagram.
   const listFocused = useRef(false);
   useEffect(() => {
@@ -379,8 +392,9 @@ export default function SequenceDiagram({
   useLayoutEffect(() => {
     const el = toolbarRef.current;
     if (!el) return;
+    // The widest it has been for this step: a kind that drops a button (Add reply) doesn't send it jumping beside the arrow.
     setToolbarWidth(el.offsetWidth);
-    const observer = new ResizeObserver(() => setToolbarWidth(el.offsetWidth));
+    const observer = new ResizeObserver(() => setToolbarWidth((w) => Math.max(w, el.offsetWidth)));
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasUnder, primary]);
@@ -736,7 +750,7 @@ export default function SequenceDiagram({
         {layout.notes.map((note) => (
           <div
             key={`${note.kind}${note.line}`}
-            className={`absolute flex items-center gap-2 rounded-sm px-2.5 text-xs text-muted ${move}`}
+            className={`pointer-events-none absolute flex select-none items-center gap-2 rounded-sm px-2.5 text-xs text-muted ${move}`}
             style={{ left: note.x, top: note.y, width: note.width, height: note.height }}
           >
             {note.kind === 'empty' ? 'No steps yet.' : 'Left to the code (a set of scenarios inside another, say): edit it in Code mode.'}

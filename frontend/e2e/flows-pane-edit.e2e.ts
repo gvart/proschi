@@ -1199,4 +1199,17 @@ test.describe('backing out', () => {
     await expect(stray).toHaveAttribute('aria-description', /^Problem: /);
     await expect(option(page, 1).locator('[data-problem]')).toHaveCount(0);
   });
+
+  test('a draft put away leaves the focus on the flow\'s Add step, where N works; no reply is offered for a request answered further on', async ({ page }) => {
+    await openPane(page);
+    // Before step 2, from the API: the POST is answered by the 201 at the end, so no "Reply to 1".
+    await (await insertPoint(page, 'Add a step before step 2')).click();
+    await expect(draft(page)).toHaveCount(1);
+    await expect(draft(page).getByRole('button', { name: /^Reply to/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect(flows(page).getByRole('button', { name: 'Add step', exact: true })).toBeFocused();
+    await page.keyboard.press('n');
+    await expect(draft(page)).toHaveCount(1);
+  });
 });
