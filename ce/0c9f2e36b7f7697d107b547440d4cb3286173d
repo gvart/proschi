@@ -1,0 +1,22 @@
+backend/test/billing.test.ts
+  s_19d03feec03a4e::t_f0b6f776258ce9 176-181,184
+frontend/e2e/admin.ts
+  s_19d03feec03a4e::t_96da9936a93c48 401,404,410
+  s_19d03feec03a4e::t_2d409ce23fe53a 402-403,405-406
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ce0c9f2e36b7f7697d107b547440d4cb3286173d",
+  "prompts": {},
+  "sessions": {
+    "s_19d03feec03a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "700199a6-b14f-47df-9eca-3d6d47964dfe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
