@@ -89,6 +89,8 @@ interface SequenceDiagramProps {
   tabs?: ScenarioTabs;
   /** A message dragged up or down by its middle, dropped at an insertion point. */
   onMoveTo?: (step: OutlineStep, slot: Slot) => void;
+  /** The lanes in the order drawn (which keeps its places across edits): the keys that move an end a lane over go by it. */
+  onLaneOrder?: (ids: string[]) => void;
   /** Starts a draft at an insertion point (`index`: how many messages are drawn before it), with both ends when a drag drew them. */
   onInsert?: (slot: Slot, index: number, ends?: { from: string; to: string }) => void;
   /** The keys on a selected step: Alt+Up and Down move it, Delete removes the selection, Enter edits its label, Escape lets go. */
@@ -148,6 +150,7 @@ export default function SequenceDiagram({
   onSelect,
   tabs,
   onMoveTo,
+  onLaneOrder,
   onInsert,
   onMove,
   onDelete,
@@ -252,6 +255,12 @@ export default function SequenceDiagram({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entries, lanes, nodes, fit, roomy, room?.line, room?.below, draftSlot, draftHeight, onInsert, naming, namingHeight, idleKey, problemKey],
   );
+  const laneKey = layout.lanes.map((l) => l.id).join(' ');
+  useEffect(() => {
+    onLaneOrder?.(laneKey ? laneKey.split(' ') : []);
+    // By the order only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneKey]);
   const hasDraft = !!draft;
   useLayoutEffect(() => {
     const el = draftBodyRef.current;
@@ -1162,12 +1171,19 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
         e.preventDefault();
         field.blur();
         button.click();
+        // The click this press makes when let go (its release's task, and no later one) is dropped.
         const drop = (click: MouseEvent) => {
           click.preventDefault();
           click.stopPropagation();
         };
-        window.addEventListener('click', drop, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener('click', drop, { capture: true }), 800);
+        const up = () => {
+          window.removeEventListener('pointercancel', cancel, true);
+          window.addEventListener('click', drop, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener('click', drop, { capture: true }));
+        };
+        const cancel = () => window.removeEventListener('pointerup', up, true);
+        window.addEventListener('pointerup', up, { capture: true, once: true });
+        window.addEventListener('pointercancel', cancel, { capture: true, once: true });
       }}
       className={`absolute z-20 flex flex-col items-start has-[[role=menu]]:z-40 ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
       <div className="flex max-w-full items-center gap-1 whitespace-nowrap rounded-br-sm border-b border-r border-dashed border-ink/50 bg-pop-yellow/30 py-0.5 pl-1.5 pr-0.5">

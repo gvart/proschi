@@ -111,7 +111,7 @@ const SUGGEST = '\u0000suggest:';
 const FIRSTS: BranchChoice = {};
 
 /** What a click on the diagram acts on itself: a click anywhere else in it is on empty paper. */
-const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role="tab"], [data-draft], [data-step-toolbar], [data-label-editor], [data-card], [data-lane], [data-frame-title]';
+const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role="tab"], [data-draft], [data-step-toolbar], [data-label-editor], [data-card], [data-lane], [data-lifeline], [data-end-handle], [data-frame-title]';
 
 export default function FlowsPanel({ source, diagram, onChange, pick, onPick, useCase, onUseCase, onClose, onUndo, onRedo, onShow, layout, headerPicker = false, scenario, onScenario }: FlowsPanelProps) {
   const pane = layout === 'pane';
@@ -291,8 +291,15 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (focus) setFocusKey((k) => k + 1);
     return true;
   };
+  // The last other text parsed (a move's result, looked at a few times before it is the text): parsed once.
+  const lastParse = useRef<{ text: string; result: ReturnType<typeof parse> }>(undefined);
+  const parsedOf = (text: string) => {
+    if (text === source) return parsed;
+    if (lastParse.current?.text !== text) lastParse.current = { text, result: parse(text) };
+    return lastParse.current.result;
+  };
   /** The use case as parsed from `text`: who answers whom is the parser's to say (a reply answers the last open request between its ends). */
-  const caseIn = (text: string) => (text === source ? parsed : parse(text)).diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
+  const caseIn = (text: string) => parsedOf(text).diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
   /** The lines of the replies to the request on `line`, one per scenario through it that has one. */
   const repliesOf = (line: number) => [
     ...new Set((caseIn(source)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.loc.line === line && st.responseLoc && !st.responseLoc.file ? [st.responseLoc.line] : []))),
@@ -334,6 +341,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const result = moveStep(source, step.line, direction);
     // At its block's edge it stays (and a twin elsewhere is not it).
     if (result.source === source) return notify(`Step ${drawnNumbers.get(step.line) ?? ''} can't move ${direction} from there.`);
+    if (result.error !== undefined) return void setError(result.error);
     const other = rebound(result.source!);
     if (commit(result, (after) => [movedStep(after, step, direction) ?? step], true)) {
       if (other) notify(`Step moved ${direction} · ${other}`, true, [step.line]);
@@ -348,7 +356,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const uc = parsed.diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
     // (Each scenario through it may have its own.)
     const lines = new Set(list.map((s) => s.line));
-    const asked = new Set(list.filter((s) => s.kind === 'request').map((s) => s.line));
+    // (A one-way message takes an answer too, as the parser pairs them.)
+    const asked = new Set(list.filter((s) => s.kind === 'request' || s.kind === 'async').map((s) => s.line));
     const replies = [
       ...new Set(
         (uc?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (asked.has(st.loc.line) && st.responseLoc && !st.responseLoc.file && !lines.has(st.responseLoc.line) ? [st.responseLoc.line] : [])),
@@ -388,6 +397,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setError(undefined);
     const result = moveStepTo(source, step.line, slot);
     if (result.source === source) return;
+    if (result.error !== undefined) return void setError(result.error);
     const other = rebound(result.source!);
     if (commit(result, (after) => [insertedStep(steps.filter((s) => s.line !== step.line), after, slot) ?? step], true)) {
       if (other) notify(`Step moved · ${other}`, true, [step.line]);
@@ -608,15 +618,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const moved = step.from !== chosen.from || step.to !== chosen.to;
     const answerable = (k: StepKind) => k === 'request' || k === 'async';
     const replies = moved && answerable(chosen.kind) && answerable(step.kind) ? repliesOf(chosen.line).flatMap((line) => steps.find((s) => s.line === line) ?? []) : [];
-    let text = source;
-    for (const r of replies) {
-      const result = setStep(text, r.line, { from: step.to, to: step.from, kind: r.kind, label: r.label }, diagram);
-      if (result.error !== undefined) {
-        setError(result.error);
-        return false;
-      }
-      text = result.source!;
-    }
+    // Only the ends on each reply's first line change: its label, payload and lines after stay as they are (and no
+    // line moves).
+    const lines = source.split('\n');
+    for (const r of replies) lines[r.line - 1] = lines[r.line - 1].replace(/^(\s*)\S+?(\s*-->\s*)[^\s:]+/, `$1${step.to}$2${step.from}`);
+    const text = lines.join('\n');
     const result = setStep(text, chosen.line, step, diagram);
     // Only ends and kinds pair a reply with its call (the words never do): a label or details edit rebinds nothing.
     const other = result.source !== undefined && (moved || step.kind !== chosen.kind) ? rebound(result.source) : undefined;
@@ -639,6 +645,9 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     else if (ok) setNews(done);
     return ok;
   };
+  // By the step's line: the step itself is new on every parse.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const canMove = useMemo(() => (chosen ? { up: moveStep(source, chosen.line, 'up').source !== source, down: moveStep(source, chosen.line, 'down').source !== source } : undefined), [source, chosen?.line]);
   const n = chosen ? drawnNumbers.get(chosen.line) : undefined;
   /** The lanes shown beyond the steps': those "+ Lane" added, and a draft's ends. */
   const shownLanes = useMemo(() => {
@@ -646,6 +655,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const more = [...(current ? (laneAdds[current] ?? []) : []), ...(draft && pick ? [pick.from, pick.to] : [])].filter((id): id is string => !!id && !own.includes(id));
     return [...own, ...more.filter((id, i) => more.indexOf(id) === i)];
   }, [outline, laneAdds, current, draft, pick]);
+  /** The lanes as the diagram draws them (their places kept across edits), which Alt+arrows go along. */
+  const [drawnLanes, setDrawnLanes] = useState<string[]>([]);
   const retarget = (step: OutlineStep, end: 'from' | 'to', id: string) => {
     if (id === (end === 'from' ? step.to : step.from)) {
       setError(SELF);
@@ -697,7 +708,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
     const end = e.shiftKey ? 'from' : 'to';
-    const lanes = shownLanes;
+    const lanes = drawnLanes.length ? drawnLanes : shownLanes;
     const other = end === 'from' ? chosen.to : chosen.from;
     const d = e.key === 'ArrowRight' ? 1 : -1;
     let i = lanes.indexOf(chosen[end]) + d;
@@ -737,7 +748,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         onEdit={() => setLabelEdit(chosen.line)}
         onGroupNext={nextAlone && (() => groupSteps([chosen, nextAlone]))}
         onMove={move}
-        canMove={{ up: moveStep(source, chosen.line, 'up').source !== source, down: moveStep(source, chosen.line, 'down').source !== source }}
+        canMove={canMove}
         details={detailsOpen}
         onDetails={() => setDetailsOf(detailsOpen ? null : chosen.line)}
         onDelete={() => deleteSelected(true)}
@@ -798,8 +809,6 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           // A first set is the last set now.
           chooseBranch(set >= 0 ? set : sets.length, clean, result.source);
           setNews(`Scenario ${clean} added.`);
-          // The field goes: the focus goes to the new tab, not the page.
-          requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('[data-flows-focus] [role="tab"]')].find((t) => t.textContent?.trim() === clean)?.focus({ preventScroll: true }));
           return true;
         },
         onRename: (set, from, to) => {
@@ -1293,6 +1302,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 }}
                 tabs={tabs}
                 onMoveTo={moveTo}
+                onLaneOrder={setDrawnLanes}
                 onInsert={startDraft}
                 onMove={move}
                 onDelete={() => deleteSelected()}
@@ -1308,7 +1318,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 onStepKey={stepKey}
                 extraLanes={shownLanes}
                 candidates={stepless ? candidates : undefined}
-                laneAdder={<LaneAdder options={parts.filter((x) => !shownLanes.includes(x.id))} onAdd={addLane} onNew={onClose} />}
+                laneAdder={<LaneAdder options={parts.filter((x) => !shownLanes.includes(x.id) && !drawnLanes.includes(x.id))} onAdd={addLane} onNew={onClose} />}
                 draft={draftView}
                 problems={problems}
               />

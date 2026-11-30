@@ -1558,4 +1558,18 @@ test.describe('backing out', () => {
     await page.keyboard.press('Escape');
     await expect(flows(page).getByRole('textbox', { name: 'New scenario' })).toHaveCount(0);
   });
+
+  test("a reply that follows its request keeps its payload, every line of it", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200 {\n    "id": 1\n  }\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('x');
+    await expect.poll(() => useCase(page)).toContain('  api -> shopper : POST /checkout\n  shopper --> api : 200 {\n    "id": 1\n  }\n');
+  });
+
+  test('a one-way message deleted takes its answer with it, as a request does', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper ->> api : POKE\n  api --> shopper : ok\n  shopper -> api : GET /x\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => useCase(page)).toBe('usecase "Checkout" {\n  shopper -> api : GET /x\n}');
+  });
 });

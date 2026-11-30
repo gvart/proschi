@@ -24,7 +24,7 @@ export function outlineSteps(items: OutlineItem[]): OutlineStep[] {
 export function defaultStepKind(steps: OutlineStep[], from: string, to: string): StepKind {
   let open = 0;
   for (const s of steps) {
-    if (s.kind === 'request' && s.from === to && s.to === from) open++;
+    if ((s.kind === 'request' || s.kind === 'async') && s.from === to && s.to === from) open++;
     else if (s.kind === 'response' && s.from === from && s.to === to) open = Math.max(0, open - 1);
   }
   return open > 0 ? 'response' : 'request';
