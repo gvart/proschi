@@ -1,0 +1,32 @@
+frontend/src/components/Diagram/FlowsPanel.tsx
+  s_19d03feec03a4e::t_7b1a6d387bdc8c 119-122
+  s_19d03feec03a4e::t_962f84e3c1c97e 1620,1623-1627,1632-1635,1644,1646-1653,1666
+  s_19d03feec03a4e::t_b0e8523be44129 1630-1631,1636
+  s_19d03feec03a4e::t_96c6b53b2c3ee7 1628-1629
+frontend/src/components/Diagram/sequenceLayout.ts
+  s_19d03feec03a4e::t_9e0cabb5166001 19,44-48
+  s_19d03feec03a4e::t_9ef05f6dbf1140 349
+frontend/e2e/flows-pane-edit.e2e.ts
+  s_19d03feec03a4e::t_3948bef1e5b7dc 477-484,1516-1526
+  s_19d03feec03a4e::t_5bb29f4779c90e 1527
+frontend/src/components/Diagram/sequenceLayout.test.ts
+  s_19d03feec03a4e::t_9ef05f6dbf1140 332-335
+frontend/src/components/Diagram/SequenceDiagram.tsx
+  s_19d03feec03a4e::t_494de5fb358f98 1154-1174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "594b396dcf0b6390cbb927161cbcceecf9a077da",
+  "prompts": {},
+  "sessions": {
+    "s_19d03feec03a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "700199a6-b14f-47df-9eca-3d6d47964dfe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
