@@ -182,6 +182,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   };
   /** The lines to select once an Undo's text is in (the outline follows it a render later); `true`: those selected when the text was last as it is then. */
   const restoring = useRef<number[] | true | { lines: number[]; source: string }>(undefined);
+  /** The text as last drawn, for a frame-late look. */
+  const sourceNow = useRef(source);
+  useEffect(() => {
+    sourceNow.current = source;
+  }, [source]);
   /** Each text this session had, and the lines selected while it was the text: an undo or redo selects them again. */
   const selectedAt = useRef(new Map<string, number[]>());
   // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
@@ -194,6 +199,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const timer = setTimeout(() => setToast(undefined), 12000);
     return () => clearTimeout(timer);
   }, [toast, toastHeld]);
+  /** A draft's step a click away or Escape tried to add and was refused: tried again as it is, the draft goes. */
+  const refusedText = useRef<string>(undefined);
   /** The label typed in the draft's field so far. */
   const draftText = useRef('');
   const setDraftText = useCallback((text: string) => {
@@ -271,6 +278,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const apply = (result: { source?: string; error?: string }) => {
     setError(result.error);
     if (result.error !== undefined) return false;
+    // An edit's text is not an undo's: an undo or redo that found nothing to do waits for no text.
+    restoring.current = undefined;
     onChange(result.source!);
     return true;
   };
@@ -389,10 +398,21 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const parts = useMemo(() => diagram.nodes.filter((x) => x.kind !== 'group' && x.kind !== 'text'), [diagram]);
   const starter = useMemo(() => parts.find((x) => x.resolvedType?.kind === 'client')?.id, [parts]);
   /** Starts a draft at an insertion point, from where the step before it went (or with the ends a drag drew). */
+  /** Renames the use case shown, and goes on showing it under its new name (not the first one, for an id gone). */
+  const renameCurrent = (next: string) => {
+    if (!current) return false;
+    const result = renameUseCase(source, current, next);
+    if (!apply(result)) return false;
+    const id = parse(result.source!).diagram.useCases.find((u) => u.loc.file === undefined && u.name === next.trim())?.id;
+    if (id) onUseCase(id);
+    setRenaming(false);
+    return true;
+  };
   /** The steps selected when a draft started: selected again when it stops having added none. */
   const selectedBefore = useRef<OutlineStep[]>([]);
   const startDraft = (slot: Slot, index: number, stepEnds?: StepPick) => {
     setError(undefined);
+    refusedText.current = undefined;
     selectedBefore.current = followed;
     setSel([]);
     setLabelEdit(null);
@@ -405,6 +425,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   /** Puts the draft away; after steps it chained, the last one added is selected, where the work was. */
   const endDraft = () => {
     draftText.current = '';
+    refusedText.current = undefined;
     const last = draft?.chained && draft.anchor ? followStep(draft.anchor, steps) : undefined;
     setDraft(null);
     onPick(null);
@@ -526,7 +547,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const picker = naming ? (
     <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline={pane} />
   ) : renaming && current ? (
-    <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+    <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={renameCurrent} onCancel={() => setRenaming(false)} />
   ) : pane ? (
     <div className="flex min-w-0 items-center gap-1.5">
       <label htmlFor={selectId} className={`${eyebrow} mr-0.5 shrink-0 @max-5xl:sr-only`}>
@@ -922,8 +943,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const keepDraft = () => {
     const label = draftText.current.trim();
     if (!live || !pick?.from || !pick.to || !draftView || !label) return false;
+    // Refused (its problem shown, the draft kept to fix it); the same text refused again lets the draft go.
+    if (refusedText.current === `${pick.from}>${pick.to}:${label}`) return false;
     const added = insertDraft({ from: pick.from, to: pick.to, kind: draftView.kind, label });
-    if (added === undefined) return true;
+    if (added === undefined) {
+      refusedText.current = `${pick.from}>${pick.to}:${label}`;
+      return true;
+    }
     setDraft(null);
     onPick(null);
     if (added) selectSteps([added]);
@@ -979,7 +1005,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     naming ? (
       <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline />
     ) : renaming && current ? (
-      <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+      <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={renameCurrent} onCancel={() => setRenaming(false)} />
     ) : current ? (
       <div className="flex min-w-0 items-center gap-0.5">
         <button
@@ -1089,6 +1115,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setToastHeld(false);
     setNews(told ? `Undone: ${told.text}` : step === 'undo' ? 'Undone.' : 'Redone.');
     restoring.current = told?.restore ?? true;
+    // Nothing to undo (or redo): the text stays, and the marker must not wait for the next edit's.
+    const was = source;
+    requestAnimationFrame(() => {
+      if (sourceNow.current === was) restoring.current = undefined;
+    });
     if (draft) {
       setDraft(null);
       onPick(null);

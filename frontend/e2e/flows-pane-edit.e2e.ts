@@ -1525,4 +1525,37 @@ test.describe('backing out', () => {
     await expect(page.getByRole('menuitem', { name: /Delete this scenario/ })).toBeVisible();
     await expect.poll(() => useCase(page)).toContain('the whole cart, every line of it');
   });
+
+  test('a redo with nothing to redo leaves the next edit\'s selection alone', async ({ page }) => {
+    await openPane(page);
+    await option(page, 1).click();
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press('3');
+    await expect.poll(() => useCase(page)).toContain('shopper ->> api : POST /checkout');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('renaming a use case that is not the first keeps it shown', async ({ page }) => {
+    await openPane(page, `${SOURCE}\nusecase "Browse" {\n  shopper -> api : GET /items\n}\n`);
+    await page.getByRole('combobox', { name: 'Use case' }).selectOption({ label: 'Browse' }).catch(async () => {
+      await page.getByRole('combobox', { name: 'Use case' }).click();
+      await page.getByRole('option', { name: 'Browse' }).click();
+    });
+    await flows(page).getByRole('button', { name: 'Rename the use case Browse' }).click();
+    await flows(page).getByRole('textbox', { name: 'Rename the use case Browse' }).fill('Look around');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('button', { name: 'Rename the use case Look around' })).toBeVisible();
+    await expect(flows(page).getByRole('listbox', { name: 'Sequence of Look around' }).getByRole('option').first()).toHaveAccessibleName(/GET \/items/);
+  });
+
+  test('a scenario name refused keeps its field working: Escape still takes it back', async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    await strip.getByRole('button', { name: 'Add a scenario here' }).click();
+    await page.keyboard.type('Cart cached');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('textbox', { name: 'New scenario' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(flows(page).getByRole('textbox', { name: 'New scenario' })).toHaveCount(0);
+  });
 });

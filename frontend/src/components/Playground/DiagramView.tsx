@@ -760,8 +760,9 @@ export default function DiagramView({
       scenario={flows.scenario}
       onScenario={flows.onScenario}
       onClose={toggleFlows}
-      onUndo={onUndo}
-      onRedo={onRedo}
+      // Not while a scenario plays (as the view's own keys): the text it plays stays as it is.
+      onUndo={() => !playing && onUndo()}
+      onRedo={() => !playing && onRedo()}
       onShow={phone ? showOnCanvas : undefined}
       layout={phone ? 'phone' : 'pane'}
       headerPicker

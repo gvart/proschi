@@ -1074,11 +1074,9 @@ const slotKey = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : 'na
  */
 function NameField({ label, value, placeholder, onDone }: { label: string; value: string; placeholder?: string; onDone: (value: string | undefined) => void }) {
   const [text, setText] = useState(value);
-  const done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
+  // (No latch: React gives no blur to a field that Enter or Escape took away, and a refused name keeps it working.)
   const finish = (name: string | undefined, keys = false) => {
-    if (done.current) return;
-    done.current = true;
     // Closed by the keys, the focus goes back to the strip's tab shown (else the page would have it).
     const strip = keys ? ref.current?.closest<HTMLElement>('[data-frame-title]') : null;
     onDone(name);
