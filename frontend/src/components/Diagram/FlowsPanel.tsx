@@ -116,7 +116,10 @@ const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role=
 export default function FlowsPanel({ source, diagram, onChange, pick, onPick, useCase, onUseCase, onClose, onUndo, onRedo, onShow, layout, headerPicker = false, scenario, onScenario }: FlowsPanelProps) {
   const pane = layout === 'pane';
   const [mapOpen, setMapOpen] = useMapOpen();
-  const local = useMemo(() => diagram.useCases.filter((u) => u.loc.file === undefined), [diagram]);
+  // The use cases of the text as it is now (the design the host parsed may be a render behind an edit, as a rename:
+  // its old name would find no outline, and the view would flash its empty state).
+  const parsed = useMemo(() => parse(source), [source]);
+  const local = useMemo(() => parsed.diagram.useCases.filter((u) => u.loc.file === undefined), [parsed]);
   const useCases = useMemo(() => local.map((u) => u.name), [local]);
   const current = (local.find((u) => u.id === useCase) ?? local[0])?.name;
   const selectId = useId();
@@ -126,7 +129,6 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const scenarios = useMemo(() => outline?.items.flatMap((i) => (i.kind === 'scenarios' ? i.branches.map((b) => b.name) : [])) ?? [], [outline]);
   /** The sets of scenarios, each its branches, in order. */
   const sets = useMemo(() => outline?.items.flatMap((i) => (i.kind === 'scenarios' ? [i.branches] : [])) ?? [], [outline]);
-  const parsed = useMemo(() => parse(source), [source]);
   /** The branch shown in each set of scenarios, by use case, where the host does not play them. */
   const [choices, setChoices] = useState<Record<string, BranchChoice>>({});
   /** Where the host plays them, the branches of the scenario it plays. */
@@ -1615,12 +1617,23 @@ function RenameField({ label, value, focusBack, onRename, onCancel }: { label: s
   const [text, setText] = useState(value);
   const ref = useRef<HTMLFormElement>(null);
   // Closed by the keys, the focus goes back to what was renamed (`focusBack`, by its id), not to the page.
+  const done = useRef(false);
   const back = () => {
     const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
-    requestAnimationFrame(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      (document.getElementById(focusBack) ?? document.querySelector<HTMLElement>('[data-usecase-name]') ?? region ?? document.querySelector<HTMLElement>('[data-flows-focus]'))?.focus({ preventScroll: true });
-    });
+    // Once the field is gone and the name drawn again (a frame or two later).
+    const go = (tries: number) =>
+      requestAnimationFrame(() => {
+        const field = document.activeElement?.closest('form') === ref.current && ref.current?.isConnected;
+        if (field && tries > 0) return go(tries - 1);
+        // (Fallen to the page, or to the view itself: no place of the work's.)
+        const lost = !document.activeElement || document.activeElement === document.body || document.activeElement.matches('[data-flows-focus]');
+        // (Something passing through on its way out of the page may hold it a frame: looked at again.)
+        if (!field && !lost) return tries > 0 ? go(tries - 1) : undefined;
+        const target = document.querySelector<HTMLElement>('[data-usecase-name]') ?? document.getElementById(focusBack);
+        if (!target && tries > 0) return go(tries - 1);
+        (target ?? region ?? document.querySelector<HTMLElement>('[data-flows-focus]'))?.focus({ preventScroll: true });
+      });
+    go(8);
   };
   return (
     <form
@@ -1628,7 +1641,16 @@ function RenameField({ label, value, focusBack, onRename, onCancel }: { label: s
       className="flex min-w-0 flex-1 gap-1"
       onSubmit={(e) => {
         e.preventDefault();
+        done.current = true;
         if (onRename(text)) back();
+        else done.current = false;
+      }}
+      // A click away gives the name (as a scenario's field does), or takes the field back when nothing changed.
+      onBlur={(e) => {
+        if (done.current || ref.current?.contains(e.relatedTarget as Node)) return;
+        done.current = true;
+        const name = text.trim();
+        if (!name || name === value || !onRename(name)) onCancel();
       }}
     >
       <input
@@ -1641,6 +1663,7 @@ function RenameField({ label, value, focusBack, onRename, onCancel }: { label: s
           if (e.key !== 'Escape') return;
           e.preventDefault();
           e.stopPropagation();
+          done.current = true;
           back();
           onCancel();
         }}

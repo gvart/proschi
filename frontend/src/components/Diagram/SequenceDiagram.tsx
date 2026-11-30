@@ -1151,7 +1151,27 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
     return () => observer.disconnect();
   }, [chipsShown, onChips]);
   return (
-    <div data-frame-title="scenario" data-set={set} className={`absolute z-20 flex flex-col items-start has-[[role=menu]]:z-40 ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
+    <div
+      data-frame-title="scenario"
+      data-set={set}
+      // A press on its controls while a step's label is edited: the label is given first (its new width may move the
+      // lanes, and this strip with them), then the control pressed acts at once; the click the release would make,
+      // wherever the strip moved to, is dropped.
+      onPointerDownCapture={(e) => {
+        const button = (e.target as Element).closest<HTMLButtonElement>('button');
+        const field = document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-label-editor]') ? document.activeElement : undefined;
+        if (!button || !field || e.button !== 0) return;
+        e.preventDefault();
+        field.blur();
+        button.click();
+        const drop = (click: MouseEvent) => {
+          click.preventDefault();
+          click.stopPropagation();
+        };
+        window.addEventListener('click', drop, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', drop, { capture: true }), 800);
+      }}
+      className={`absolute z-20 flex flex-col items-start has-[[role=menu]]:z-40 ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
       <div className="flex max-w-full items-center gap-1 whitespace-nowrap rounded-br-sm border-b border-r border-dashed border-ink/50 bg-pop-yellow/30 py-0.5 pl-1.5 pr-0.5">
         <span className={`mr-0.5 ${eyebrow} !text-ink/75`}>Scenarios</span>
         <div role="tablist" aria-label="Scenarios" className="flex min-w-0 items-center gap-1">

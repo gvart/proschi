@@ -474,7 +474,14 @@ test.describe('editing on the Flows view', () => {
     await rename.fill('Place order');
     await rename.press('Enter');
     await expect.poll(() => editorText(page)).toContain('usecase "Place order" {');
-    await expect(flows(page).getByRole('button', { name: 'Rename the use case Place order' })).toBeVisible();
+    await expect(flows(page).getByRole('button', { name: 'Rename the use case Place order' })).toBeFocused();
+    // A click away gives the name too.
+    await flows(page).getByRole('button', { name: 'Rename the use case Place order' }).click();
+    await flows(page).getByRole('textbox', { name: 'Rename the use case Place order' }).fill('Checkout');
+    const box = (await surface(page).boundingBox())!;
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(() => editorText(page)).toContain('usecase "Checkout" {');
+    await expect(flows(page).getByRole('textbox', { name: /Rename the use case/ })).toHaveCount(0);
 
     await flows(page).getByRole('button', { name: 'Use case actions' }).click();
     await page.getByRole('menuitem', { name: 'New use case…' }).click();
@@ -1505,5 +1512,17 @@ test.describe('backing out', () => {
     await page.keyboard.press('Alt+ArrowRight');
     await expect.poll(() => useCase(page)).toContain('  shopper -> api : PEEK\n');
     await expect(page.getByTestId('flows-toast')).toContainText('rows now answers POKE');
+  });
+
+  test("a scenario's menu opens on the first click right after a step's label was edited", async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const inTab = sequence(page).getByRole('option', { name: /cart$/ }).first();
+    await inTab.dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('the whole cart, every line of it');
+    await strip.getByRole('button', { name: /Scenario .* actions/ }).click();
+    await expect(page.getByRole('menuitem', { name: /Delete this scenario/ })).toBeVisible();
+    await expect.poll(() => useCase(page)).toContain('the whole cart, every line of it');
   });
 });

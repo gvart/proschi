@@ -329,5 +329,9 @@ describe('the view around it', () => {
     const at = (chosen: string) => layoutSequence(sequenceEntries(two.items, { 0: chosen }), ['a', 'b', 'c', 'd'], (id: string) => id, FIXED).frames.find((f) => f.kind === 'scenario')!;
     const [near, far] = [at('Near'), at('Far')];
     expect([near.x, near.width]).toEqual([far.x, far.width]);
+    // A long label in one branch spaces the lanes for both.
+    const long = outlineOf('usecase "U" {\n  a -> b : x\n  alt "Near" {\n    b -> c : y\n  } alt "Far" {\n    b -> c : a much much longer label than the other\n  }\n}', 'U')!;
+    const lanesAt = (chosen: string) => layoutSequence(sequenceEntries(long.items, { 0: chosen }), ['a', 'b', 'c'], (id: string) => id, FIXED).lanes.map((l) => l.x);
+    expect(lanesAt('Near')).toEqual(lanesAt('Far'));
   });
 });

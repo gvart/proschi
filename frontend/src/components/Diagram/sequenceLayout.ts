@@ -16,7 +16,7 @@ export type SequenceEntry =
    * A set of alternatives, as the branch chosen in it: its name and line, its steps, what in it is left to the code,
    * the set's place among the use case's sets (the first is 0) and the names of all its branches, its tabs.
    */
-  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[]; lanes?: string[] }
+  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[]; lanes?: string[]; others?: OutlineStep[] }
   /** A block left to the code. */
   | { kind: 'other'; line: number };
 
@@ -41,8 +41,11 @@ export function sequenceEntries(items: OutlineItem[], choice: BranchChoice = {})
     // The par blocks are counted in `other` too; only what the outline does not show is left.
     const other = chosen.other - chosen.items.filter((i) => i.kind === 'parallel').length;
     // Every branch's lanes: the set's frame spans them all, so its tabs stay put whichever is shown.
-    const lanes = [...new Set(item.branches.flatMap((b) => b.items.flatMap((i) => (i.kind === 'step' ? [i.step] : i.kind === 'parallel' ? i.block.steps : []))).flatMap((st) => [st.from, st.to]))];
-    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name), lanes };
+    const stepsOf = (b: (typeof item.branches)[number]) => b.items.flatMap((i) => (i.kind === 'step' ? [i.step] : i.kind === 'parallel' ? i.block.steps : []));
+    const lanes = [...new Set(item.branches.flatMap(stepsOf).flatMap((st) => [st.from, st.to]))];
+    // The other branches' steps: their labels size the gaps too, so a switch of tabs moves no lane.
+    const others = item.branches.filter((b) => b !== chosen).flatMap(stepsOf);
+    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name), lanes, others };
   });
 }
 
@@ -343,7 +346,7 @@ function laidOut(entries: SequenceEntry[], laneIds: string[], names: (id: string
   const widened = (cap: number) => {
     const gaps = [...headers];
     // A message to its own lane loops out right: its label sits beside the loop, in the gap after the lane.
-    const spans = steps
+    const spans = [...steps, ...entries.flatMap((e) => (e.kind === 'scenario' ? (e.others ?? []).filter((s) => index.has(s.from) && index.has(s.to)) : []))]
       .map((s) => {
         const a = index.get(s.from) ?? 0;
         const b = index.get(s.to) ?? 0;
