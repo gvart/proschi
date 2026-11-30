@@ -1,0 +1,50 @@
+frontend/src/components/Playground/DiagramView.tsx
+  s_19d03feec03a4e::t_e88745050e970b 750
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_19d03feec03a4e::t_e88745050e970b 336
+frontend/src/components/Diagram/SequenceDiagram.tsx
+  s_19d03feec03a4e::t_bc1c56e16eaeca 453-458,460-463,465,810,819-822,824
+  s_19d03feec03a4e::t_1efd6d41632c9f 1192
+  s_19d03feec03a4e::t_516381e3b8e505 52-53,968-972
+  s_19d03feec03a4e::t_c1a76948954cf4 823
+  s_19d03feec03a4e::t_086691a0766f3e 207-210,213,216-217,219-221,378,467-468
+  s_19d03feec03a4e::t_52425a2578bca7 124-125,169,759,1156,1169-1170,1207,1225-1229
+  s_19d03feec03a4e::t_a69a8871758a66 459
+  s_19d03feec03a4e::t_a90fff8d47d55e 25-26
+frontend/src/components/Diagram/StepToolbar.tsx
+  s_19d03feec03a4e::t_7032969a07412f 2,35-36,92,122,125,129
+frontend/src/components/Diagram/FlowsPanel.tsx
+  s_19d03feec03a4e::t_88c68706bc53b1 807
+  s_19d03feec03a4e::t_a0f580a18a0aba 174-186,258,295,297,320,322,325-326,480,483,485-486,498,662,780-781,868
+  s_19d03feec03a4e::t_ba31a8f306c0f3 84
+  s_19d03feec03a4e::t_c7c432b209bd0e 267,269-274
+  s_19d03feec03a4e::t_52425a2578bca7 330-335,1055
+  s_19d03feec03a4e::t_516381e3b8e505 497,744,908
+  s_19d03feec03a4e::t_b071d7a973b728 265-266,268,275,277-278
+  s_19d03feec03a4e::t_7032969a07412f 587
+  s_19d03feec03a4e::t_b3a5b797e650dd 648-649
+  s_19d03feec03a4e::t_e88745050e970b 995-1014
+frontend/e2e/flows-pane-edit.e2e.ts
+  s_19d03feec03a4e::t_c7c432b209bd0e 1168-1195,1197-1198
+  s_19d03feec03a4e::t_cd1603eddc655c 110-112
+  s_19d03feec03a4e::t_c9d59ce03cf92a 261,279-286
+  s_19d03feec03a4e::t_a69a8871758a66 117,120-121
+  s_19d03feec03a4e::t_1efd6d41632c9f 305,307-308
+  s_19d03feec03a4e::t_110883316d1f84 1196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c72921a2995586303b6c935f069f69ddae6f5db7",
+  "prompts": {},
+  "sessions": {
+    "s_19d03feec03a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "700199a6-b14f-47df-9eca-3d6d47964dfe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
