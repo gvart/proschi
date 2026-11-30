@@ -1396,4 +1396,28 @@ test.describe('backing out', () => {
     await page.keyboard.press('4');
     await expect(page.getByTestId('flows-toast')).toContainText('Step 1 is now a failed call · 200 no longer answers a request');
   });
+
+  test('a label edit rebinds no reply and says none; the last step\'s details card comes into sight whole', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200\n  shopper -> api : GET /orders\n  api --> shopper : 200\n}\n'));
+    await option(page, 2).dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('204');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 204\n');
+    await expect(page.getByTestId('flows-news')).not.toContainText('answers');
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+
+    await option(page, 3).click();
+    await page.keyboard.press('d');
+    const card = flows(page).locator('[data-card]');
+    await expect(card).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = (await card.boundingBox())!;
+        const view = (await flows(page).locator('[data-flows-scroller]').boundingBox())!;
+        return box.y + box.height <= view.y + view.height + 1;
+      })
+      .toBe(true);
+  });
 });

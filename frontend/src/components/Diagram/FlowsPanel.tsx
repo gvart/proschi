@@ -595,7 +595,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       text = result.source!;
     }
     const result = setStep(text, chosen.line, step, diagram);
-    const other = result.source !== undefined ? rebound(result.source) : undefined;
+    // Only ends and kinds pair a reply with its call (the words never do): a label or details edit rebinds nothing.
+    const other = result.source !== undefined && (moved || step.kind !== chosen.kind) ? rebound(result.source) : undefined;
     const ok = commit(result, (after) => samePlaces(steps, after, [chosen]), focus);
     const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'its replies too' : 'its reply too'), !replies.length && other, links(step) && (moved || step.kind !== chosen.kind) && `connected ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
     if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);

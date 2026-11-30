@@ -321,9 +321,19 @@ export default function SequenceDiagram({
     moved.current = false;
   }, [primary, primaryAt]);
   // What is under the selected step in sight when it opens or grows (a details card).
+  // Again as it settles: its fields measured, the rows below moved down to make it room (they glide there).
   useEffect(() => {
-    if (!card) return;
-    underRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const el = underRef.current;
+    if (!card || !el) return;
+    const show = () => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    show();
+    const observer = new ResizeObserver(show);
+    observer.observe(el);
+    const settled = window.setTimeout(show, 260);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(settled);
+    };
   }, [card, under]);
   // After an edit that took the focus away (its button or the draft is gone), back on the message.
   const lastFocusKey = useRef(focusKey);
@@ -873,7 +883,8 @@ export default function SequenceDiagram({
             data-under
             // Out of sight while a step is dragged, so it hides no drop line (it keeps its room: nothing moves).
             className={`pointer-events-none absolute z-30 flex flex-col items-start gap-1.5 ${reorder?.active ? 'invisible' : ''}`}
-            style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span }}
+            // (Scrolled into sight clear of the map's pill in the corner under it.)
+            style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span, scrollMarginBottom: 56 }}
           >
             {toolbar && (
               <div
