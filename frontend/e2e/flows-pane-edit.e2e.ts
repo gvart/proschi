@@ -404,7 +404,10 @@ test.describe('editing on the Flows view', () => {
     await head.drop();
     await expect.poll(() => useCase(page)).toContain('  api -> db : GET cart\n');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB.');
+    // Its replies (one in each scenario) come back from there too, so they still answer it; the toast says so.
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB · its replies too');
+    expect(await useCase(page)).toContain('    db --> api : cart\n');
+    expect(await useCase(page)).toContain('    db --> api : nil\n');
     await expect
       .poll(() => page.getByTestId('flows-map').locator('[data-map-node][data-active]').evaluateAll((els) => els.map((e) => e.getAttribute('data-map-node')).sort()))
       .toEqual(['api', 'db']);
@@ -419,9 +422,10 @@ test.describe('editing on the Flows view', () => {
     // By the keys: Alt+Right moves the head a lane on (the lanes are in the order the steps meet them), X swaps the ends.
     await option(page, 2).focus();
     await page.keyboard.press('Alt+ArrowRight');
-    await expect.poll(() => useCase(page)).toContain('  api -> cache : GET cart\n');
+    await expect.poll(() => useCase(page)).toContain('  api -> events : GET cart\n');
     await page.keyboard.press('x');
-    await expect.poll(() => useCase(page)).toContain('  cache -> api : GET cart\n');
+    await expect.poll(() => useCase(page)).toContain('  events -> api : GET cart\n');
+    expect(await useCase(page)).toContain('    api --> events : cart\n');
     // Each one undo step.
     for (let i = 0; i < 3; i++) await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => useCase(page)).toBe(original);
@@ -1261,5 +1265,14 @@ test.describe('backing out', () => {
     await page.keyboard.press('Alt+ArrowRight');
     await expect.poll(() => useCase(page)).not.toContain('shopper -> api : POST /checkout');
     expect(await lanes()).toEqual(before);
+  });
+
+  test('a move that makes a reply answer another request says so, with an Undo', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n  shopper -> api : GET /status\n}\n'));
+    await option(page, 2).click();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByTestId('flows-toast')).toContainText('201 now answers GET /status');
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 201\n  shopper -> api : GET /status\n');
   });
 });

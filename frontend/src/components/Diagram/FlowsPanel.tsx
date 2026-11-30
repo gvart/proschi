@@ -273,11 +273,34 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (focus) setFocusKey((k) => k + 1);
     return true;
   };
+  /** The use case as parsed from `text`: who answers whom is the parser's to say (a reply answers the last open request between its ends). */
+  const caseIn = (text: string) => (text === source ? parsed : parse(text)).diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
+  /** The lines of the replies to the request on `line`, one per scenario through it that has one. */
+  const repliesOf = (line: number) => [
+    ...new Set((caseIn(source)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.loc.line === line && st.responseLoc && !st.responseLoc.file ? [st.responseLoc.line] : []))),
+  ];
+  /** A reply that answers another request in `next` than it does now (a move put it after another one): what it answers now, said. */
+  const rebound = (next: string) => {
+    const pairs = (text: string) => {
+      const lines = text.split('\n');
+      return new Set((caseIn(text)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [`${lines[st.loc.line - 1]?.trim()}\u0000${lines[st.responseLoc.line - 1]?.trim()}`] : [])));
+    };
+    const before = pairs(source);
+    const changed = [...pairs(next)].find((p) => !before.has(p));
+    if (!changed) return undefined;
+    const said = (line: string) => line.split(' : ').slice(1).join(' : ') || line;
+    const [request, answer] = changed.split('\u0000');
+    return `${said(answer)} now answers ${said(request)}`;
+  };
   const moveOne = (step: OutlineStep, direction: 'up' | 'down') => {
     const result = moveStep(source, step.line, direction);
     // At its block's edge it stays (and a twin elsewhere is not it).
     if (result.source === source) return notify(`Step ${drawnNumbers.get(step.line) ?? ''} can't move ${direction} from there.`);
-    if (commit(result, (after) => [movedStep(after, step, direction) ?? step])) setNews(`Step moved ${direction}.`);
+    const other = rebound(result.source!);
+    if (commit(result, (after) => [movedStep(after, step, direction) ?? step])) {
+      if (other) notify(`Step moved ${direction} · ${other}`, true, [step.line]);
+      else setNews(`Step moved ${direction}.`);
+    }
   };
   const move = (direction: 'up' | 'down') => chosen && moveOne(chosen, direction);
   /** Deletes steps (the selected ones); the step drawn next (or else the one before) is selected in place of one. */
@@ -327,7 +350,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setError(undefined);
     const result = moveStepTo(source, step.line, slot);
     if (result.source === source) return;
-    if (commit(result, (after) => [insertedStep(steps.filter((s) => s.line !== step.line), after, slot) ?? step], true)) setNews('Step moved.');
+    const other = rebound(result.source!);
+    if (commit(result, (after) => [insertedStep(steps.filter((s) => s.line !== step.line), after, slot) ?? step], true)) {
+      if (other) notify(`Step moved · ${other}`, true, [step.line]);
+      else setNews('Step moved.');
+    }
   };
   /** The components a flow can run between, and where one starts: the design's first actor or client. */
   const parts = useMemo(() => diagram.nodes.filter((x) => x.kind !== 'group' && x.kind !== 'text'), [diagram]);
@@ -341,7 +368,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setDraft({ slot, index, useCase: current, anchor: slot.kind === 'before' || slot.kind === 'after' ? steps.find((s) => s.line === slot.line) : undefined });
     const from = stepEnds ? stepEnds.from : (drawn[index - 1]?.to ?? (index === 0 ? (drawn[0]?.from ?? starter) : undefined));
     onPick(stepEnds ?? { from });
-    setNews(from ? `New step from ${name(from)}. Choose where it goes.` : 'New step. Choose where it starts.');
+    setNews(stepEnds?.from && stepEnds.to ? `New step from ${name(stepEnds.from)} to ${name(stepEnds.to)}. Type what it says.` : from ? `New step from ${name(from)}. Choose where it goes.` : 'New step. Choose where it starts.');
   };
   /** Puts the draft away; after steps it chained, the last one added is selected, where the work was. */
   const endDraft = () => {
@@ -520,8 +547,22 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       setNews(SELF);
       return false;
     }
-    const ok = commit(setStep(source, chosen.line, step, diagram), (after) => samePlaces(steps, after, [chosen]), focus);
-    if (ok && links(step) && (step.from !== chosen.from || step.to !== chosen.to || step.kind !== chosen.kind)) notify(`${done.replace(/\.$/, '')} · connected ${name(step.from)} → ${name(step.to)}`, true);
+    // A request's replies follow its ends (moved or swapped), so they still answer it: they go back from its target
+    // to its caller. Replies first, as the request's edit may add a connection, which moves the lines after it.
+    const moved = step.from !== chosen.from || step.to !== chosen.to;
+    const replies = moved && chosen.kind === 'request' && step.kind === 'request' ? repliesOf(chosen.line).flatMap((line) => steps.find((s) => s.line === line) ?? []) : [];
+    let text = source;
+    for (const r of replies) {
+      const result = setStep(text, r.line, { from: step.to, to: step.from, kind: r.kind, label: r.label }, diagram);
+      if (result.error !== undefined) {
+        setError(result.error);
+        return false;
+      }
+      text = result.source!;
+    }
+    const ok = commit(setStep(text, chosen.line, step, diagram), (after) => samePlaces(steps, after, [chosen]), focus);
+    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'its replies too' : 'its reply too'), links(step) && (moved || step.kind !== chosen.kind) && `connected ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
+    if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);
     else if (ok) setNews(done);
     return ok;
   };
@@ -705,6 +746,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         naming: namingSet,
         onNaming: (set) => {
           setError(undefined);
+          // One thing at a time: the step's toolbar goes while a scenario is named.
+          if (set !== undefined) clearSelection();
           setNamingSet(set);
         },
       }
@@ -1044,7 +1087,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 onFocus={() => setToastHeld(true)}
                 onBlur={() => setToastHeld(false)}
                 className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
-                <span className="min-w-0 truncate whitespace-nowrap" title={toast.text}>
+                <span className="line-clamp-2 min-w-0 text-[13px] leading-tight" title={toast.text}>
                   {toast.text}
                 </span>
                 {toast.undo && onUndo && (
@@ -1055,6 +1098,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                       setToastHeld(false);
                       setNews(`Undone: ${toast.text}`);
                       restoring.current = toast.restore ?? [];
+                      // A draft chained from the step being undone would start from a step that is gone.
+                      if (draft) {
+                        setDraft(null);
+                        onPick(null);
+                      }
                       onUndo();
                     }}
                     className="shrink-0 rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
