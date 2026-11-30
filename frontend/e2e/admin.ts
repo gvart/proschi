@@ -398,12 +398,16 @@ export function cfUsage(plan: 'free' | 'paid' = 'paid') {
     return { id: q.id, product: q.product, label: q.label, unit: q.unit, kind: q.kind, period: q.period, included: q.included, ...(plan === 'paid' && q.per ? { per: q.per, priceUsd: q.price } : {}), used, percent: used / q.included, periodStart: iso(start), periodEnd: iso(end), projected, passesAt, overageUsd, status, series };
   };
   const wavy = (base: number, amp: number) => (i: number) => base + amp * Math.sin(i / 2.2) + base * 0.04 * (i % 4);
-  // D1 rows read: paced to end the month at about 125% of 25B, whatever day this runs.
-  const rowsPerDay = (25e9 * 1.25) / ((monthEnd - monthStart) / 86_400_000);
+  // D1 rows read: on course to pass 25B but not past it yet, whatever day this runs: so far, halfway between the
+  // month's share gone and all of it (under 25B, projected over), at an even pace over the month's days in the
+  // series (the last 30: not a 31st's first day) with today's part.
+  const share = Math.max(3_600_000, nowMs - monthStart) / (monthEnd - monthStart);
+  const counted = days.filter((day) => Date.parse(`${day}T00:00:00Z`) >= monthStart).length - 1 + todayShare;
+  const rowsPerDay = (25e9 * (1 + share)) / 2 / counted;
   const paid: Spec[] = [
     { id: 'workers.requests', product: 'Workers', label: 'Workers requests', unit: 'requests', kind: 'flow', period: 'month', included: 10e6, per: 1e6, price: 0.3, daily: wavy(95_000, 18_000) },
     { id: 'workers.cpu', product: 'Workers', label: 'Workers CPU time', unit: 'ms', kind: 'flow', period: 'month', included: 30e6, per: 1e6, price: 0.02, daily: wavy(310_000, 60_000) },
-    { id: 'd1.rowsRead', product: 'D1', label: 'D1 rows read', unit: 'rows', kind: 'flow', period: 'month', included: 25e9, per: 1e6, price: 0.001, daily: wavy(rowsPerDay, rowsPerDay * 0.08) },
+    { id: 'd1.rowsRead', product: 'D1', label: 'D1 rows read', unit: 'rows', kind: 'flow', period: 'month', included: 25e9, per: 1e6, price: 0.001, daily: () => rowsPerDay },
     { id: 'd1.rowsWritten', product: 'D1', label: 'D1 rows written', unit: 'rows', kind: 'flow', period: 'month', included: 50e6, per: 1e6, price: 1, daily: wavy(240_000, 50_000) },
     { id: 'd1.storage', product: 'D1', label: 'D1 storage', unit: 'bytes', kind: 'stock', period: 'month', included: 5e9, per: 1e9, price: 0.75, daily: (i) => 410e6 + i * 2.5e6 },
     { id: 'r2.classA', product: 'R2', label: 'R2 class A operations', unit: 'operations', kind: 'flow', period: 'month', included: 1e6, per: 1e6, price: 4.5, daily: wavy(140, 60) },

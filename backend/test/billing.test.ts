@@ -173,11 +173,15 @@ describe('billing', () => {
       await deliver(subscription(id, 'active', '2026-11-07T10:02:00Z', { product_id: 'prod-max-monthly' }));
       await deliver(upgradeOrder(id, 'ord-up-3'));
       const period = new Date().toISOString().slice(0, 7);
-      await env.DB.prepare("INSERT INTO credits (user_id, kind, bucket, period, delta_mc, item, ref_id, created_at) VALUES (?, 'settle', 'monthly', ?, -1000000, 'design_partner', 'spent:monthly', 0)").bind(id, period).run();
+      const monthlySum = async () => (await env.DB.prepare("SELECT SUM(delta_mc) AS mc FROM credits WHERE user_id = ? AND bucket = 'monthly' AND period = ?").bind(id, period).first<{ mc: number }>())!.mc;
+      // Pro's 800 and half of what the upgrade gave (prorated to what is left of the month, so as much whatever day this runs).
+      const upgrade = (await monthlySum()) - 800_000;
+      expect(upgrade).toBeGreaterThan(0);
+      const spent = 800_000 + Math.ceil(upgrade / 2);
+      await env.DB.prepare("INSERT INTO credits (user_id, kind, bucket, period, delta_mc, item, ref_id, created_at) VALUES (?, 'settle', 'monthly', ?, ?, 'design_partner', 'spent:monthly', 0)").bind(id, period, -spent).run();
       await deliver(subscription(id, 'active', '2026-11-07T10:03:00Z'));
       expect(await balance(token)).toBe(0);
-      const monthly = await env.DB.prepare("SELECT SUM(delta_mc) AS mc FROM credits WHERE user_id = ? AND bucket = 'monthly' AND period = ?").bind(id, period).first<{ mc: number }>();
-      expect(monthly!.mc).toBe(0);
+      expect(await monthlySum()).toBe(0);
     });
 
     it('locks the old plan’s allowance in before the upgrade, even when the month’s balance was never read', async () => {
