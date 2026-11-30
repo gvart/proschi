@@ -1358,4 +1358,20 @@ test.describe('backing out', () => {
     await expect.poll(() => useCase(page)).toContain('  api -> shopper : INSERT order\n');
     expect(await lanes()).toEqual(before);
   });
+
+  test('Cmd+G on one step runs it with the next, as the toolbar does', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  api -> cache : GET cart\n  api -> db : SELECT cart\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('ControlOrMeta+g');
+    await expect.poll(() => useCase(page)).toContain('  par {\n    api -> cache : GET cart\n    api -> db : SELECT cart\n  }');
+  });
+
+  test("a step with a problem keeps its label readable: the gap counts the badge, the tooltip gives both", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  db --> shopper : stray\n}\n'));
+    const step = option(page, 2);
+    await expect(step).toHaveAttribute('aria-description', /Problem/);
+    await expect(step).toHaveAttribute('title', /^2\. stray\nProblem: /);
+    const label = step.getByText('stray', { exact: true });
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
 });

@@ -1080,6 +1080,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       const block = grouped && outline && parallelOf(outline.items, grouped.line);
       if (block) ungroup(block);
     } else if (canGroup) group();
+    else if (chosen && followed.length === 1 && !grouped && nextAlone) groupSteps([chosen, nextAlone]);
+    else if (chosen && followed.length === 1 && !grouped) notify('Shift-click another step to run them at the same time.');
     else if (grouped && followed.length > 1) notify(`Step ${drawnNumbers.get(grouped.line)} already runs at the same time as others: ungroup its block first.`);
     return true;
   };

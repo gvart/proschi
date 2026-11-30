@@ -235,6 +235,8 @@ export default function SequenceDiagram({
   const draftSlot = draft?.slot;
   /** The draft's row is as tall as what it shows (its field may grow with warnings). */
   const [draftHeight, setDraftHeight] = useState(DRAFT_H);
+  const problemLines = problems ? [...problems.keys()] : [];
+  const problemKey = problemLines.join(' ');
   const layout = useMemo(
     () =>
       layoutSequence(entries, lanes, (id) => nodes.get(id)?.name ?? id, undefined, fit === undefined ? undefined : fit - roomy, {
@@ -244,10 +246,11 @@ export default function SequenceDiagram({
         adds: !!onInsert && !draftSlot,
         naming: naming !== undefined ? { set: naming, height: namingHeight } : undefined,
         idle,
+        problems: problemLines,
       }),
-    // `room` and `idle` by what they hold.
+    // `room`, `idle` and the problems by what they hold.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, lanes, nodes, fit, roomy, room?.line, room?.below, draftSlot, draftHeight, onInsert, naming, namingHeight, idleKey],
+    [entries, lanes, nodes, fit, roomy, room?.line, room?.below, draftSlot, draftHeight, onInsert, naming, namingHeight, idleKey, problemKey],
   );
   const hasDraft = !!draft;
   useLayoutEffect(() => {
@@ -649,7 +652,8 @@ export default function SequenceDiagram({
         style={{ marginLeft: offset, width: layout.width, height: layout.height }}
         onPointerMove={(e) => {
           const at = pointerAt(e);
-          if (choosing) setPointerX(at.x);
+          // Over a control of the draft's own (its reply chip): that is what a click there does, no lane is lit.
+          if (choosing) setPointerX((e.target as Element).closest('[data-draft-control]') ? undefined : at.x);
           // The "+" of the row boundary nearest the pointer, within half a row of it.
           const near = onInsert ? slotNear(between, at.y) : undefined;
           const key = near && Math.abs(near.y - at.y) <= SEQ.row / 2 ? slotKey(near.slot) : undefined;
@@ -1014,6 +1018,7 @@ export default function SequenceDiagram({
               {draft.reply && !draft.to && (
                 <button
                   type="button"
+                  data-draft-control
                   onClick={draft.reply.onTake}
                   title="Add the answer (Enter)"
                   className="pointer-events-auto inline-flex items-center gap-1 rounded-sm border-bw-1 border-ink bg-surface px-1.5 py-0.5 text-xs font-semibold shadow-brutal-sm hover:bg-pop-yellow/40"
@@ -1262,7 +1267,7 @@ function Message({
         onEdit?.();
       }}
       {...drag}
-      title={problem ?? (step.label ? `${m.n}. ${step.label}${drag ? ' (drag up or down to move it)' : ''}` : undefined)}
+      title={[step.label && `${m.n}. ${step.label}${drag && !problem ? ' (drag up or down to move it)' : ''}`, problem && `Problem: ${problem}`].filter(Boolean).join('\n') || undefined}
       className={`group/msg pointer-events-auto absolute flex scroll-mt-16 select-none justify-center rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ink ${className} ${self ? '!justify-start pl-[52px]' : ''} ${drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragging ? 'opacity-35' : ''}`}
       style={{ left, width, top: m.y - SEQ.row / 2 + 1, height: SEQ.row - 2 }}
     >

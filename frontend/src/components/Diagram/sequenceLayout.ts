@@ -282,6 +282,8 @@ export interface LayoutExtras {
   naming?: { set: number; height: number };
   /** Lanes no step in sight touches, folded to a sliver when the lanes do not fit the width. */
   idle?: string[];
+  /** The lines of the steps marked with a problem: their badge takes room beside the label. */
+  problems?: number[];
 }
 
 /** A folded lane's width. */
@@ -333,7 +335,8 @@ function laidOut(entries: SequenceEntry[], laneIds: string[], names: (id: string
   const steps = entrySteps(entries);
   const labelOf = (s: OutlineStep) => Math.min(SEQ.labelMax, measure.label(s.label || ' '));
   /** The word after a message's or a failed call's label. */
-  const tagOf = (s: OutlineStep) => (s.kind === 'async' ? 62 : s.kind === 'failed' ? 40 : 0);
+  const marked = new Set(extras.problems);
+  const tagOf = (s: OutlineStep) => (s.kind === 'async' ? 62 : s.kind === 'failed' ? 40 : 0) + (marked.has(s.line) ? 22 : 0);
   /** The gaps that fit every label over its arrow, each label at most `cap` wide. */
   const widened = (cap: number) => {
     const gaps = [...headers];
