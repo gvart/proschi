@@ -23,7 +23,7 @@ import {
 import { parse } from '../../dsl/parser';
 import type { Diagram } from '../../dsl/types';
 import { eyebrow, field, iconButton, outlineButton, primaryButton, toolButton } from '../Playground/ui';
-import { choiceOfScenario, defaultStepKind, KIND_LABEL, missingScenarios, missingUseCases, nextPick, openRequest, outlineSteps, scenarioOfChoice } from './flows';
+import { choiceOfScenario, defaultStepKind, missingScenarios, missingUseCases, nextPick, openRequest, outlineSteps, scenarioOfChoice } from './flows';
 import { stepVocabulary, type UsedStep } from '../../dsl/typesys/vocabulary';
 import StepLabelField from './StepLabelField';
 import { composeLabel, restOf, splitLabel, type More } from './stepLabel';
@@ -303,16 +303,20 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         sc.steps.flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [{ scenario: sc.id, name: sc.name.split(' › ').at(-1) ?? sc.name, request: `${st.fromServiceId}>${st.toServiceId} : ${said(lines[st.loc.line - 1]?.trim() ?? '')}`, answer: lines[st.responseLoc.line - 1]?.trim() ?? '' }] : [])),
       );
     };
-    const key = (p: Pair) => `${p.scenario}\u0000${p.request}\u0000${p.answer}`;
+    // Counted, not as sets: replies such as "200" repeat, and one pair alike elsewhere must not hide this one.
+    const count = (list: Pair[], key: (p: Pair) => string) => list.reduce((m, p) => m.set(key(p), (m.get(key(p)) ?? 0) + 1), new Map<string, number>());
+    const pairKey = (p: Pair) => `${p.scenario}\u0000${p.request}\u0000${p.answer}`;
+    const answerKey = (p: Pair) => `${p.scenario}\u0000${p.answer}`;
     const before = pairs(source);
     const after = pairs(next);
-    const had = new Set(before.map(key));
     const where = (p: Pair) => (p.scenario === shown || p.scenario === 'main' ? '' : `in ${p.name}, `);
     const first = (list: Pair[]) => list.find((p) => p.scenario === shown) ?? list[0];
-    const changed = first(after.filter((p) => !had.has(key(p))));
+    const pairsBefore = count(before, pairKey);
+    const changed = first(after.filter((p, i, all) => all.slice(0, i + 1).filter((q) => pairKey(q) === pairKey(p)).length > (pairsBefore.get(pairKey(p)) ?? 0)));
     if (changed) return `${where(changed)}${said(changed.answer)} now answers ${said(changed.request)}`;
-    // A reply left after no call of its own (moved above it, or its request moved below, or made one-way).
-    const lost = first(before.filter((p) => !after.some((q) => q.scenario === p.scenario && q.answer === p.answer)));
+    // A reply left after no call of its own (moved above it, or its request moved below, or made one that takes none).
+    const answersAfter = count(after, answerKey);
+    const lost = first(before.filter((p, i, all) => all.slice(0, i + 1).filter((q) => answerKey(q) === answerKey(p)).length > (answersAfter.get(answerKey(p)) ?? 0)));
     return lost && `${where(lost)}${said(lost.answer)} no longer answers a request`;
   };
   const moveOne = (step: OutlineStep, direction: 'up' | 'down') => {
@@ -617,7 +621,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     chosen?.kind === 'request' && unanswered(drawn, chosen.line)
       ? () => startDraft({ kind: 'after', line: chosen.line }, drawn.findIndex((d) => d.line === chosen.line) + 1, { from: chosen.to, to: chosen.from })
       : undefined;
-  const setKind = (kind: StepKind) => change({ kind }, `Step ${n} is now a ${KIND_LABEL[kind].toLowerCase()}.`);
+  const KIND_SAID: Record<StepKind, string> = { request: 'a request', response: 'a response', async: 'a one-way message', failed: 'a failed call' };
+  const setKind = (kind: StepKind) => change({ kind }, `Step ${n} is now ${KIND_SAID[kind]}.`);
   /** The keys on the selected step: 1 to 4 its kind, R its reply, D its details, X swaps its ends, Alt+Left and Right move its head (with Shift its tail). */
   const stepKey = (e: KeyboardEvent): boolean => {
     if (!chosen || !outline || e.ctrlKey || e.metaKey) return false;

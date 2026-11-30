@@ -318,7 +318,7 @@ test.describe('editing on the Flows view', () => {
     await expect(option(page, 2)).toHaveAccessibleName('2. Checkout API to Cart cache: GET cart (message)');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
     await expect(option(page, 2)).toBeFocused();
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 is now a message.');
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 is now a one-way message.');
     // 4 makes it fail, by the keys.
     await page.keyboard.press('4');
     await expect.poll(() => useCase(page)).toContain('  api -x cache : GET cart\n');
@@ -1388,5 +1388,12 @@ test.describe('backing out', () => {
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
     await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a reply left answering nothing is said even when another reply reads the same', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200\n  shopper -> api : GET /orders\n  api --> shopper : 200\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('4');
+    await expect(page.getByTestId('flows-toast')).toContainText('Step 1 is now a failed call · 200 no longer answers a request');
   });
 });
