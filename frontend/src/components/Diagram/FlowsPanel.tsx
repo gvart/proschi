@@ -32,7 +32,7 @@ import { DraftFields, PhoneSheet, PhoneSteps, StepFields, type RowAction } from 
 import { accessOf } from '../../dsl/access';
 import Select from '../../design/Select';
 import SequenceDiagram, { type ScenarioTabs, type SelectMode } from './SequenceDiagram';
-import { allSteps, entrySteps, followStep, inParallel, laneOrder, scenarioOfStep, sequenceEntries, setOfStep, type BranchChoice, type Slot } from './sequenceLayout';
+import { allSteps, entrySteps, followStep, inParallel, laneOrder, parallelOf, scenarioOfStep, sequenceEntries, setOfStep, type BranchChoice, type Slot } from './sequenceLayout';
 import ArchitectureMap from './ArchitectureMap';
 import { historyKey, useMapOpen } from './canvasEditState';
 import { ViewSwitch } from './CanvasEditing';
@@ -179,7 +179,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setToast({ text, undo, at: Date.now(), fresh: true, restore });
   };
   /** The lines to select once an Undo's text is in (the outline follows it a render later); `true`: those selected when the text was last as it is then. */
-  const restoring = useRef<number[] | true>(undefined);
+  const restoring = useRef<number[] | true | { lines: number[]; source: string }>(undefined);
   /** Each text this session had, and the lines selected while it was the text: an undo or redo selects them again. */
   const selectedAt = useRef(new Map<string, number[]>());
   // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
@@ -214,8 +214,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [focusKey, setFocusKey] = useState(0);
   // An undo or redo: its steps selected again, the focus on them, once the text it put back is drawn.
   useEffect(() => {
-    if (!restoring.current) return;
-    const lines = restoring.current === true ? (selectedAt.current.get(source) ?? []) : restoring.current;
+    const pending = restoring.current;
+    if (!pending) return;
+    // The lines, against the text the undo put back: applied once the steps drawn are that text's (they may follow
+    // a render later), and dropped if the text moved on meanwhile.
+    if (!Array.isArray(pending) && pending !== true && pending.source !== source) return void (restoring.current = undefined);
+    const lines = pending === true ? (selectedAt.current.get(source) ?? []) : Array.isArray(pending) ? pending : pending.lines;
+    if (!lines.every((line) => steps.some((s) => s.line === line))) return void (restoring.current = { lines, source });
     restoring.current = undefined;
     setSel(lines.flatMap((line) => steps.find((s) => s.line === line) ?? []));
     setFocusKey((k) => k + 1);
@@ -305,7 +310,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // At its block's edge it stays (and a twin elsewhere is not it).
     if (result.source === source) return notify(`Step ${drawnNumbers.get(step.line) ?? ''} can't move ${direction} from there.`);
     const other = rebound(result.source!);
-    if (commit(result, (after) => [movedStep(after, step, direction) ?? step])) {
+    if (commit(result, (after) => [movedStep(after, step, direction) ?? step], true)) {
       if (other) notify(`Step moved ${direction} · ${other}`, true, [step.line]);
       else setNews(`Step moved ${direction}.`);
     }
@@ -853,7 +858,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             diagram={diagram}
             used={used}
             check={(label) => problemsOf(insertAt(source, current, live.slot, { from, to, kind, label }, diagram))}
-            onDone={(label) => (label === undefined ? endDraft() : addDraft({ from, to, kind, label }))}
+            onDone={(label) => (label === undefined ? keepDraft() || endDraft() : addDraft({ from, to, kind, label }))}
             onText={setDraftText}
             onGiveOps={(head) => giveOps(to, head)}
           />
@@ -1049,7 +1054,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const levels = [
       peek && (() => setPeek(false)),
       editingLabel && (() => setLabelEdit(null)),
-      (draft || pick) && endDraft,
+      (draft || pick) && (() => keepDraft() || endDraft()),
       detailsOpen && (() => setDetailsOf(null)),
       followed.length > 0 && clearSelection,
     ].filter((level): level is () => void => !!level);
@@ -1059,14 +1064,36 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     return true;
   };
   // Escape with the focus lost to the page (the control that had it went away) still backs out.
+  /**
+   * The view's own shortcuts, from anywhere in it (and from the page, when the focus fell out of it): undo and redo
+   * (a field's typing too: they undo the text) with what they bring, Ctrl/Cmd+G running the selected steps at the
+   * same time and, with Shift, ungrouping the selected step's block. True when it took the key.
+   */
+  const viewKeys = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: EventTarget | null }) => {
+    const undoing = historyKey(e);
+    if (undoing && (undoing === 'undo' ? onUndo : onRedo)) {
+      history(undoing);
+      return true;
+    }
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'g' || (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return false;
+    if (e.shiftKey) {
+      const block = grouped && outline && parallelOf(outline.items, grouped.line);
+      if (block) ungroup(block);
+    } else if (canGroup) group();
+    else if (grouped && followed.length > 1) notify(`Step ${drawnNumbers.get(grouped.line)} already runs at the same time as others: ungroup its block first.`);
+    return true;
+  };
   const backOutRef = useRef(backOut);
+  const viewKeysRef = useRef(viewKeys);
   useEffect(() => {
     backOutRef.current = backOut;
+    viewKeysRef.current = viewKeys;
   });
   useEffect(() => {
     if (!pane) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && (e.target === document.body || e.target === document.documentElement) && backOutRef.current(false)) e.preventDefault();
+      if (e.defaultPrevented || (e.target !== document.body && e.target !== document.documentElement)) return;
+      if ((e.key === 'Escape' && backOutRef.current(false)) || viewKeysRef.current(e)) e.preventDefault();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -1092,12 +1119,9 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           if (!keepDraft()) backOut(true);
         }}
         onKeyDown={(e) => {
-          // Undo and redo from anywhere in the view (a field's own typing too: they undo the text), with what they bring.
-          const undoing = historyKey(e);
-          if (undoing && (undoing === 'undo' ? onUndo : onRedo)) {
+          if (viewKeys(e)) {
             e.preventDefault();
             e.stopPropagation();
-            history(undoing);
             return;
           }
           // Escape that nothing inside took backs out one level, wherever the focus is in the view.

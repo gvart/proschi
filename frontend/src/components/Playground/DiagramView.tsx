@@ -761,7 +761,7 @@ export default function DiagramView({
       onScenario={flows.onScenario}
       onClose={toggleFlows}
       onUndo={onUndo}
-      onRedo={phone ? onRedo : undefined}
+      onRedo={onRedo}
       onShow={phone ? showOnCanvas : undefined}
       layout={phone ? 'phone' : 'pane'}
       headerPicker

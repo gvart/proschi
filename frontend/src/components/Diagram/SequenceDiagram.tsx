@@ -175,11 +175,12 @@ export default function SequenceDiagram({
   const order = useRef<{ name: string; lanes: string[] }>(undefined);
   const own = useMemo(() => {
     const fresh = laneOrder(outline);
-    const kept = order.current?.name === outline.name ? order.current.lanes.filter((id) => fresh.includes(id)) : [];
+    // (One an edit left without steps stays too, so a step dragged off it can be dragged back.)
+    const kept = order.current?.name === outline.name ? order.current.lanes.filter((id) => nodes.has(id)) : [];
     const lanes = [...kept];
     for (const id of fresh) if (!lanes.includes(id)) lanes.splice(fresh.indexOf(id) <= lanes.length ? fresh.indexOf(id) : lanes.length, 0, id);
     return lanes;
-  }, [outline]);
+  }, [outline, nodes]);
   useEffect(() => {
     order.current = { name: outline.name, lanes: own };
   }, [outline.name, own]);
@@ -558,7 +559,9 @@ export default function SequenceDiagram({
   };
   const lit = (id: string) =>
     target?.id === id || drag?.from === id || (endTarget && !endTarget.refused && endTarget.lane.id === id) || (!!draft && (draft.from === id || draft.to === id || aimed === id));
-  const dashed = (id: string) => !own.includes(id);
+  /** Lanes no step runs on (a "+ Lane" one, or one an edit left): drawn dashed. */
+  const used = useMemo(() => new Set(laneOrder(outline)), [outline]);
+  const dashed = (id: string) => !used.has(id);
   const move = 'transition-[top,height] duration-[120ms] ease-out motion-reduce:transition-none';
   /** The "+"s between rows: before and after steps (the ends of the flow and of its frames have "Add step" rows). */
   const between = layout.slots.filter((b) => b.slot.kind === 'before' || b.slot.kind === 'after');
@@ -909,7 +912,7 @@ export default function SequenceDiagram({
               key={end}
               data-end-handle={end}
               aria-hidden="true"
-              title={end === 'from' ? `Drag to change where it starts (${ALT_KEY}+Shift+← →)` : `Drag to change where it goes (${ALT_KEY}+← →)`}
+              title={end === 'from' ? `Drag to change where it starts (${ALT_KEY}+Shift+← →; X swaps the ends)` : `Drag to change where it goes (${ALT_KEY}+← →; X swaps the ends)`}
               className="group/end absolute z-20 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center"
               style={{ left: endDrag?.end === end ? endDrag.x : end === 'from' ? focused.x1 : focused.x2, top: focused.y + LINE_DY }}
               onPointerDown={(e) => {

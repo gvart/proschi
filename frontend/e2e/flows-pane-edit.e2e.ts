@@ -204,16 +204,18 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.type('SELECT orders');
     await page.keyboard.press('Enter');
     await expect.poll(() => useCase(page)).toMatch(/ {2}shopper -> api : GET \/orders\n {2}api -> db : SELECT orders\n\}$/);
-    // Escape with a target picked and a label typed: nothing more is added, the draft is gone.
+    // Escape with a target picked and a label typed: that step is added (as a click away does), and the draft stops.
     await expect(draft(page).getByRole('button', { name: /^Reply to 6: Orders DB answers Checkout API$/ })).toBeVisible();
     await page.keyboard.press('Enter');
     await page.keyboard.type('12 rows');
-    const before = await useCase(page);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
-    expect(await useCase(page)).toBe(before);
+    await expect.poll(() => useCase(page)).toMatch(/ {2}db --> api : 12 rows\n\}$/);
     await expect(adds()).toHaveText(['Add step to Cart cached', 'Add step']);
     // Each added step is one undo.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('12 rows');
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => useCase(page)).not.toContain('SELECT orders');
     await expect.poll(() => useCase(page)).toContain('GET /orders');
@@ -1314,5 +1316,46 @@ test.describe('backing out', () => {
     await option(page, 2).focus();
     await page.keyboard.press('Enter');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Move up from the toolbar keeps the keys on the step; Cmd+G groups, Cmd+Shift+G ungroups; redo selects again', async ({ page }) => {
+    await openPane(page);
+    await option(page, 2).click();
+    await toolbar(page).getByRole('button', { name: 'Move the step up' }).click();
+    await expect(sequence(page).locator('[role="option"][aria-selected="true"]')).toBeFocused();
+
+    await option(page, 1).click();
+    await option(page, 2).click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+g');
+    await expect.poll(() => useCase(page)).toMatch(/par \{\n {4}api -> cache : GET cart\n {4}shopper -> api : POST \/checkout\n {2}\}|par \{\n {4}shopper -> api : POST \/checkout\n {4}api -> cache : GET cart\n {2}\}/);
+    await page.keyboard.press('ControlOrMeta+Shift+g');
+    await expect.poll(() => useCase(page)).not.toMatch(/par \{\n {4}(shopper|api) -> (api|cache)/);
+
+    // Undo, then redo: the step selected then is selected again.
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(sequence(page).locator('[role="option"][aria-selected="true"]')).not.toHaveCount(0);
+    await expect(page.getByTestId('flows-news')).toHaveText('Redone.');
+  });
+
+  test('Escape on a draft with its ends and a label typed adds it, as a click away does', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET /nothing-like-it');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : GET /nothing-like-it\n}');
+  });
+
+  test("a lane an edit leaves without steps stays, so the step can go back to it", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n}\n'));
+    const lanes = () => flows(page).locator('[data-lane]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lane')));
+    const before = await lanes();
+    await option(page, 2).click();
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect.poll(() => useCase(page)).toContain('  api -> shopper : INSERT order\n');
+    expect(await lanes()).toEqual(before);
   });
 });

@@ -107,6 +107,13 @@ export function inParallel(items: OutlineItem[], line: number): boolean {
   return items.some((item) => inBlock(item) || (item.kind === 'scenarios' && item.branches.some((b) => b.items.some(inBlock))));
 }
 
+/** The line of the `par` block the step on `line` runs in, or undefined when it runs alone. */
+export function parallelOf(items: OutlineItem[], line: number): number | undefined {
+  const all = items.flatMap((item) => (item.kind === 'scenarios' ? item.branches.flatMap((b) => b.items) : [item]));
+  for (const i of all) if (i.kind === 'parallel' && i.block.steps.some((s) => s.line === line)) return i.block.line;
+  return undefined;
+}
+
 const sameEnds = (a: OutlineStep, b: OutlineStep) => a.from === b.from && a.to === b.to && a.kind === b.kind;
 
 /**
