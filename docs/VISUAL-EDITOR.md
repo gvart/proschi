@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-21
+updated: 2026-11-30
 ---
 
 # Build a diagram without code
@@ -105,11 +105,18 @@ of the way.
 4. Type the label on the arrow, or pick an operation from the list. The kind
    (**Request**, **Response**, **Message** or **Fails**) sits under it.
 5. Press **Enter** to add the step. The next arrow starts where this one
-   went, so you can chain a whole flow. **Escape** stops.
+   went, so you can chain a whole flow. **Escape** or a click away stops,
+   and leaves the last step added selected. With a label typed, they add
+   that step first, so nothing you typed is lost.
 
 While a request waits for its answer, a **Reply to …** button under the
-arrow (or **Enter**) adds the answer back. Warnings show before you add the
-step. A scenario frame's **Add step** row adds to the scenario it shows.
+arrow (or **R**, or **Enter**) adds the answer back. Warnings show before
+you add the step. A scenario frame's **Add step** row adds to the scenario
+it shows.
+
+A step between two components that aren't connected yet adds the
+connection to the architecture too. A note says so while you draw it, and a
+message in the Flows bar says so after, with **Undo**.
 
 **+ Lane**, after the last lane's header, adds a lane for a component the
 flow doesn't use yet. A new arrow, or the end of a selected one, can then go
@@ -133,20 +140,32 @@ below move down to make room, so nothing is covered. Every change is written
 at once, with no Save:
 
 - **Request**, **Response**, **Message** and **Fails** change its kind.
-- Double-click the arrow, or press **Enter**, to edit its label in place,
-  with the type's operations listed as you type. **Enter** applies it and
-  **Escape** keeps the old one.
+- Double-click the arrow, press **Enter** or click the pencil to edit its
+  label in place, with the type's operations listed as you type. **Enter**
+  or a click away applies it. **Escape** closes the list first, then keeps
+  the old label.
 - Drag either end of the arrow to another lane to change where the step
-  starts or goes. A step can't go from a component to itself.
+  starts or goes, or press **X** to swap them. A step can't go from a
+  component to itself. A request's replies follow it, so they still answer
+  it.
 - **Add reply** answers a selected request right after it. The arrow
   buttons, or **Alt+↑** and **Alt+↓** (**⌥** on a Mac), move it, and the
-  bin or **Delete** removes it.
+  bin or **Delete** removes it, with its replies.
 - Drag an arrow up or down by its middle to move it anywhere: a pink line
   shows where it lands, into a frame too. **Escape** cancels the drag.
-- **⋯** opens **Headers, payload and fan-out** in a card under the arrow.
+- The sliders button, or **D**, opens **Headers, payload and fan-out** in
+  a card under the arrow.
+
+A response answers the latest request or message before it between the same
+two components that has no answer yet. When a move, a kind change or new
+ends make a response answer another step, or none, the Flows bar says so,
+with **Undo**. A step with a problem has a **!** on its arrow; hover it to
+read the problem.
 
 Shift-click or Ctrl-click (**⌘**-click) to select several steps. **Run at
-the same time** puts them in a [parallel block](SCENARIOS.md#parallel-steps).
+the same time**, or **Ctrl+G** (**⌘G**), puts them in a
+[parallel block](SCENARIOS.md#parallel-steps). With one step selected, the
+toolbar's parallel button and **Ctrl+G** run it with the next step.
 They must follow each other in one flow or scenario, or the view says why.
 A block's **Ungroup** runs its steps one after another again, and its **Add
 alongside** row adds one more step to it.
@@ -156,15 +175,19 @@ A scenario frame's tabs are edited in place:
 - Click a tab to show its steps. **[** and **]** show the scenario before or
   after the selected step's.
 - **+** names a new scenario on its own tab, with the problem's scenarios
-  offered under it. **Enter** adds it and **Escape** cancels.
-- Double-click a tab, or press **F2** on it, to rename it.
+  offered under it. **Enter** or a click away adds it and **Escape**
+  cancels.
+- Double-click a tab, or press **F2** on it, to rename it the same way.
 - The **⋯** menu by the chosen tab renames or deletes it.
 
 With no scenario yet, **Add scenario** in the bar starts the first one, in
 an empty frame at the end of the flow.
 
 Every change edits the text. **Ctrl+Z** (**⌘Z**) undoes it in Visual mode,
-and Code mode has it in the code editor's history too.
+and Code mode has it in the code editor's history too. In Flows, an undo
+selects again the steps it brings back. A change with a side effect, such
+as a delete or a new connection, also shows a short message in the Flows
+bar with its own **Undo**.
 
 The scenario the view shows is the one **Play** plays: pick a branch on a
 frame and the scenarios row over the canvas picks the same, and a scenario
@@ -222,8 +245,9 @@ In the Flows view:
 |---|---|
 | **N** | Add a step at the end, or after the selected step. **Shift+N** adds one before it. |
 | **←**, **→**, **Enter** | While adding: aim at a lane, then take it (or the reply offered). |
-| **Enter** | While adding, in its label: add the step and start the next from where it went. **Escape** stops. |
-| **↑**, **↓**, **Home**, **End** | Select the previous or next step, or the first or last. |
+| **R** | While adding: take the reply offered. |
+| **Enter** | While adding, in its label: add the step and start the next from where it went. **Escape** stops, adding the step if its label is typed. |
+| **↑**, **↓**, **Home**, **End** | Select the previous or next step, or the first or last. With none selected, the step in focus. |
 | **Shift+↑**, **Shift+↓**, **Shift**-click | Select the steps from the first selected to this one. |
 | **Ctrl**-click (**⌘**-click) | Add a step to the selection, or take it out. |
 | **Enter** or a double click | Edit the selected step's label on its arrow. **Enter** applies and **Escape** keeps the old one. |
@@ -233,12 +257,13 @@ In the Flows view:
 | **X** | Swap where the step starts and where it goes. |
 | **Alt+←**, **Alt+→** (**⌥**) | Move where it goes a lane over; with **Shift**, where it starts. |
 | **Alt+↑**, **Alt+↓** (**⌥**) | Move the selected step up or down. |
-| **Delete** or **Backspace** | Delete the selected steps. |
+| **Delete** or **Backspace** | Delete the selected steps, and a request's replies with it. |
+| **Ctrl+G** (**⌘G**) | Run the selected steps at the same time, or the selected step with the next. **Ctrl+Shift+G** ungroups its block. |
 | **[**, **]** | Show the scenario before or after the selected step's, in its frame. |
 | **Tab** | Go to the step's toolbar; the arrow keys go along it and **Escape** goes back. |
 | **M** | Show or collapse the architecture map. |
-| **Escape** | Let go of the selection, or stop adding steps. |
-| **Ctrl+Z** (**⌘Z**) | Undo the last change. |
+| **Escape** | Close what is open, one thing at a time: a list, a label, a new step, the details card, then the selection. |
+| **Ctrl+Z** (**⌘Z**) | Undo the last change, with its steps selected again. **Ctrl+Shift+Z** redoes. |
 
 ## 7. Ask the AI in Visual mode
 
