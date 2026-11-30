@@ -1572,4 +1572,51 @@ test.describe('backing out', () => {
     await page.keyboard.press('Delete');
     await expect.poll(() => useCase(page)).toBe('usecase "Checkout" {\n  shopper -> api : GET /x\n}');
   });
+
+  test('a step dragged to another row is the one selected after, never the step now where it was', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n  api --> shopper : 201\n}\n'));
+    const from = (await option(page, 3).boundingBox())!;
+    const to = (await option(page, 2).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 201\n  api -> db : INSERT order\n');
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveAccessibleName(/201/);
+  });
+
+  test('a click on the paper, then Up or Down, goes to the steps', async ({ page }) => {
+    await openPane(page);
+    const paper = (await flows(page).locator('[data-flows-scroller]').boundingBox())!;
+    await page.mouse.click(paper.x + paper.width - 20, paper.y + paper.height - 20);
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await expect(option(page, 1)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a scenario tab clicked keeps the focus: F2 renames it', async ({ page }) => {
+    await openPane(page);
+    const tab = flows(page).getByRole('tab', { name: 'Cart expired' });
+    await tab.click();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('F2');
+    await expect(flows(page).getByRole('textbox', { name: /Rename/ })).toBeFocused();
+  });
+
+  test('the first scenario named, or its field taken back, leaves the keys working', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n}\n'));
+    await flows(page).getByRole('button', { name: 'Add scenario', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await flows(page).getByRole('button', { name: 'Add scenario', exact: true }).click();
+    await page.keyboard.type('Paid');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('tab', { name: 'Paid' })).toBeFocused();
+  });
 });

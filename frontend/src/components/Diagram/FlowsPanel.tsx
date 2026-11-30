@@ -1211,6 +1211,16 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             e.stopPropagation();
             return;
           }
+          // The view itself in focus (a click on its paper): Up, Down, Home and End go to the steps, from the one
+          // selected, else the first or the last.
+          if (e.target === e.currentTarget && !draft && drawn.length && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+            e.preventDefault();
+            const at = chosen ? drawn.findIndex((s) => s.line === chosen.line) : -1;
+            const next = e.key === 'Home' || (e.key === 'ArrowDown' && at < 0) ? 0 : e.key === 'End' || (e.key === 'ArrowUp' && at < 0) ? drawn.length - 1 : Math.max(0, Math.min(drawn.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+            selectSteps([drawn[next]]);
+            setFocusKey((k) => k + 1);
+            return;
+          }
           // Escape that nothing inside took backs out one level, wherever the focus is in the view.
           if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('[role="menu"], [role="dialog"]') && backOut(false)) {
             e.preventDefault();

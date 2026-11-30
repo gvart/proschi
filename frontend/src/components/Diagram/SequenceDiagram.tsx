@@ -376,8 +376,15 @@ export default function SequenceDiagram({
   const [dragged, setEndDrag] = useState<{ line: number; end: 'from' | 'to'; x: number } | null>(null);
   /** A message dragged up or down by its middle: its line, where the pointer went down and is, and whether it moved far enough to be a drag. */
   const [reorder, setReorder] = useState<{ line: number; y0: number; y: number; active: boolean } | null>(null);
-  /** A drag ends in a click on the message dragged (its line, when), which must not select it again. */
-  const dropAt = useRef({ line: -1, at: 0 });
+  /**
+   * A drag ends in a click (on whichever step the text now has under the pointer), which must select nothing: set
+   * on the drop, it eats exactly that click, the one its release makes (and no later one: cleared in the next task).
+   */
+  const eatClick = useRef(false);
+  const armEat = () => {
+    eatClick.current = true;
+    setTimeout(() => (eatClick.current = false));
+  };
   // Escape lets a message's drag go, where it was.
   useEffect(() => {
     const line = reorder?.active ? reorder.line : undefined;
@@ -387,7 +394,8 @@ export default function SequenceDiagram({
       e.preventDefault();
       e.stopPropagation();
       setReorder(null);
-      dropAt.current = { line, at: Date.now() };
+      // The pointer is still down: its release's click is the one eaten.
+      window.addEventListener('pointerup', armEat, { capture: true, once: true });
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -845,7 +853,7 @@ export default function SequenceDiagram({
               focusable={m.step.line === focusable}
               editing={editing?.line === m.step.line}
               problem={problems?.get(m.step.line)}
-              onSelect={(mode) => (dropAt.current.line !== m.step.line || Date.now() - dropAt.current.at > 300) && onSelect(m.step, mode)}
+              onSelect={(mode) => !eatClick.current && onSelect(m.step, mode)}
               onEdit={onEdit}
               dragging={dragging === m}
               drag={
@@ -866,7 +874,7 @@ export default function SequenceDiagram({
                         if (reorder?.line !== m.step.line) return;
                         setReorder(null);
                         if (!reorder.active) return;
-                        dropAt.current = { line: m.step.line, at: Date.now() };
+                        armEat();
                         if (dropSlot) onMoveTo(m.step, dropSlot.slot);
                       },
                       onPointerCancel: () => setReorder(null),
@@ -1088,16 +1096,18 @@ function NameField({ label, value, placeholder, onDone }: { label: string; value
   const finish = (name: string | undefined, keys = false) => {
     // Closed by the keys, the focus goes back to the strip's tab shown (else the page would have it).
     const strip = keys ? ref.current?.closest<HTMLElement>('[data-frame-title]') : null;
+    const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
     onDone(name);
-    // (The tab named as given, once drawn with it; else the one shown.)
+    // The tab named as given, once drawn with it (a first scenario's frame is a new strip, so any strip's); else the
+    // strip's tab shown; else (a first scenario's field taken back, no tabs at all) the view, for its keys.
     if (strip) {
       const tab = (tries: number) =>
         requestAnimationFrame(() => {
           if (document.activeElement && document.activeElement !== document.body) return;
-          const tabs = [...document.querySelectorAll<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"]`)];
-          const named = name ? tabs.find((t) => t.textContent?.trim() === name) : undefined;
+          const named = name ? [...document.querySelectorAll<HTMLElement>('[data-flows-focus] [role="tab"]')].find((t) => t.textContent?.trim() === name) : undefined;
           if (name && !named && tries > 0) return tab(tries - 1);
-          (named ?? tabs.find((t) => t.getAttribute('aria-selected') === 'true'))?.focus({ preventScroll: true });
+          const shown = [...document.querySelectorAll<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"]`)].find((t) => t.getAttribute('aria-selected') === 'true');
+          (named ?? shown ?? (region?.isConnected ? region : document.querySelector<HTMLElement>('[data-flows-focus]')))?.focus({ preventScroll: true });
         });
       tab(5);
     }
@@ -1199,7 +1209,11 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
                 role="tab"
                 aria-selected={chosen === n}
                 title={`Show the steps of ${n} (double-click or F2 to rename)`}
-                onClick={() => tabs?.onChoose(set, n)}
+                onClick={(e) => {
+                  // The tab keeps the focus (Safari gives a clicked button none), so F2 renames it next.
+                  e.currentTarget.focus({ preventScroll: true });
+                  tabs?.onChoose(set, n);
+                }}
                 onDoubleClick={() => tabs && setRenaming(n)}
                 onKeyDown={(e) => {
                   if (e.key !== 'F2' || !tabs) return;
