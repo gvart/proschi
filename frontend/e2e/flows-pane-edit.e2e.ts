@@ -1212,4 +1212,32 @@ test.describe('backing out', () => {
     await page.keyboard.press('n');
     await expect(draft(page)).toHaveCount(1);
   });
+
+  test('a click away from a draft with a label typed adds it, selected; a toast goes once another change is made', async ({ page }) => {
+    await openPane(page);
+    const box = (await surface(page).boundingBox())!;
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET status');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect(draft(page)).toHaveCount(0);
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : GET status\n}');
+    await expect(sequence(page).getByRole('option', { name: /GET status/ })).toHaveAttribute('aria-selected', 'true');
+
+    // A delete's toast, then another edit: its Undo would undo that edit, so it goes.
+    await option(page, 1).click();
+    await page.keyboard.press('Delete');
+    await expect(page.getByTestId('flows-toast')).toBeVisible();
+    await option(page, 1).click();
+    await toolbar(page).getByRole('button', { name: 'Message' }).click();
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+  });
+
+  test("a request is not offered to run at the same time as its own answer", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n  api -> db : INSERT order\n}\n'));
+    await option(page, 1).click();
+    await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(0);
+    await option(page, 2).click();
+    await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(1);
+  });
 });

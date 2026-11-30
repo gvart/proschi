@@ -149,12 +149,15 @@ export function FlowsScroller({ children, float }: FlowsScrollerProps) {
     };
     check();
     scroller.addEventListener('scroll', check, { passive: true });
+    // Rows glide to where they go: checked again where they end up.
+    scroller.addEventListener('transitionend', check);
     const observer = new MutationObserver(check);
     observer.observe(scroller, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'style'] });
     window.addEventListener('resize', check);
     return () => {
       cancelAnimationFrame(frame);
       scroller.removeEventListener('scroll', check);
+      scroller.removeEventListener('transitionend', check);
       window.removeEventListener('resize', check);
       observer.disconnect();
     };

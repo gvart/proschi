@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowDown, ArrowUp, CornerDownLeft, MoreHorizontal, Pencil, Plus, Redo2, Rows2, Trash2, Undo2, X } from 'lucide-react';
 import {
@@ -172,11 +172,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   /** What the last change did, for the live region. */
   const [news, setNews] = useState('');
   /** What the last change did, shown for a moment where it can be undone (a delete, a group, a link the step added). */
-  const [toast, setToast] = useState<{ text: string; undo: boolean; at: number }>();
+  const [toast, setToast] = useState<{ text: string; undo: boolean; at: number; fresh: boolean }>();
   const notify = (text: string, undo = false) => {
     setNews(text);
-    setToast({ text, undo, at: Date.now() });
+    setToast({ text, undo, at: Date.now(), fresh: true });
   };
+  // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
+  // Undo would undo that instead: it goes.
+  useEffect(() => setToast((t) => t && (t.fresh ? { ...t, fresh: false } : undefined)), [source]);
   /** The pointer or the focus on the toast: it stays while it is read. */
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
@@ -184,6 +187,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const timer = setTimeout(() => setToast(undefined), 8000);
     return () => clearTimeout(timer);
   }, [toast, toastHeld]);
+  /** The label typed in the draft's field so far. */
+  const draftText = useRef('');
+  const setDraftText = useCallback((text: string) => {
+    draftText.current = text;
+  }, []);
   /** The empty use case whose ready draft was put away: it waits for its Add step, not drafted again at once. */
   const [putAway, setPutAway] = useState<string>();
   /** The step being drafted on the diagram: where (and how many messages are drawn before it), its kind when chosen, how many it chained. Its ends are `pick`. */
@@ -323,6 +331,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   };
   /** Puts the draft away; after steps it chained, the last one added is selected, where the work was. */
   const endDraft = () => {
+    draftText.current = '';
     const last = draft?.chained && draft.anchor ? followStep(draft.anchor, steps) : undefined;
     setDraft(null);
     onPick(null);
@@ -573,7 +582,9 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (!chosen || !outline || inParallel(outline.items, chosen.line)) return undefined;
     const next = drawn[drawn.findIndex((d) => d.line === chosen.line) + 1];
     const same = (line: number) => JSON.stringify(setOfStep(outline.items, line) ?? null);
-    return next && !inParallel(outline.items, next.line) && same(next.line) === same(chosen.line) ? next : undefined;
+    // Not its own answer: a request and its reply don't run at the same time.
+    const answer = chosen.kind === 'request' && next?.kind === 'response' && next.from === chosen.to && next.to === chosen.from;
+    return next && !answer && !inParallel(outline.items, next.line) && same(next.line) === same(chosen.line) ? next : undefined;
   })();
   const toolbar =
     followed.length > 1 ? (
@@ -778,6 +789,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             used={used}
             check={(label) => problemsOf(insertAt(source, current, live.slot, { from, to, kind, label }, diagram))}
             onDone={(label) => (label === undefined ? endDraft() : addDraft({ from, to, kind, label }))}
+            onText={setDraftText}
             onGiveOps={(head) => giveOps(to, head)}
           />
         ) : undefined,
@@ -787,16 +799,38 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   })();
   /** Adds the draft's step, and starts the next from where it went, on the row after it. */
   const addDraft = (step: NewStepInput) => {
-    if (!live || !current) return;
+    const added = insertDraft(step);
+    if (added === undefined || !live || !current) return;
+    if (!added) return endDraft();
+    setDraft({ slot: { kind: 'after', line: added.line }, index: live.index + 1, useCase: current, chained: (live.chained ?? 0) + 1, anchor: added });
+    onPick({ from: step.to });
+  };
+  /**
+   * A click away from a draft with its ends and a label typed: the step is added (as Enter would), and the draft
+   * stops there, the step selected. True when it did (or the step was refused, its problem shown, the draft kept).
+   */
+  const keepDraft = () => {
+    const label = draftText.current.trim();
+    if (!live || !pick?.from || !pick.to || !draftView || !label) return false;
+    const added = insertDraft({ from: pick.from, to: pick.to, kind: draftView.kind, label });
+    if (added === undefined) return true;
+    setDraft(null);
+    onPick(null);
+    if (added) selectSteps([added]);
+    setFocusKey((k) => k + 1);
+    return true;
+  };
+  /** Inserts the draft's step: the step added (null if it can't be found after), undefined when refused. */
+  const insertDraft = (step: NewStepInput): OutlineStep | null | undefined => {
+    if (!live || !current) return undefined;
+    draftText.current = '';
     const result = insertAt(source, current, live.slot, step, diagram);
-    if (!apply(result)) return;
+    if (!apply(result)) return undefined;
     const after = outlineOf(result.source!, current);
     const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
     if (links(step)) notify(`Step ${live.index + 1} added, and ${name(step.from)} → ${name(step.to)} connected on the architecture.`, true);
     else setNews(`Step ${live.index + 1} added.`);
-    if (!added) return endDraft();
-    setDraft({ slot: { kind: 'after', line: added.line }, index: live.index + 1, useCase: current, chained: (live.chained ?? 0) + 1, anchor: added });
-    onPick({ from: step.to });
+    return added ?? null;
   };
   /** Shows another of the design's components as a lane; picked for a draft choosing one, its end. */
   const addLane = (id: string) => {
@@ -964,7 +998,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           if (!at || Math.hypot(e.clientX - at.x, e.clientY - at.y) > 4) return;
           const target = e.target as Element;
           if (!target.closest('[data-flows-scroller]') || target.closest(INTERACTIVE)) return;
-          backOut(true);
+          if (!keepDraft()) backOut(true);
         }}
         onKeyDown={(e) => {
           // Escape that nothing inside took backs out one level, wherever the focus is in the view.
@@ -987,6 +1021,33 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           <h2 className="sr-only">Flows</h2>
           <ViewSwitch flows onChange={(flows) => !flows && onClose()} />
           {useCases.length > 0 && <div className="min-w-0 shrink-0">{headerPicker ? title : picker}</div>}
+          {toast && (
+            // What the last change did, for the eye (the live region says it): an Undo where there is one. In the bar, over nothing of the diagram.
+            <div data-testid="flows-toast" className="pointer-events-none absolute inset-y-0 right-3 z-10 flex items-center">
+              <div
+                onPointerEnter={() => setToastHeld(true)}
+                onPointerLeave={() => setToastHeld(false)}
+                onFocus={() => setToastHeld(true)}
+                onBlur={() => setToastHeld(false)}
+                className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
+                <span>{toast.text}</span>
+                {toast.undo && onUndo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToast(undefined);
+                      setToastHeld(false);
+                      setNews(`Undone: ${toast.text}`);
+                      onUndo();
+                    }}
+                    className="rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {current && outline && (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 border-l border-ink/15 pl-3">
               {path.length > 0 ? (
@@ -1011,33 +1072,6 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         <p role="status" data-testid="flows-news" className="sr-only">
           {news}
         </p>
-        {toast && (
-          // What the last change did, for the eye (the live region above says it): an Undo where there is one.
-          <div data-testid="flows-toast" className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-4">
-            <div
-              onPointerEnter={() => setToastHeld(true)}
-              onPointerLeave={() => setToastHeld(false)}
-              onFocus={() => setToastHeld(true)}
-              onBlur={() => setToastHeld(false)}
-              className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
-              <span>{toast.text}</span>
-              {toast.undo && onUndo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToast(undefined);
-                    setToastHeld(false);
-                    setNews(`Undone: ${toast.text}`);
-                    onUndo();
-                  }}
-                  className="rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
-                >
-                  Undo
-                </button>
-              )}
-            </div>
-          </div>
-        )}
         {parts.length === 0 ? (
           // Nothing to run between: one way to the components.
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-paper p-6 text-center">
@@ -1499,9 +1533,12 @@ function LabelEditor({
   check,
   onDone,
   onGiveOps,
+  onText,
   draft = false,
 }: {
   draft?: boolean;
+  /** The label as typed, at every change (a draft's, which a click away adds). */
+  onText?: (label: string) => void;
   step: OutlineStep;
   diagram: Diagram;
   used: UsedStep[];
@@ -1516,6 +1553,9 @@ function LabelEditor({
   const [head, setHead] = useState(parts.head);
   const finished = useRef(false);
   const label = composeLabel({ ...parts, head });
+  useEffect(() => {
+    onText?.(head.trim() ? label : '');
+  }, [head, label, onText]);
   const finish = (keep: boolean, focus: boolean) => {
     if (finished.current) return;
     // A draft stays for another try when its step could not be added.
