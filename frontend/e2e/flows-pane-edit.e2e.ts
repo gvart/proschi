@@ -229,6 +229,8 @@ test.describe('editing on the Flows view', () => {
     // A click on the start's own lane starts over: it asks where the step starts.
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
     await expect(draftStatus(page)).toHaveAccessibleName('New step: Click the component that starts the flow.');
+    // Said to screen readers only: a flow with steps shows no hint under the arrow.
+    await expect(draft(page).locator('[data-draft-prompt]')).toHaveCount(0);
   });
 
   test('"+ Lane" shows a component no step uses yet, dashed; a selected step\'s end dragged onto it goes there', async ({ page }) => {
@@ -1618,5 +1620,24 @@ test.describe('backing out', () => {
     await page.keyboard.type('Paid');
     await page.keyboard.press('Enter');
     await expect(flows(page).getByRole('tab', { name: 'Paid' })).toBeFocused();
+  });
+
+  test('the reply offered names the request still waiting, not a later one between the same two that has its answer', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n  api -> db : SELECT cart\n  db --> api : rows\n}\n'));
+    // The rows answer the SELECT (step 3): the INSERT, step 2, is the one still waiting.
+    await page.keyboard.press('n');
+    await expect(draft(page).getByRole('button', { name: /^Reply to 2: Orders DB answers Checkout API$/ })).toBeVisible();
+  });
+
+  test('Up and Down go to the steps after a click on a tab or the use case renamed', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await flows(page).getByRole('button', { name: 'Rename the use case Checkout' }).click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
   });
 });

@@ -111,6 +111,12 @@ const SUGGEST = '\u0000suggest:';
 const FIRSTS: BranchChoice = {};
 
 /** What a click on the diagram acts on itself: a click anywhere else in it is on empty paper. */
+/**
+ * Whether a key came from the view itself or a plain control of its bar or frames (a button, a tab), so Up and Down
+ * go to the steps: not from a field, a list, a menu, the step's toolbar or card, which use them.
+ */
+const fromView = (target: Element, view: Element) =>
+  target === view || (target.matches('button, [role="tab"]') && !target.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-step-toolbar], [data-card], [data-draft]'));
 const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role="tab"], [data-draft], [data-step-toolbar], [data-label-editor], [data-card], [data-lane], [data-lifeline], [data-end-handle], [data-frame-title]';
 
 export default function FlowsPanel({ source, diagram, onChange, pick, onPick, useCase, onUseCase, onClose, onUndo, onRedo, onShow, layout, headerPicker = false, scenario, onScenario }: FlowsPanelProps) {
@@ -887,7 +893,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // The request waiting for an answer, unless a step further on already answers it.
     const open = !to ? openRequest(before) : undefined;
     const waiting = open && drawn.some((s, i) => i < live.index && s.kind === 'request' && s.from === open.from && s.to === open.to && unanswered(drawn, s.line)) ? open : undefined;
-    const asked = waiting && before.reduce((at, s, i) => (s.kind === 'request' && s.from === waiting.from && s.to === waiting.to ? i + 1 : at), 0);
+    // (Its own number: the one still waiting, not a later request between the same two that has its answer.)
+    const asked = waiting && waiting.index + 1;
     const status = !from
       ? 'Click the component that starts the flow.'
       : !to
@@ -906,7 +913,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       kind,
       status,
       // The arrow leaving its start says the rest; a use case's first step is taught once.
-      prompt: !from || (drawn.length === 0 && !to) ? status : undefined,
+      prompt: drawn.length === 0 && !to ? status : undefined,
       note: from && to && links({ from, to, kind }) ? `Also connects ${name(from)} → ${name(to)} on the architecture.` : undefined,
       first: drawn.length === 0,
       reply: waiting
@@ -1213,7 +1220,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           }
           // The view itself in focus (a click on its paper): Up, Down, Home and End go to the steps, from the one
           // selected, else the first or the last.
-          if (e.target === e.currentTarget && !draft && drawn.length && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+          if (fromView(e.target as Element, e.currentTarget) && !draft && drawn.length && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
             e.preventDefault();
             const at = chosen ? drawn.findIndex((s) => s.line === chosen.line) : -1;
             const next = e.key === 'Home' || (e.key === 'ArrowDown' && at < 0) ? 0 : e.key === 'End' || (e.key === 'ArrowUp' && at < 0) ? drawn.length - 1 : Math.max(0, Math.min(drawn.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
