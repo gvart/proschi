@@ -747,7 +747,7 @@ export default function DiagramView({
       scenario={flows.scenario}
       onScenario={flows.onScenario}
       onClose={toggleFlows}
-      onUndo={phone ? onUndo : undefined}
+      onUndo={onUndo}
       onRedo={phone ? onRedo : undefined}
       onShow={phone ? showOnCanvas : undefined}
       layout={phone ? 'phone' : 'pane'}

@@ -22,8 +22,8 @@ import { MOD_KEY } from '../Playground/modKey';
  * touches fold to a sliver when the lanes do not fit. The messages are a list box: a click or Up and Down select a step,
  * which the architecture map lights up; Shift or Cmd/Ctrl select several. It
  * is edited in place (FlowsPanel.tsx does the edits): the selected step has
- * a toolbar under it, in room the rows below make for it (and for its
- * details card), so nothing of the diagram is ever covered; its label is
+ * a toolbar floating under it (and under that its details card), over the
+ * rows below, so the diagram never moves as steps are selected; its label is
  * edited on its arrow (Enter or a double click), and its ends are dragged by
  * their handles to other lanes (or moved with Alt+Left and Right). Steps are
  * added by one draft arrow, drawn in place: an "Add step" row at the end of
@@ -49,6 +49,8 @@ export interface DraftView {
   first?: boolean;
   /** The label's field on the arrow, once both ends are known. */
   field?: ReactNode;
+  /** Under the arrow, once both ends are known: what adding it does beyond the flow (a connection it adds). */
+  note?: string;
   /** Under the hint, once both ends are known: its kind. */
   toolbar?: ReactNode;
   /** An answer to the request waiting for one, offered while the draft has no target: Enter takes it. */
@@ -119,6 +121,8 @@ interface SequenceDiagramProps {
   laneAdder?: ReactNode;
   /** The step being drafted. */
   draft?: DraftView;
+  /** What is wrong with a step, by its line: marked on its label. */
+  problems?: Map<number, string>;
 }
 
 /** The arrow sits under its label, this far below the row's centre. */
@@ -162,6 +166,7 @@ export default function SequenceDiagram({
   candidates = [],
   laneAdder,
   draft,
+  problems,
 }: SequenceDiagramProps) {
   const nodes = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
   const name = (id: string) => nodes.get(id)?.name ?? id;
@@ -199,15 +204,21 @@ export default function SequenceDiagram({
   const [chipsHeight, setChipsHeight] = useState(CHIPS_H);
   const namingHeight = naming !== undefined && tabs!.suggestions.length > 0 ? chipsHeight : 0;
 
-  // What goes under the selected step (its toolbar, its card) and under a label being edited (its warnings): the rows
-  // below move down to make room for it, so it covers nothing.
+  // The selected step's toolbar floats on its row, beside the arrow, where only lifelines are: no row moves. With no
+  // room beside it, the rows below move down to make room under the row for it (and its card), so it covers nothing.
+  // A card opened by a toolbar beside the arrow floats over the rows below, as a popover. A label being edited grows
+  // with its warnings, and the rows below make room for them.
   const underRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const [under, setUnder] = useState(0);
   const [editorExtra, setEditorExtra] = useState(0);
+  const [toolbarWidth, setToolbarWidth] = useState(0);
+  const [beside, setBeside] = useState(true);
   const hasUnder = (toolbar !== undefined && toolbar !== null && toolbar !== false) || !!card;
-  // Clear of the "+"s on the row boundaries above and below it.
-  const room = primary !== undefined && (hasUnder || editing?.line === primary) ? { line: primary, below: (hasUnder ? under + UNDER_GAP * 2 : 0) + editorExtra } : undefined;
+  const pushed = hasUnder && !beside;
+  const room =
+    primary !== undefined && (pushed || (editing?.line === primary && editorExtra > 0)) ? { line: primary, below: (pushed ? under + UNDER_GAP * 2 : 0) + editorExtra } : undefined;
   const draftSlot = draft?.slot;
   /** The draft's row is as tall as what it shows (its field may grow with warnings). */
   const [draftHeight, setDraftHeight] = useState(DRAFT_H);
@@ -364,9 +375,7 @@ export default function SequenceDiagram({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey]);
 
-  // The toolbar under the selected step, kept in sight across the width the diagram is shown in.
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const [toolbarWidth, setToolbarWidth] = useState(0);
+  // The toolbar's width, for where it fits.
   useLayoutEffect(() => {
     const el = toolbarRef.current;
     if (!el) return;
@@ -441,12 +450,22 @@ export default function SequenceDiagram({
   // Only for the step it started on, while it is still the one selected.
   const endDrag = dragged && focused && dragged.line === focused.step.line && selected.length === 1 ? dragged : null;
   const span = Math.max(width, (fit ?? width) - offset);
-  const toolbarLeft = (() => {
-    if (!focused) return 0;
+  /**
+   * Where the toolbar floats: on the step's own row, beside its arrow (only lifelines are there), right of it or else
+   * left of it; with no room on either side, under the row, centred on the arrow. In the width the diagram is shown in:
+   * from the left of the view (the lanes may be centred in it) to its right.
+   */
+  const toolbarAt = (() => {
+    if (!focused) return { left: 0, beside: true };
+    const right = focused.x1 === focused.x2 ? focused.x1 + SEQ.loop + 8 + focused.labelWidth + SEQ.labelChrome + 14 : Math.max(focused.x1, focused.x2) + 14;
+    if (right + toolbarWidth <= span - 4) return { left: right, beside: true };
+    const left = Math.min(focused.x1, focused.x2) - 14 - toolbarWidth;
+    if (left >= 4 - offset && focused.x1 !== focused.x2) return { left, beside: true };
     const centre = focused.x1 === focused.x2 ? focused.x1 + SEQ.loop + 40 : (focused.x1 + focused.x2) / 2;
-    // In the width the diagram is shown in: from the left of the view (the lanes may be centred in it) to its right.
-    return Math.max(4 - offset, Math.min(span - toolbarWidth - 4, centre - toolbarWidth / 2));
+    return { left: Math.max(4 - offset, Math.min(span - toolbarWidth - 4, centre - toolbarWidth / 2)), beside: false };
   })();
+  // Whether the rows make room for it follows where it fits (which the rows' room never changes: it is sideways).
+  useLayoutEffect(() => setBeside(toolbarAt.beside), [toolbarAt.beside]);
   const editBox = editing && layout.messages.find((m) => m.step.line === editing.line);
   /** The lane an end is dragged to: the nearest, near enough; the step's other end (a step to itself) is refused. */
   const endTarget = (() => {
@@ -737,6 +756,7 @@ export default function SequenceDiagram({
               selected={selected.includes(m.step.line)}
               focusable={m.step.line === focusable}
               editing={editing?.line === m.step.line}
+              problem={problems?.get(m.step.line)}
               onSelect={(mode) => (dropAt.current.line !== m.step.line || Date.now() - dropAt.current.at > 300) && onSelect(m.step, mode)}
               onEdit={onEdit}
               dragging={dragging === m}
@@ -787,7 +807,7 @@ export default function SequenceDiagram({
             {shorten(dragging.step.label || 'no label', 60)}
           </div>
         )}
-        {/* Right after the list, so Tab goes from the selected step to its toolbar. In the room the rows below made. */}
+        {/* Right after the list, so Tab goes from the selected step to its toolbar: beside the arrow on its row, or under it; the card under the row. Over the rows below. */}
         {focused && hasUnder && (
           <div
             ref={underRef}
@@ -796,7 +816,12 @@ export default function SequenceDiagram({
             style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span }}
           >
             {toolbar && (
-              <div ref={toolbarRef} data-step-toolbar className="pointer-events-auto" style={{ marginLeft: toolbarLeft }}>
+              <div
+                ref={toolbarRef}
+                data-step-toolbar
+                className="pointer-events-auto"
+                style={toolbarAt.beside ? { position: 'absolute', left: toolbarAt.left, top: LINE_DY / 2 - (SEQ.row / 2 + editorExtra + UNDER_GAP), transform: 'translateY(-50%)' } : { marginLeft: toolbarAt.left }}
+              >
                 {toolbar}
               </div>
             )}
@@ -940,6 +965,11 @@ export default function SequenceDiagram({
                 </button>
               )}
               {draft.to && <div className="pointer-events-auto">{draft.toolbar}</div>}
+              {draft.to && draft.note && (
+                <p data-draft-note className="rounded-sm bg-surface/90 px-1.5 text-xs font-medium text-ink/75">
+                  {draft.note}
+                </p>
+              )}
             </div>
             </div>
           </div>
@@ -1123,6 +1153,7 @@ function Message({
   selected,
   focusable,
   editing,
+  problem,
   onSelect,
   onEdit,
   drag,
@@ -1135,6 +1166,8 @@ function Message({
   focusable: boolean;
   /** Its label is being edited: the field is drawn over it. */
   editing: boolean;
+  /** What is wrong with it (a diagnostic on its line): an amber mark on its label. */
+  problem?: string;
   onSelect: (mode: SelectMode) => void;
   /** A double click edits the label. */
   onEdit?: () => void;
@@ -1156,6 +1189,7 @@ function Message({
       role="option"
       aria-selected={selected}
       aria-label={`${m.n}. ${text}`}
+      aria-description={problem && `Problem: ${problem}`}
       data-line={step.line}
       tabIndex={focusable ? 0 : -1}
       // Shift-click picks a range, so it selects no text.
@@ -1170,7 +1204,7 @@ function Message({
         onEdit?.();
       }}
       {...drag}
-      title={step.label ? `${m.n}. ${step.label}${drag ? ' (drag up or down to move it)' : ''}` : undefined}
+      title={problem ?? (step.label ? `${m.n}. ${step.label}${drag ? ' (drag up or down to move it)' : ''}` : undefined)}
       className={`group/msg pointer-events-auto absolute flex scroll-mt-16 select-none justify-center rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ink ${className} ${self ? '!justify-start pl-[52px]' : ''} ${drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragging ? 'opacity-35' : ''}`}
       style={{ left, width, top: m.y - SEQ.row / 2 + 1, height: SEQ.row - 2 }}
     >
@@ -1188,6 +1222,11 @@ function Message({
         </span>
         <span className={`truncate font-mono text-[11.5px] leading-none ${reply ? 'text-ink/70' : 'text-ink'} ${selected ? 'font-semibold' : ''}`}>{step.label ? shorten(step.label, 80) : <span className="italic text-muted">no label</span>}</span>
         {tag && <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${step.kind === 'failed' ? 'text-red-700 dark:text-red-300' : 'text-muted'}`}>{tag}</span>}
+        {problem && (
+          <span data-problem aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-pop-yellow font-mono text-[10px] font-bold text-ink ring-1 ring-ink">
+            !
+          </span>
+        )}
       </span>
     </div>
   );

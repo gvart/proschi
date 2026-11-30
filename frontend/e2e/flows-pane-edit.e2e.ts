@@ -107,15 +107,18 @@ test.describe('editing on the Flows view', () => {
     await expect(option(page, 2)).toHaveAccessibleName('2. Checkout API to Email: SEND receipt');
     // The next draft starts where it went, right after it.
     await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Email: click where it goes. Escape to stop.');
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added.');
+    // Not connected on the architecture: adding it connected them, and the toast says so, with an Undo.
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added, and Checkout API → Email connected on the architecture.');
+    await expect(page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' })).toBeVisible();
     const [added, row] = [(await option(page, 2).boundingBox())!, (await draft(page).boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(added.y + added.height - 2);
     expect(row.y + row.height).toBeLessThanOrEqual((await option(page, 3).boundingBox())!.y + 2);
 
-    // Escape stops, the focus back on the diagram.
+    // Escape stops, the step just added selected and in focus: where the work was.
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
-    await expect(sequence(page).getByRole('option').first()).toBeFocused();
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+    await expect(option(page, 2)).toBeFocused();
 
     // With a branch shown on its set's tab, its frame's "Add step" row adds to it; the request waiting for an answer is offered first.
     await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
@@ -255,7 +258,7 @@ test.describe('editing on the Flows view', () => {
     await expect(mail).toHaveAttribute('data-dashed', 'true');
   });
 
-  test("a selected step's toolbar sits in room the rows below make: nothing of the diagram is covered, a par frame's Ungroup neither", async ({ page }) => {
+  test("a selected step's toolbar floats on its row beside the arrow, or else the rows below make room for it: nothing of the diagram is covered, a par frame's Ungroup neither", async ({ page }) => {
     await openPane(page);
     const ungroup = flows(page).getByRole('button', { name: 'Ungroup' });
     /** Whether the point at the middle of `el` is its own (nothing drawn over it). */
@@ -272,11 +275,15 @@ test.describe('editing on the Flows view', () => {
       const bar = toolbar(page, `Step ${n}`);
       await expect(bar).toBeVisible();
       expect(await clear(ungroup)).toBe(true);
-      // Under its row; the next row moved down under it.
       const [row, box] = [(await option(page, n).boundingBox())!, (await bar.boundingBox())!];
-      expect(box.y).toBeGreaterThanOrEqual(row.y + row.height);
-      await expect.poll(async () => (await option(page, n + 1).boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
-      expect((await option(page, n + 1).boundingBox())!.y).toBeGreaterThan(below.y);
+      if (box.y < row.y + row.height) {
+        // On its row, clear of its arrow; every row where it was.
+        expect(box.x >= row.x + row.width || box.x + box.width <= row.x).toBe(true);
+        expect((await option(page, n + 1).boundingBox())!.y).toBe(below.y);
+      } else {
+        // No room beside it: under its row, the next row moved down under it.
+        await expect.poll(async () => (await option(page, n + 1).boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+      }
       // Every row's label is its own.
       for (let k = 1; k <= 6; k++) expect(await clear(option(page, k).locator('span').first()), `step ${k} with step ${n} selected`).toBe(true);
     }
@@ -295,9 +302,10 @@ test.describe('editing on the Flows view', () => {
     await option(page, 2).click();
     const bar = toolbar(page, 'Step 2');
     await expect(bar).toBeVisible();
-    // Under the row, not on it.
+    // On its row, beside the arrow.
     const [row, box] = [(await option(page, 2).boundingBox())!, (await bar.boundingBox())!];
-    expect(box.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(box.y + box.height / 2).toBeGreaterThan(row.y);
+    expect(box.y + box.height / 2).toBeLessThan(row.y + row.height);
     await expect(bar.getByRole('button', { name: 'Request' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: /^Save step$/ })).toHaveCount(0);
     await expect(flows(page).getByRole('form', { name: 'Edit step' })).toHaveCount(0);
@@ -1156,5 +1164,36 @@ test.describe('backing out', () => {
     await option(page, 1).click();
     await clickPaper(page);
     await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  });
+
+  test("an empty use case's ready draft is put away by Escape and stays away; Add step brings it back", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n}\n'));
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(draft(page)).toHaveCount(0);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(draft(page)).toHaveCount(1);
+  });
+
+  test('a request deleted takes its replies with it, the toast says so, and its Undo brings them back', async ({ page }) => {
+    await openPane(page);
+    const original = await useCase(page);
+    await option(page, 2).click();
+    await page.keyboard.press('Delete');
+    await expect(page.getByTestId('flows-toast')).toContainText('Step 2 and their replies deleted.');
+    await expect.poll(() => useCase(page)).not.toContain('GET cart');
+    await expect.poll(() => useCase(page)).not.toContain('cache --> api');
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => useCase(page)).toBe(original);
+  });
+
+  test('a step with a problem is marked on its label', async ({ page }) => {
+    await openPane(page, SOURCE.replace('  api --> shopper : 201\n', '  api --> shopper : 201\n  db --> shopper : stray\n'));
+    const stray = sequence(page).getByRole('option', { name: /stray/ });
+    await expect(stray.locator('[data-problem]')).toBeVisible();
+    await expect(stray).toHaveAttribute('aria-description', /^Problem: /);
+    await expect(option(page, 1).locator('[data-problem]')).toHaveCount(0);
   });
 });

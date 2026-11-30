@@ -333,7 +333,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       useCase={flowsUseCase}
       onUseCase={setFlowsUseCase}
       onClose={toggleFlows}
-      onUndo={phone ? onUndo : undefined}
+      onUndo={onUndo}
       onRedo={phone ? onRedo : undefined}
       onShow={phone ? showOnCanvas : undefined}
       layout={phone ? 'phone' : 'pane'}
