@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowDown, ArrowUp, CornerDownLeft, MoreHorizontal, Pencil, Plus, Redo2, Rows2, Trash2, Undo2, X } from 'lucide-react';
 import {
@@ -23,7 +23,7 @@ import {
 import { parse } from '../../dsl/parser';
 import type { Diagram } from '../../dsl/types';
 import { eyebrow, field, iconButton, outlineButton, primaryButton, toolButton } from '../Playground/ui';
-import { choiceOfScenario, defaultStepKind, KIND_LABEL, missingScenarios, missingUseCases, nextPick, openRequest, outlineSteps, scenarioOfChoice } from './flows';
+import { choiceOfScenario, defaultStepKind, missingScenarios, missingUseCases, nextPick, openRequest, outlineSteps, scenarioOfChoice } from './flows';
 import { stepVocabulary, type UsedStep } from '../../dsl/typesys/vocabulary';
 import StepLabelField from './StepLabelField';
 import { composeLabel, restOf, splitLabel, type More } from './stepLabel';
@@ -32,9 +32,9 @@ import { DraftFields, PhoneSheet, PhoneSteps, StepFields, type RowAction } from 
 import { accessOf } from '../../dsl/access';
 import Select from '../../design/Select';
 import SequenceDiagram, { type ScenarioTabs, type SelectMode } from './SequenceDiagram';
-import { allSteps, entrySteps, followStep, inParallel, laneOrder, scenarioOfStep, sequenceEntries, setOfStep, type BranchChoice, type Slot } from './sequenceLayout';
+import { allSteps, entrySteps, followStep, inParallel, laneOrder, parallelOf, scenarioOfStep, sequenceEntries, setOfStep, type BranchChoice, type Slot } from './sequenceLayout';
 import ArchitectureMap from './ArchitectureMap';
-import { useMapOpen } from './canvasEditState';
+import { historyKey, useMapOpen } from './canvasEditState';
 import { ViewSwitch } from './CanvasEditing';
 import { FlowsScroller } from './FlowsView';
 import StepToolbar, { DraftToolbar, GroupToolbar } from './StepToolbar';
@@ -81,7 +81,7 @@ interface FlowsPanelProps {
   useCase: string | undefined;
   onUseCase: (id: string) => void;
   onClose: () => void;
-  /** A phone's Undo and Redo, which it has no keys for. */
+  /** Undo: a phone's button (it has no keys) and the toast's after a change; Redo: a phone's button. */
   onUndo?: () => void;
   onRedo?: () => void;
   /** Switches to the architecture with these components selected (a phone's "Show on the architecture"). */
@@ -110,10 +110,22 @@ const SUGGEST = '\u0000suggest:';
 /** No branch chosen yet: each set of scenarios shows its first. */
 const FIRSTS: BranchChoice = {};
 
+/** What a click on the diagram acts on itself: a click anywhere else in it is on empty paper. */
+/**
+ * Whether a key came from the view itself or a plain control of its bar or frames (a button, a tab), so Up and Down
+ * go to the steps: not from a field, a list, a menu, the step's toolbar or card, which use them.
+ */
+const fromView = (target: Element, view: Element) =>
+  target === view || (target.matches('button, [role="tab"]') && !target.closest('[role="menu"], [role="listbox"], [role="dialog"], [data-step-toolbar], [data-card], [data-draft]'));
+const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role="tab"], [data-draft], [data-step-toolbar], [data-label-editor], [data-card], [data-lane], [data-lifeline], [data-end-handle], [data-frame-title]';
+
 export default function FlowsPanel({ source, diagram, onChange, pick, onPick, useCase, onUseCase, onClose, onUndo, onRedo, onShow, layout, headerPicker = false, scenario, onScenario }: FlowsPanelProps) {
   const pane = layout === 'pane';
   const [mapOpen, setMapOpen] = useMapOpen();
-  const local = useMemo(() => diagram.useCases.filter((u) => u.loc.file === undefined), [diagram]);
+  // The use cases of the text as it is now (the design the host parsed may be a render behind an edit, as a rename:
+  // its old name would find no outline, and the view would flash its empty state).
+  const parsed = useMemo(() => parse(source), [source]);
+  const local = useMemo(() => parsed.diagram.useCases.filter((u) => u.loc.file === undefined), [parsed]);
   const useCases = useMemo(() => local.map((u) => u.name), [local]);
   const current = (local.find((u) => u.id === useCase) ?? local[0])?.name;
   const selectId = useId();
@@ -123,7 +135,6 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const scenarios = useMemo(() => outline?.items.flatMap((i) => (i.kind === 'scenarios' ? i.branches.map((b) => b.name) : [])) ?? [], [outline]);
   /** The sets of scenarios, each its branches, in order. */
   const sets = useMemo(() => outline?.items.flatMap((i) => (i.kind === 'scenarios' ? [i.branches] : [])) ?? [], [outline]);
-  const parsed = useMemo(() => parse(source), [source]);
   /** The branch shown in each set of scenarios, by use case, where the host does not play them. */
   const [choices, setChoices] = useState<Record<string, BranchChoice>>({});
   /** Where the host plays them, the branches of the scenario it plays. */
@@ -168,6 +179,41 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const detailsOpen = !!chosen && detailsOf === chosen.line;
   /** What the last change did, for the live region. */
   const [news, setNews] = useState('');
+  /** What the last change did, shown for a moment where it can be undone (a delete, a group, a link the step added). */
+  /** `restore`: the lines selected before the change, selected again when its Undo puts the text back as it was. */
+  const [toast, setToast] = useState<{ text: string; undo: boolean; at: number; fresh: boolean; restore?: number[] }>();
+  const notify = (text: string, undo = false, restore?: number[]) => {
+    setNews(text);
+    setToast({ text, undo, at: Date.now(), fresh: true, restore });
+  };
+  /** The lines to select once an Undo's text is in (the outline follows it a render later); `true`: those selected when the text was last as it is then. */
+  const restoring = useRef<number[] | true | { lines: number[]; source: string }>(undefined);
+  /** The text as last drawn, for a frame-late look. */
+  const sourceNow = useRef(source);
+  useEffect(() => {
+    sourceNow.current = source;
+  }, [source]);
+  /** Each text this session had, and the lines selected while it was the text: an undo or redo selects them again. */
+  const selectedAt = useRef(new Map<string, number[]>());
+  // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
+  // Undo would undo that instead: it goes.
+  useEffect(() => setToast((t) => t && (t.fresh ? { ...t, fresh: false } : undefined)), [source]);
+  /** The pointer or the focus on the toast: it stays while it is read. */
+  const [toastHeld, setToastHeld] = useState(false);
+  useEffect(() => {
+    if (!toast || toastHeld) return;
+    const timer = setTimeout(() => setToast(undefined), 12000);
+    return () => clearTimeout(timer);
+  }, [toast, toastHeld]);
+  /** A draft's step a click away or Escape tried to add and was refused: tried again as it is, the draft goes. */
+  const refusedText = useRef<string>(undefined);
+  /** The label typed in the draft's field so far. */
+  const draftText = useRef('');
+  const setDraftText = useCallback((text: string) => {
+    draftText.current = text;
+  }, []);
+  /** The empty use case whose ready draft was put away: it waits for its Add step, not drafted again at once. */
+  const [putAway, setPutAway] = useState<string>();
   /** The step being drafted on the diagram: where (and how many messages are drawn before it), its kind when chosen, how many it chained. Its ends are `pick`. */
   /** Before or after a step, the step it is anchored to, followed through edits of the text (an undo) as the selection is. */
   const [draft, setDraft] = useState<{ slot: Slot; index: number; useCase?: string; kind?: StepKind; chained?: number; anchor?: OutlineStep } | null>(null);
@@ -181,6 +227,19 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [laneAdds, setLaneAdds] = useState<Record<string, string[]>>({});
   /** Changed to put the focus back on the diagram's selected message after an edit. */
   const [focusKey, setFocusKey] = useState(0);
+  // An undo or redo: its steps selected again, the focus on them, once the text it put back is drawn.
+  useEffect(() => {
+    const pending = restoring.current;
+    if (!pending) return;
+    // The lines, against the text the undo put back: applied once the steps drawn are that text's (they may follow
+    // a render later), and dropped if the text moved on meanwhile.
+    if (!Array.isArray(pending) && pending !== true && pending.source !== source) return void (restoring.current = undefined);
+    const lines = pending === true ? (selectedAt.current.get(source) ?? []) : Array.isArray(pending) ? pending : pending.lines;
+    if (!lines.every((line) => steps.some((s) => s.line === line))) return void (restoring.current = { lines, source });
+    restoring.current = undefined;
+    setSel(lines.flatMap((line) => steps.find((s) => s.line === line) ?? []));
+    setFocusKey((k) => k + 1);
+  }, [steps, source]);
   /** The steps the diagram draws, in order: each set of scenarios as its chosen branch. */
   const drawn = useMemo(() => (outline ? entrySteps(sequenceEntries(outline.items, choiceNow)) : []), [outline, choiceNow]);
   const endsOf = (s: OutlineStep) => ({ from: s.from, to: s.to });
@@ -225,6 +284,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const apply = (result: { source?: string; error?: string }) => {
     setError(result.error);
     if (result.error !== undefined) return false;
+    // An edit's text is not an undo's: an undo or redo that found nothing to do waits for no text.
+    restoring.current = undefined;
     onChange(result.source!);
     return true;
   };
@@ -236,19 +297,84 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (focus) setFocusKey((k) => k + 1);
     return true;
   };
+  // The last other text parsed (a move's result, looked at a few times before it is the text): parsed once.
+  const lastParse = useRef<{ text: string; result: ReturnType<typeof parse> }>(undefined);
+  const parsedOf = (text: string) => {
+    if (text === source) return parsed;
+    if (lastParse.current?.text !== text) lastParse.current = { text, result: parse(text) };
+    return lastParse.current.result;
+  };
+  /** The use case as parsed from `text`: who answers whom is the parser's to say (a reply answers the last open request between its ends). */
+  const caseIn = (text: string) => parsedOf(text).diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
+  /** The lines of the replies to the request on `line`, one per scenario through it that has one. */
+  const repliesOf = (line: number) => [
+    ...new Set((caseIn(source)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.loc.line === line && st.responseLoc && !st.responseLoc.file ? [st.responseLoc.line] : []))),
+  ];
+  /**
+   * A reply that answers another call in `next` than it does now (a move put it after another one, a kind change made
+   * one answerable or not), or one left answering none: said, of the scenario shown when it is there (each scenario
+   * pairs its own steps), else named with the scenario it is in.
+   */
+  const rebound = (next: string) => {
+    const names = sets.flatMap((branches, i) => (branches.find((b) => b.name === choiceNow[i]) ?? branches[0])?.name ?? []);
+    const shown = scenarioOfChoice(caseIn(next)?.scenarios ?? [], names) ?? 'main';
+    // A step's words, not its arrow: a request made a message answered as before is the same pair.
+    const said = (line: string) => line.split(' : ').slice(1).join(' : ') || line;
+    type Pair = { scenario: string; name: string; request: string; answer: string };
+    const pairs = (text: string): Pair[] => {
+      const lines = text.split('\n');
+      return (caseIn(text)?.scenarios ?? []).flatMap((sc) =>
+        sc.steps.flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [{ scenario: sc.id, name: sc.name.split(' › ').at(-1) ?? sc.name, request: `${st.fromServiceId}>${st.toServiceId} : ${said(lines[st.loc.line - 1]?.trim() ?? '')}`, answer: lines[st.responseLoc.line - 1]?.trim() ?? '' }] : [])),
+      );
+    };
+    // Counted, not as sets: replies such as "200" repeat, and one pair alike elsewhere must not hide this one.
+    const count = (list: Pair[], key: (p: Pair) => string) => list.reduce((m, p) => m.set(key(p), (m.get(key(p)) ?? 0) + 1), new Map<string, number>());
+    const pairKey = (p: Pair) => `${p.scenario}\u0000${p.request}\u0000${p.answer}`;
+    const answerKey = (p: Pair) => `${p.scenario}\u0000${p.answer}`;
+    const before = pairs(source);
+    const after = pairs(next);
+    const where = (p: Pair) => (p.scenario === shown || p.scenario === 'main' ? '' : `in ${p.name}, `);
+    const first = (list: Pair[]) => list.find((p) => p.scenario === shown) ?? list[0];
+    const pairsBefore = count(before, pairKey);
+    const changed = first(after.filter((p, i, all) => all.slice(0, i + 1).filter((q) => pairKey(q) === pairKey(p)).length > (pairsBefore.get(pairKey(p)) ?? 0)));
+    if (changed) return `${where(changed)}${said(changed.answer)} now answers ${said(changed.request)}`;
+    // A reply left after no call of its own (moved above it, or its request moved below, or made one that takes none).
+    const answersAfter = count(after, answerKey);
+    const lost = first(before.filter((p, i, all) => all.slice(0, i + 1).filter((q) => answerKey(q) === answerKey(p)).length > (answersAfter.get(answerKey(p)) ?? 0)));
+    return lost && `${where(lost)}${said(lost.answer)} no longer answers a request`;
+  };
   const moveOne = (step: OutlineStep, direction: 'up' | 'down') => {
     const result = moveStep(source, step.line, direction);
     // At its block's edge it stays (and a twin elsewhere is not it).
-    if (result.source === source) return setNews(`Step ${drawnNumbers.get(step.line) ?? ''} can't move ${direction} from there.`);
-    if (commit(result, (after) => [movedStep(after, step, direction) ?? step])) setNews(`Step moved ${direction}.`);
+    if (result.source === source) return notify(`Step ${drawnNumbers.get(step.line) ?? ''} can't move ${direction} from there.`);
+    if (result.error !== undefined) return void setError(result.error);
+    const other = rebound(result.source!);
+    if (commit(result, (after) => [movedStep(after, step, direction) ?? step], true)) {
+      if (other) notify(`Step moved ${direction} · ${other}`, true, [step.line]);
+      else setNews(`Step moved ${direction}.`);
+    }
   };
   const move = (direction: 'up' | 'down') => chosen && moveOne(chosen, direction);
   /** Deletes steps (the selected ones); the step drawn next (or else the one before) is selected in place of one. */
   const deleteSteps = (list: OutlineStep[], focus: boolean) => {
     if (!list.length || !current) return;
-    const next = [...list].sort((a, b) => b.line - a.line).reduce((text, s) => removeStep(text, s.line), source);
+    // A request goes with its answer, which would answer nothing left.
+    const uc = parsed.diagram.useCases.find((u) => u.loc?.file === undefined && (u.id === current || u.name === current));
+    // (Each scenario through it may have its own.)
+    const lines = new Set(list.map((s) => s.line));
+    // (A one-way message takes an answer too, as the parser pairs them.)
+    const asked = new Set(list.filter((s) => s.kind === 'request' || s.kind === 'async').map((s) => s.line));
+    const replies = [
+      ...new Set(
+        (uc?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (asked.has(st.loc.line) && st.responseLoc && !st.responseLoc.file && !lines.has(st.responseLoc.line) ? [st.responseLoc.line] : [])),
+      ),
+    ];
+    const next = [...lines, ...replies].sort((a, b) => b - a).reduce((text, line) => removeStep(text, line), source);
     const index = drawn.findIndex((d) => d.line === list[0].line);
-    setNews(list.length > 1 ? `${list.length} steps deleted.` : `Step ${index + 1} deleted.`);
+    // The last step gone, the use case waits for its Add step: no draft of its own right after a delete.
+    setPutAway(current);
+    const what = list.length > 1 ? `${list.length} steps` : `Step ${index + 1}`;
+    notify(replies.length ? `${what} and ${replies.length > 1 ? 'their replies' : 'its reply'} deleted.` : `${what} deleted.`, true, list.map((s) => s.line));
     commit({ source: next }, (after) => {
       if (list.length > 1) return [];
       const left = after.length ? entrySteps(sequenceEntries(outlineOf(next, current)!.items, choiceNow)) : [];
@@ -265,37 +391,74 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     commit(groupParallel(source, list.map((s) => s.line)), (after) => {
       const placed = samePlaces(steps, after, list);
       return placed && [placed.reduce((a, b) => (b.line < a.line ? b : a))];
-    }, true);
+    }, true) && notify(`${list.length} steps now run at the same time.`, true, list.map((s) => s.line));
   const group = () => groupSteps(followed);
-  const ungroup = (line: number) => commit(ungroupParallel(source, line), (after) => samePlaces(steps, after, followed), true);
+  const ungroup = (line: number) => {
+    const before = followed.map((s) => s.line);
+    return commit(ungroupParallel(source, line), (after) => samePlaces(steps, after, followed), true) && notify('Ungrouped: the steps run one after another.', true, before);
+  };
   /** A step dragged to an insertion point: moved there in one edit, and selected where it went. */
   const moveTo = (step: OutlineStep, slot: Slot) => {
     if (!current) return;
     setError(undefined);
     const result = moveStepTo(source, step.line, slot);
     if (result.source === source) return;
-    if (commit(result, (after) => [insertedStep(steps.filter((s) => s.line !== step.line), after, slot) ?? step], true)) setNews('Step moved.');
+    if (result.error !== undefined) return void setError(result.error);
+    const other = rebound(result.source!);
+    if (commit(result, (after) => [insertedStep(steps.filter((s) => s.line !== step.line), after, slot) ?? step], true)) {
+      if (other) notify(`Step moved · ${other}`, true, [step.line]);
+      else setNews('Step moved.');
+    }
   };
   /** The components a flow can run between, and where one starts: the design's first actor or client. */
   const parts = useMemo(() => diagram.nodes.filter((x) => x.kind !== 'group' && x.kind !== 'text'), [diagram]);
   const starter = useMemo(() => parts.find((x) => x.resolvedType?.kind === 'client')?.id, [parts]);
   /** Starts a draft at an insertion point, from where the step before it went (or with the ends a drag drew). */
+  /** Renames the use case shown, and goes on showing it under its new name (not the first one, for an id gone). */
+  const renameCurrent = (next: string) => {
+    if (!current) return false;
+    const result = renameUseCase(source, current, next);
+    if (!apply(result)) return false;
+    const id = parse(result.source!).diagram.useCases.find((u) => u.loc.file === undefined && u.name === next.trim())?.id;
+    if (id) onUseCase(id);
+    setRenaming(false);
+    return true;
+  };
+  /** The steps selected when a draft started: selected again when it stops having added none. */
+  const selectedBefore = useRef<OutlineStep[]>([]);
   const startDraft = (slot: Slot, index: number, stepEnds?: StepPick) => {
     setError(undefined);
+    refusedText.current = undefined;
+    selectedBefore.current = followed;
     setSel([]);
     setLabelEdit(null);
     setDetailsOf(null);
     setDraft({ slot, index, useCase: current, anchor: slot.kind === 'before' || slot.kind === 'after' ? steps.find((s) => s.line === slot.line) : undefined });
     const from = stepEnds ? stepEnds.from : (drawn[index - 1]?.to ?? (index === 0 ? (drawn[0]?.from ?? starter) : undefined));
     onPick(stepEnds ?? { from });
-    setNews(from ? `New step from ${name(from)}. Choose where it goes.` : 'New step. Choose where it starts.');
+    setNews(stepEnds?.from && stepEnds.to ? `New step from ${name(stepEnds.from)} to ${name(stepEnds.to)}. Type what it says.` : from ? `New step from ${name(from)}. Choose where it goes.` : 'New step. Choose where it starts.');
   };
+  /** Puts the draft away; after steps it chained, the last one added is selected, where the work was. */
   const endDraft = () => {
+    draftText.current = '';
+    refusedText.current = undefined;
+    const last = draft?.chained && draft.anchor ? followStep(draft.anchor, steps) : undefined;
     setDraft(null);
     onPick(null);
+    const before = draft?.chained ? [] : selectedBefore.current.flatMap((s) => steps.find((t) => t.line === s.line) ?? []);
+    selectedBefore.current = [];
+    if (last) selectSteps([last]);
+    else if (before.length) selectSteps(before);
+    if (blank && current) setPutAway(current);
     setFocusKey((k) => k + 1);
   };
 
+  /** The text's errors and warnings on its steps' lines, the first of each: marked on their messages. */
+  const problems = useMemo(() => {
+    const at = new Map<number, string>();
+    for (const d of parsed.diagnostics) if (d.severity !== 'info' && d.file === undefined && !at.has(d.line)) at.set(d.line, d.message);
+    return at;
+  }, [parsed]);
   // What a step would add to the problems: the diagnostics the text gets with it that it does not have now.
   const baseline = useMemo(() => parsed.diagnostics.map((d) => `${d.severity}:${d.message}`), [parsed]);
   const problemsOf = (result: EditResult): string[] => {
@@ -400,7 +563,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const picker = naming ? (
     <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline={pane} />
   ) : renaming && current ? (
-    <RenameField label={`Rename the use case ${current}`} value={current} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+    <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={renameCurrent} onCancel={() => setRenaming(false)} />
   ) : pane ? (
     <div className="flex min-w-0 items-center gap-1.5">
       <label htmlFor={selectId} className={`${eyebrow} mr-0.5 shrink-0 @max-5xl:sr-only`}>
@@ -440,11 +603,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // A step's ends picked from elsewhere (the command bar's "Add a step"): a draft at the end takes them. A phone's
     // blank use case waits for its Add step, as its sheet would cover the list.
     if (pick && !draft) addAtEnd(pick);
-    else if (pane && blank && !draft && !naming) addAtEnd();
+    else if (pane && blank && !draft && !naming && putAway !== current) addAtEnd();
     // Only when a pick comes without a draft, or the use case is blank.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pane, pick, draft, current, blank, naming]);
+  }, [pane, pick, draft, current, blank, naming, putAway]);
 
+  /** A step the design has no connection for: adding it connects its ends on the architecture too (dsl/edit.ts withConnection). */
+  const links = (step: { from: string; to: string; kind: StepKind }) => step.kind !== 'response' && !diagram.edges.some((e) => e.source === step.from && e.target === step.to);
   /** Changes the selected step (its kind, ends or label) in one edit, kept selected; refuses a step to its own component. */
   const change = (next: Partial<NewStepInput>, done: string, focus = true) => {
     if (!chosen) return false;
@@ -454,10 +619,41 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       setNews(SELF);
       return false;
     }
-    const ok = commit(setStep(source, chosen.line, step, diagram), (after) => samePlaces(steps, after, [chosen]), focus);
-    if (ok) setNews(done);
+    // A request's replies follow its ends (moved or swapped), so they still answer it: they go back from its target
+    // to its caller. Replies first, as the request's edit may add a connection, which moves the lines after it.
+    const moved = step.from !== chosen.from || step.to !== chosen.to;
+    const answerable = (k: StepKind) => k === 'request' || k === 'async';
+    const replies = moved && answerable(chosen.kind) && answerable(step.kind) ? repliesOf(chosen.line).flatMap((line) => steps.find((s) => s.line === line) ?? []) : [];
+    // Only the ends on each reply's first line change: its label, payload and lines after stay as they are (and no
+    // line moves).
+    const lines = source.split('\n');
+    for (const r of replies) lines[r.line - 1] = lines[r.line - 1].replace(/^(\s*)\S+?(\s*-->\s*)[^\s:]+/, `$1${step.to}$2${step.from}`);
+    const text = lines.join('\n');
+    const result = setStep(text, chosen.line, step, diagram);
+    // Only ends and kinds pair a reply with its call (the words never do): a label or details edit rebinds nothing.
+    const other = result.source !== undefined && (moved || step.kind !== chosen.kind) ? rebound(result.source) : undefined;
+    // The replies that followed it still answer it? (A call between the same two after it would take one.) The edit
+    // is in place, so lines move only by the connections it added above the use case.
+    const shift = result.source !== undefined ? result.source.split('\n').length - source.split('\n').length : 0;
+    const taken =
+      replies.length && result.source !== undefined
+        ? (() => {
+            const lines = result.source.split('\n');
+            const all = (caseIn(result.source)?.scenarios ?? []).flatMap((sc) => sc.steps);
+            const strayed = replies.find((r) => !all.some((st) => st.loc.line === chosen.line + shift && st.responseLoc?.line === r.line + shift));
+            const now = strayed && all.find((st) => st.responseLoc?.line === strayed.line + shift);
+            return strayed && `${strayed.label || 'its reply'} ${now ? `now answers ${lines[now.loc.line - 1]?.split(' : ').slice(1).join(' : ') || 'another call'}` : 'no longer answers a request'}`;
+          })()
+        : undefined;
+    const ok = commit(result, (after) => samePlaces(steps, after, [chosen]), focus);
+    const said = [done.replace(/\.$/, ''), replies.length && !taken && (replies.length > 1 ? 'replies too' : 'reply too'), taken || (!replies.length && other), links(step) && (moved || step.kind !== chosen.kind) && `new link ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
+    if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);
+    else if (ok) setNews(done);
     return ok;
   };
+  // By the step's line: the step itself is new on every parse.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const canMove = useMemo(() => (chosen ? { up: moveStep(source, chosen.line, 'up').source !== source, down: moveStep(source, chosen.line, 'down').source !== source } : undefined), [source, chosen?.line]);
   const n = chosen ? drawnNumbers.get(chosen.line) : undefined;
   /** The lanes shown beyond the steps': those "+ Lane" added, and a draft's ends. */
   const shownLanes = useMemo(() => {
@@ -465,6 +661,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const more = [...(current ? (laneAdds[current] ?? []) : []), ...(draft && pick ? [pick.from, pick.to] : [])].filter((id): id is string => !!id && !own.includes(id));
     return [...own, ...more.filter((id, i) => more.indexOf(id) === i)];
   }, [outline, laneAdds, current, draft, pick]);
+  /** The lanes as the diagram draws them (their places kept across edits), which Alt+arrows go along. */
+  const [drawnLanes, setDrawnLanes] = useState<string[]>([]);
   const retarget = (step: OutlineStep, end: 'from' | 'to', id: string) => {
     if (id === (end === 'from' ? step.to : step.from)) {
       setError(SELF);
@@ -477,7 +675,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     chosen?.kind === 'request' && unanswered(drawn, chosen.line)
       ? () => startDraft({ kind: 'after', line: chosen.line }, drawn.findIndex((d) => d.line === chosen.line) + 1, { from: chosen.to, to: chosen.from })
       : undefined;
-  const setKind = (kind: StepKind) => change({ kind }, `Step ${n} is now a ${KIND_LABEL[kind].toLowerCase()}.`);
+  const KIND_SAID: Record<StepKind, string> = { request: 'a request', response: 'a response', async: 'a one-way message', failed: 'a failed call' };
+  const setKind = (kind: StepKind) => change({ kind }, `Step ${n} is now ${KIND_SAID[kind]}.`);
   /** The keys on the selected step: 1 to 4 its kind, R its reply, D its details, X swaps its ends, Alt+Left and Right move its head (with Shift its tail). */
   const stepKey = (e: KeyboardEvent): boolean => {
     if (!chosen || !outline || e.ctrlKey || e.metaKey) return false;
@@ -515,7 +714,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
     const end = e.shiftKey ? 'from' : 'to';
-    const lanes = shownLanes;
+    const lanes = drawnLanes.length ? drawnLanes : shownLanes;
     const other = end === 'from' ? chosen.to : chosen.from;
     const d = e.key === 'ArrowRight' ? 1 : -1;
     let i = lanes.indexOf(chosen[end]) + d;
@@ -524,6 +723,15 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     return true;
   };
 
+  /** The step drawn after the selected one, when the two can run at the same time (neither is in a par block yet). */
+  const nextAlone = (() => {
+    if (!chosen || !outline || inParallel(outline.items, chosen.line)) return undefined;
+    const next = drawn[drawn.findIndex((d) => d.line === chosen.line) + 1];
+    const same = (line: number) => JSON.stringify(setOfStep(outline.items, line) ?? null);
+    // Not its own answer: a request and its reply don't run at the same time.
+    const answer = chosen.kind === 'request' && next?.kind === 'response' && next.from === chosen.to && next.to === chosen.from;
+    return next && !answer && !inParallel(outline.items, next.line) && same(next.line) === same(chosen.line) ? next : undefined;
+  })();
   const toolbar =
     followed.length > 1 ? (
       <GroupToolbar
@@ -543,7 +751,10 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         kind={chosen.kind}
         onKind={setKind}
         onReply={reply}
+        onEdit={() => setLabelEdit(chosen.line)}
+        onGroupNext={nextAlone && (() => groupSteps([chosen, nextAlone]))}
         onMove={move}
+        canMove={canMove}
         details={detailsOpen}
         onDetails={() => setDetailsOf(detailsOpen ? null : chosen.line)}
         onDelete={() => deleteSelected(true)}
@@ -616,7 +827,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         onDelete: (set, name) => {
           if (!apply(removeScenario(source, current, name))) return;
           if (outline && followed.some((s) => setOfStep(outline.items, s.line)?.set === set)) clearSelection();
-          setNews(`Scenario ${name} deleted.`);
+          notify(`Scenario ${name} deleted.`, true);
           setFocusKey((k) => k + 1);
         },
         refusal: (set, name) => (sets[set]?.find((b) => b.name === name)?.shared ? 'It opens on the line that closes the one before: delete it in Code mode.' : undefined),
@@ -624,6 +835,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         naming: namingSet,
         onNaming: (set) => {
           setError(undefined);
+          // One thing at a time: the step's toolbar goes while a scenario is named.
+          if (set !== undefined) clearSelection();
           setNamingSet(set);
         },
       }
@@ -677,8 +890,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const { from, to } = pick ?? {};
     const before = drawn.slice(0, live.index);
     const kind = live.kind ?? (from && to ? defaultStepKind(before, from, to) : 'request');
-    const waiting = !to ? openRequest(before) : undefined;
-    const asked = waiting && before.reduce((at, s, i) => (s.kind === 'request' && s.from === waiting.from && s.to === waiting.to ? i + 1 : at), 0);
+    // The request waiting for an answer, unless a step further on already answers it.
+    const open = !to ? openRequest(before) : undefined;
+    const waiting = open && drawn.some((s, i) => i < live.index && s.kind === 'request' && s.from === open.from && s.to === open.to && unanswered(drawn, s.line)) ? open : undefined;
+    // (Its own number: the one still waiting, not a later request between the same two that has its answer.)
+    const asked = waiting && waiting.index + 1;
     const status = !from
       ? 'Click the component that starts the flow.'
       : !to
@@ -696,6 +912,9 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       to,
       kind,
       status,
+      // The arrow leaving its start says the rest; a use case's first step is taught once.
+      prompt: drawn.length === 0 && !to ? status : undefined,
+      note: from && to && links({ from, to, kind }) ? `Also connects ${name(from)} → ${name(to)} on the architecture.` : undefined,
       first: drawn.length === 0,
       reply: waiting
         ? {
@@ -716,7 +935,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             diagram={diagram}
             used={used}
             check={(label) => problemsOf(insertAt(source, current, live.slot, { from, to, kind, label }, diagram))}
-            onDone={(label) => (label === undefined ? endDraft() : addDraft({ from, to, kind, label }))}
+            onDone={(label) => (label === undefined ? keepDraft() || endDraft() : addDraft({ from, to, kind, label }))}
+            onText={setDraftText}
             onGiveOps={(head) => giveOps(to, head)}
           />
         ) : undefined,
@@ -726,15 +946,45 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   })();
   /** Adds the draft's step, and starts the next from where it went, on the row after it. */
   const addDraft = (step: NewStepInput) => {
-    if (!live || !current) return;
-    const result = insertAt(source, current, live.slot, step, diagram);
-    if (!apply(result)) return;
-    const after = outlineOf(result.source!, current);
-    const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
-    setNews(`Step ${live.index + 1} added.`);
+    const added = insertDraft(step);
+    if (added === undefined || !live || !current) return;
     if (!added) return endDraft();
     setDraft({ slot: { kind: 'after', line: added.line }, index: live.index + 1, useCase: current, chained: (live.chained ?? 0) + 1, anchor: added });
     onPick({ from: step.to });
+  };
+  /**
+   * A click away from a draft with its ends and a label typed: the step is added (as Enter would), and the draft
+   * stops there, the step selected. True when it did (or the step was refused, its problem shown, the draft kept).
+   */
+  const keepDraft = () => {
+    const label = draftText.current.trim();
+    if (!live || !pick?.from || !pick.to || !draftView || !label) return false;
+    // Refused (its problem shown, the draft kept to fix it); the same text refused again lets the draft go.
+    if (refusedText.current === `${pick.from}>${pick.to}:${label}`) return false;
+    const added = insertDraft({ from: pick.from, to: pick.to, kind: draftView.kind, label });
+    if (added === undefined) {
+      refusedText.current = `${pick.from}>${pick.to}:${label}`;
+      return true;
+    }
+    setDraft(null);
+    onPick(null);
+    if (added) selectSteps([added]);
+    setFocusKey((k) => k + 1);
+    return true;
+  };
+  /** Inserts the draft's step: the step added (null if it can't be found after), undefined when refused. */
+  const insertDraft = (step: NewStepInput): OutlineStep | null | undefined => {
+    if (!live || !current) return undefined;
+    draftText.current = '';
+    const result = insertAt(source, current, live.slot, step, diagram);
+    if (!apply(result)) return undefined;
+    const after = outlineOf(result.source!, current);
+    const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
+    // While chaining nothing is selected; an undo back to this text selects the step it added.
+    if (added) selectedAt.current.set(result.source!, [added.line]);
+    if (links(step)) notify(`Step ${live.index + 1} added · new link ${name(step.from)} → ${name(step.to)}`, true);
+    else setNews(`Step ${live.index + 1} added.`);
+    return added ?? null;
   };
   /** Shows another of the design's components as a lane; picked for a draft choosing one, its end. */
   const addLane = (id: string) => {
@@ -751,15 +1001,18 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   }, [diagram, parts, starter]);
 
   // The architecture beside the sequence: the selected steps lit up, or the step whose ends are being picked (clicks on it pick them).
-  const map = pane && (
+  // Tucked to its pill while it would cover the diagram in either corner (`crowded`); its pill opens it for a peek, until the work moves on.
+  const [peek, setPeek] = useState(false);
+  const workKey = `${followed.map((st) => st.line).join(' ')}|${draft ? slotKeyOf(draft.slot) : ''}`;
+  useEffect(() => setPeek(false), [workKey]);
+  const map = (crowded: boolean) => (
     <ArchitectureMap
-      open={mapOpen}
-      onOpen={setMapOpen}
+      open={crowded ? peek : mapOpen}
+      onOpen={(open) => (crowded ? setPeek(open) : setMapOpen(open))}
       steps={pick?.from && pick.to ? [{ from: pick.from, to: pick.to }] : followed}
       marked={pick ? [pick.from, pick.to].filter((id): id is string => !!id) : []}
-      focus={stepless ? [] : shownLanes}
       onPick={pick ? (id) => (live ? draftLane(id) : onPick(nextPick(pick, id))) : undefined}
-      hint={pick ? (!pick.from ? 'Click where it starts' : live && pick.to ? 'Type the label, then Enter adds the step' : 'Click where it goes') : undefined}
+      hint={pick && !live ? (!pick.from ? 'Click where it starts' : 'Click where it goes') : undefined}
     />
   );
 
@@ -768,12 +1021,13 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     naming ? (
       <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline />
     ) : renaming && current ? (
-      <RenameField label={`Rename the use case ${current}`} value={current} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+      <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={renameCurrent} onCancel={() => setRenaming(false)} />
     ) : current ? (
       <div className="flex min-w-0 items-center gap-0.5">
         <button
           type="button"
           id={selectId}
+          data-usecase-name
           onClick={() => setRenaming(true)}
           aria-label={`Rename the use case ${current}`}
           title="Rename this use case"
@@ -818,7 +1072,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 icon={<Trash2 size={14} aria-hidden="true" />}
                 onSelect={() => {
                   close();
-                  setNews(`Use case ${current} deleted.`);
+                  notify(`Use case ${current} deleted.`, true);
                   onChange(removeUseCase(source, current));
                 }}
               >
@@ -851,6 +1105,96 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     </button>
   );
 
+  /**
+   * Backs out one level (Escape), or of everything (a click on empty paper): a label being edited, the draft, the
+   * details card, the selection. True when there was something to back out of.
+   */
+  // (After the effect above that reads it: an undo's text is looked up before this one marks it.)
+  // (Not while a draft is open: its text keeps the selection it had when the draft started, which an undo brings back.)
+  useEffect(() => {
+    if (draft) return;
+    const at = selectedAt.current;
+    at.delete(source);
+    at.set(source, followed.map((s) => s.line));
+    if (at.size > 200) at.delete(at.keys().next().value!);
+  }, [source, followed, draft]);
+  /**
+   * Undo and redo, from the keys, the bar's buttons or the toast: the toast goes (it told of the change being undone),
+   * the news says what was undone, a draft chained from a step that may be gone stops, and the steps selected back
+   * then are selected again, the focus on them.
+   */
+  const history = (step: 'undo' | 'redo') => {
+    const run = step === 'undo' ? onUndo : onRedo;
+    if (!run) return;
+    const told = step === 'undo' && toast?.undo ? toast : undefined;
+    setToast(undefined);
+    setToastHeld(false);
+    setNews(told ? `Undone: ${told.text}` : step === 'undo' ? 'Undone.' : 'Redone.');
+    restoring.current = told?.restore ?? true;
+    // Nothing to undo (or redo): the text stays, and the marker must not wait for the next edit's.
+    const was = source;
+    requestAnimationFrame(() => {
+      if (sourceNow.current === was) restoring.current = undefined;
+    });
+    if (draft) {
+      setDraft(null);
+      onPick(null);
+    }
+    run();
+  };
+  const backOut = (all: boolean) => {
+    const levels = [
+      peek && (() => setPeek(false)),
+      editingLabel && (() => setLabelEdit(null)),
+      (draft || pick) && (() => keepDraft() || endDraft()),
+      detailsOpen && (() => setDetailsOf(null)),
+      followed.length > 0 && clearSelection,
+    ].filter((level): level is () => void => !!level);
+    if (!levels.length) return false;
+    for (const level of all ? levels : levels.slice(0, 1)) level();
+    setFocusKey((k) => k + 1);
+    return true;
+  };
+  // Escape with the focus lost to the page (the control that had it went away) still backs out.
+  /**
+   * The view's own shortcuts, from anywhere in it (and from the page, when the focus fell out of it): undo and redo
+   * (a field's typing too: they undo the text) with what they bring, Ctrl/Cmd+G running the selected steps at the
+   * same time and, with Shift, ungrouping the selected step's block. True when it took the key.
+   */
+  const viewKeys = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: EventTarget | null }) => {
+    const undoing = historyKey(e);
+    if (undoing && (undoing === 'undo' ? onUndo : onRedo)) {
+      history(undoing);
+      return true;
+    }
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'g' || (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return false;
+    if (e.shiftKey) {
+      const block = grouped && outline && parallelOf(outline.items, grouped.line);
+      if (block) ungroup(block);
+    } else if (canGroup) group();
+    else if (chosen && followed.length === 1 && !grouped && nextAlone) groupSteps([chosen, nextAlone]);
+    else if (chosen && followed.length === 1 && !grouped) notify('Shift-click another step to run them at the same time.');
+    else if (grouped && followed.length > 1) notify(`Step ${drawnNumbers.get(grouped.line)} already runs at the same time as others: ungroup its block first.`);
+    return true;
+  };
+  const backOutRef = useRef(backOut);
+  const viewKeysRef = useRef(viewKeys);
+  useEffect(() => {
+    backOutRef.current = backOut;
+    viewKeysRef.current = viewKeys;
+  });
+  useEffect(() => {
+    if (!pane) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || (e.target !== document.body && e.target !== document.documentElement)) return;
+      if ((e.key === 'Escape' && backOutRef.current(false)) || viewKeysRef.current(e)) e.preventDefault();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pane]);
+  /** Where the last press in the view went down: a click that ends far from it was a drag. */
+  const downAt = useRef<{ x: number; y: number }>(undefined);
+
   if (pane)
     return (
       <section
@@ -859,7 +1203,36 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         tabIndex={-1}
         data-flows-focus
         className="@container flex h-full min-h-0 flex-col bg-surface text-ink outline-hidden"
+        onPointerDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })}
+        onClick={(e) => {
+          // A click on the diagram's empty paper (not a drag that ended there) backs out of what is going on.
+          const at = downAt.current;
+          if (!at || Math.hypot(e.clientX - at.x, e.clientY - at.y) > 4) return;
+          const target = e.target as Element;
+          if (!target.closest('[data-flows-scroller]') || target.closest(INTERACTIVE)) return;
+          if (!keepDraft()) backOut(true);
+        }}
         onKeyDown={(e) => {
+          if (viewKeys(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          // The view itself in focus (a click on its paper): Up, Down, Home and End go to the steps, from the one
+          // selected, else the first or the last.
+          if (fromView(e.target as Element, e.currentTarget) && !draft && drawn.length && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+            e.preventDefault();
+            const at = chosen ? drawn.findIndex((s) => s.line === chosen.line) : -1;
+            const next = e.key === 'Home' || (e.key === 'ArrowDown' && at < 0) ? 0 : e.key === 'End' || (e.key === 'ArrowUp' && at < 0) ? drawn.length - 1 : Math.max(0, Math.min(drawn.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+            selectSteps([drawn[next]]);
+            setFocusKey((k) => k + 1);
+            return;
+          }
+          // Escape that nothing inside took backs out one level, wherever the focus is in the view.
+          if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('[role="menu"], [role="dialog"]') && backOut(false)) {
+            e.preventDefault();
+            return;
+          }
           // M opens or collapses the map, N starts a step at the end, from anywhere in the view but a field or a control with letter keys of its own.
           const key = e.key.toLowerCase();
           if (e.defaultPrevented || (key !== 'm' && key !== 'n') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -875,6 +1248,30 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           <h2 className="sr-only">Flows</h2>
           <ViewSwitch flows onChange={(flows) => !flows && onClose()} />
           {useCases.length > 0 && <div className="min-w-0 shrink-0">{headerPicker ? title : picker}</div>}
+          {toast && (
+            // What the last change did, for the eye (the live region says it): an Undo where there is one. In the bar, over nothing of the diagram.
+            <div data-testid="flows-toast" className="pointer-events-none absolute inset-y-0 right-3 z-10 flex max-w-[min(32rem,45%)] items-center">
+              <div
+                onPointerEnter={() => setToastHeld(true)}
+                onPointerLeave={() => setToastHeld(false)}
+                onFocus={() => setToastHeld(true)}
+                onBlur={() => setToastHeld(false)}
+                className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
+                <span className="line-clamp-3 min-w-0 text-[13px] leading-tight" title={toast.text}>
+                  {toast.text}
+                </span>
+                {toast.undo && onUndo && (
+                  <button
+                    type="button"
+                    onClick={() => history('undo')}
+                    className="shrink-0 rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {current && outline && (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 border-l border-ink/15 pl-3">
               {path.length > 0 ? (
@@ -908,7 +1305,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
             </button>
           </div>
         ) : current && outline ? (
-          <FlowsScroller float={map}>
+          <FlowsScroller float={pane ? map : undefined}>
             {(fit) => (
               <SequenceDiagram
                 outline={outline}
@@ -922,6 +1319,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 }}
                 tabs={tabs}
                 onMoveTo={moveTo}
+                onLaneOrder={setDrawnLanes}
                 onInsert={startDraft}
                 onMove={move}
                 onDelete={() => deleteSelected()}
@@ -937,15 +1335,16 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 onStepKey={stepKey}
                 extraLanes={shownLanes}
                 candidates={stepless ? candidates : undefined}
-                laneAdder={<LaneAdder options={parts.filter((x) => !shownLanes.includes(x.id))} onAdd={addLane} onNew={onClose} />}
+                laneAdder={<LaneAdder options={parts.filter((x) => !shownLanes.includes(x.id) && !drawnLanes.includes(x.id))} onAdd={addLane} onNew={onClose} />}
                 draft={draftView}
+                problems={problems}
               />
             )}
           </FlowsScroller>
         ) : (
           <div className="relative min-h-0 flex-1 bg-paper p-6">
             {!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} />}
-            {map && <div className="absolute bottom-3 right-3">{map}</div>}
+            {pane && <div className="absolute bottom-3 right-3">{map(false)}</div>}
           </div>
         )}
       </section>
@@ -1038,12 +1437,12 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         <ViewSwitch flows onChange={(flows) => !flows && onClose()} />
         <div className="ml-auto flex items-center gap-1">
           {onUndo && (
-            <button type="button" onClick={onUndo} aria-label="Undo" title="Undo" className={`${iconButton} !h-9 !w-9`}>
+            <button type="button" onClick={() => history('undo')} aria-label="Undo" title="Undo" className={`${iconButton} !h-9 !w-9`}>
               <Undo2 size={17} />
             </button>
           )}
           {onRedo && (
-            <button type="button" onClick={onRedo} aria-label="Redo" title="Redo" className={`${iconButton} !h-9 !w-9`}>
+            <button type="button" onClick={() => history('redo')} aria-label="Redo" title="Redo" className={`${iconButton} !h-9 !w-9`}>
               <Redo2 size={17} />
             </button>
           )}
@@ -1272,14 +1671,44 @@ function LaneAdder({ options, onAdd, onNew }: { options: Diagram['nodes']; onAdd
 
 /** Where the next step starts: where the last one went. */
 /** A name edited in place: Enter renames, Escape keeps it. */
-function RenameField({ label, value, onRename, onCancel }: { label: string; value: string; onRename: (name: string) => boolean; onCancel: () => void }) {
+function RenameField({ label, value, focusBack, onRename, onCancel }: { label: string; value: string; focusBack: string; onRename: (name: string) => boolean; onCancel: () => void }) {
   const [text, setText] = useState(value);
+  const ref = useRef<HTMLFormElement>(null);
+  // Closed by the keys, the focus goes back to what was renamed (`focusBack`, by its id), not to the page.
+  const done = useRef(false);
+  const back = () => {
+    const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
+    // Once the field is gone and the name drawn again (a frame or two later).
+    const go = (tries: number) =>
+      requestAnimationFrame(() => {
+        const field = document.activeElement?.closest('form') === ref.current && ref.current?.isConnected;
+        if (field && tries > 0) return go(tries - 1);
+        // (Fallen to the page, or to the view itself: no place of the work's.)
+        const lost = !document.activeElement || document.activeElement === document.body || document.activeElement.matches('[data-flows-focus]');
+        // (Something passing through on its way out of the page may hold it a frame: looked at again.)
+        if (!field && !lost) return tries > 0 ? go(tries - 1) : undefined;
+        const target = document.querySelector<HTMLElement>('[data-usecase-name]') ?? document.getElementById(focusBack);
+        if (!target && tries > 0) return go(tries - 1);
+        (target ?? region ?? document.querySelector<HTMLElement>('[data-flows-focus]'))?.focus({ preventScroll: true });
+      });
+    go(8);
+  };
   return (
     <form
+      ref={ref}
       className="flex min-w-0 flex-1 gap-1"
       onSubmit={(e) => {
         e.preventDefault();
-        onRename(text);
+        done.current = true;
+        if (onRename(text)) back();
+        else done.current = false;
+      }}
+      // A click away gives the name (as a scenario's field does), or takes the field back when nothing changed.
+      onBlur={(e) => {
+        if (done.current || ref.current?.contains(e.relatedTarget as Node)) return;
+        done.current = true;
+        const name = text.trim();
+        if (!name || name === value || !onRename(name)) onCancel();
       }}
     >
       <input
@@ -1292,6 +1721,8 @@ function RenameField({ label, value, onRename, onCancel }: { label: string; valu
           if (e.key !== 'Escape') return;
           e.preventDefault();
           e.stopPropagation();
+          done.current = true;
+          back();
           onCancel();
         }}
         autoComplete="off"
@@ -1359,9 +1790,12 @@ function LabelEditor({
   check,
   onDone,
   onGiveOps,
+  onText,
   draft = false,
 }: {
   draft?: boolean;
+  /** The label as typed, at every change (a draft's, which a click away adds). */
+  onText?: (label: string) => void;
   step: OutlineStep;
   diagram: Diagram;
   used: UsedStep[];
@@ -1376,6 +1810,9 @@ function LabelEditor({
   const [head, setHead] = useState(parts.head);
   const finished = useRef(false);
   const label = composeLabel({ ...parts, head });
+  useEffect(() => {
+    onText?.(head.trim() ? label : '');
+  }, [head, label, onText]);
   const finish = (keep: boolean, focus: boolean) => {
     if (finished.current) return;
     // A draft stays for another try when its step could not be added.

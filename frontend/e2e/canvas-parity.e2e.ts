@@ -193,7 +193,7 @@ test.describe('the editor canvas', () => {
     await expect(flows.getByRole('button', { name: 'Rename the use case Browse' })).toBeVisible();
     // With no steps, its draft is already there, from the actor: a click on the map picks what it calls.
     const draft = flows.locator('[data-draft]');
-    await expect(draft.locator('[data-draft-status]')).toHaveText('User starts. Click what it calls.');
+    await expect(draft.locator('[data-draft-band]')).toHaveAccessibleName('New step: User starts. Click what it calls.');
     await onMap(page, 'API').click();
     // Picking selects nothing, so no settings open in the builder's place.
     await expect(page.getByRole('region', { name: /settings/ })).toHaveCount(0);
@@ -235,16 +235,16 @@ test.describe('the editor canvas', () => {
     await first.fill('Order');
     await first.press('Enter');
     const draft = flows.locator('[data-draft]');
-    const status = draft.locator('[data-draft-status]');
+    const status = draft.locator('[data-draft-band]');
     const label = (kind: 'Operation' | 'Answer') => draft.getByRole('combobox', { name: kind });
 
     // It starts at the web, the flow's caller: one click picks where it goes.
-    await expect(status).toHaveText('Web starts. Click what it calls.');
+    await expect(status).toHaveAccessibleName('New step: Web starts. Click what it calls.');
     await onMap(page, 'API').click();
     await label('Operation').fill('POST /orders');
     await label('Operation').press('Enter');
     // The next step starts at the API: one click picks where it goes.
-    await expect(status).toHaveText('Added. Next from API: click where it goes. Escape to stop.');
+    await expect(status).toHaveAccessibleName('New step: Added. Next from API: click where it goes. Escape to stop.');
     await onMap(page, 'DB').click();
     // An operation PostgreSQL does not have warns before it is added.
     await label('Operation').fill('persist order');
@@ -302,7 +302,7 @@ test.describe('the editor canvas', () => {
     // Insert a step before the response: it starts where the step before it went.
     await message(/POST \/orders/).hover();
     await flows.getByRole('button', { name: 'Add a step before step 4' }).click();
-    await expect(flows.locator('[data-draft-status]')).toHaveText('From DB. Click where it goes.');
+    await expect(flows.locator('[data-draft-band]')).toHaveAccessibleName('New step: From DB. Click where it goes.');
     await onMap(page, 'API').click();
     await flows.locator('[data-draft-field]').getByRole('combobox', { name: 'Answer' }).fill('done');
     await page.keyboard.press('Enter');

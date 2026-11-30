@@ -30,8 +30,8 @@ describe('flows builder suggestions', () => {
   it('finds the request Reply answers: the latest one still open', () => {
     const step = (from: string, to: string, kind: 'request' | 'response' | 'async') => ({ line: 0, from, to, kind, label: '' });
     expect(openRequest([])).toBeUndefined();
-    expect(openRequest([step('web', 'api', 'request'), step('api', 'db', 'request')])).toEqual({ from: 'api', to: 'db' });
-    expect(openRequest([step('web', 'api', 'request'), step('api', 'db', 'request'), step('db', 'api', 'response')])).toEqual({ from: 'web', to: 'api' });
+    expect(openRequest([step('web', 'api', 'request'), step('api', 'db', 'request')])).toEqual({ from: 'api', to: 'db', index: 1 });
+    expect(openRequest([step('web', 'api', 'request'), step('api', 'db', 'request'), step('db', 'api', 'response')])).toEqual({ from: 'web', to: 'api', index: 0 });
     expect(openRequest([step('web', 'api', 'request'), step('api', 'q', 'async'), step('api', 'web', 'response')])).toBeUndefined();
   });
 

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, CornerDownLeft, Group, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CornerDownLeft, Group, Pencil, Rows2, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import type { StepKind } from '../../dsl/edit';
 import { MOD_KEY } from '../Playground/modKey';
 
@@ -31,7 +31,13 @@ interface StepToolbarProps {
   onKind: (kind: StepKind) => void;
   /** Adds its answer right after it; absent when it is not a request waiting for one. */
   onReply?: () => void;
+  /** Edits its label on its arrow. */
+  onEdit: () => void;
+  /** Runs it at the same time as the step after it; absent when they can't be grouped. */
+  onGroupNext?: () => void;
   onMove: (direction: 'up' | 'down') => void;
+  /** Whether it can move up and down from where it is (not at its block's edge). */
+  canMove?: { up: boolean; down: boolean };
   details: boolean;
   onDetails: () => void;
   onDelete: () => void;
@@ -87,7 +93,7 @@ function Bar({ label, onLeave, children }: { label: string; onLeave: () => void;
 
 const Divider = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-ink/20" />;
 
-export default function StepToolbar({ n, kind, onKind, onReply, onMove, details, onDetails, onDelete, onLeave }: StepToolbarProps) {
+export default function StepToolbar({ n, kind, onKind, onReply, onEdit, onGroupNext, onMove, canMove = { up: true, down: true }, details, onDetails, onDelete, onLeave }: StepToolbarProps) {
   return (
     <Bar label={`Step ${n ?? ''}`.trim()} onLeave={onLeave}>
       <div role="group" aria-label="Kind of step" className="flex items-center gap-0.5">
@@ -107,24 +113,32 @@ export default function StepToolbar({ n, kind, onKind, onReply, onMove, details,
           </button>
         ))}
       </div>
+      <Divider />
+      <button type="button" aria-label="Edit the label" title="Edit the label (Enter, or double-click it)" onClick={onEdit} className={button}>
+        <Pencil size={13} aria-hidden="true" />
+      </button>
       {onReply && (
         <>
-          <Divider />
           <button type="button" onClick={onReply} title="Add its answer right after it (R)" className={button}>
             <CornerDownLeft size={13} aria-hidden="true" />
             Add reply
           </button>
         </>
       )}
+      {onGroupNext && (
+        <button type="button" aria-label="Run at the same time as the next step" title={`Run at the same time as the next step (${MOD_KEY}+G; or Shift-click steps to pick several)`} onClick={onGroupNext} className={button}>
+          <Rows2 size={14} aria-hidden="true" />
+        </button>
+      )}
       <Divider />
-      <button type="button" aria-label="Move the step up" title={`Move up (${ALT}+↑)`} onClick={() => onMove('up')} className={button}>
+      <button type="button" aria-label="Move the step up" title={`Move up (${ALT}+↑)`} disabled={!canMove.up} onClick={() => onMove('up')} className={button}>
         <ArrowUp size={14} aria-hidden="true" />
       </button>
-      <button type="button" aria-label="Move the step down" title={`Move down (${ALT}+↓)`} onClick={() => onMove('down')} className={button}>
+      <button type="button" aria-label="Move the step down" title={`Move down (${ALT}+↓)`} disabled={!canMove.down} onClick={() => onMove('down')} className={button}>
         <ArrowDown size={14} aria-hidden="true" />
       </button>
       <button type="button" aria-label="Headers, payload and fan-out" aria-expanded={details} title="Headers, payload and fan-out (D)" onClick={onDetails} className={`${button} ${details ? '!bg-pop-yellow' : ''}`}>
-        <MoreHorizontal size={15} aria-hidden="true" />
+        <SlidersHorizontal size={14} aria-hidden="true" />
       </button>
       <Divider />
       <button type="button" aria-label="Delete the step" title="Delete (Delete)" onClick={onDelete} className={`${button} text-red-700 dark:text-red-300`}>

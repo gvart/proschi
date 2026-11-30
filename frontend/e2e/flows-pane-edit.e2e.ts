@@ -57,8 +57,8 @@ const option = (page: Page, n: number) => sequence(page).getByRole('option', { n
 const draft = (page: Page) => flows(page).locator('[data-draft]');
 /** Its band, which takes the clicks and keys that pick a lane. */
 const draftBand = (page: Page) => draft(page).locator('[data-draft-band]');
-/** Its hint, saying what to pick next. */
-const draftStatus = (page: Page) => draft(page).locator('[data-draft-status]');
+/** Its band again, named for what to pick next. */
+const draftStatus = draftBand;
 /** Its label's field, on the arrow once both ends are known. */
 const draftField = (page: Page, name: 'Operation' | 'Answer' | RegExp = /^(Operation|Answer|Event|Label)/) => draft(page).locator('[data-draft-field]').getByRole('combobox', { name });
 /** The toolbar over the selected step (or steps). */
@@ -88,7 +88,7 @@ test.describe('editing on the Flows view', () => {
     await openPane(page);
     await (await insertPoint(page, 'Add a step before step 2')).click();
     // It starts where step 1 went; the focus is on its row, which asks where it goes.
-    await expect(draftStatus(page)).toHaveText('From Checkout API. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Checkout API. Click where it goes.');
     await expect(draftBand(page)).toBeFocused();
     await expect(page.getByTestId('flows-news')).toHaveText('New step from Checkout API. Choose where it goes.');
     // A component that has no lane yet: "+ Lane" lists the design's others, and picks it for the draft.
@@ -106,21 +106,24 @@ test.describe('editing on the Flows view', () => {
     await expect.poll(() => editorText(page)).toContain('api -> mail');
     await expect(option(page, 2)).toHaveAccessibleName('2. Checkout API to Email: SEND receipt');
     // The next draft starts where it went, right after it.
-    await expect(draftStatus(page)).toHaveText('Added. Next from Email: click where it goes. Escape to stop.');
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Email: click where it goes. Escape to stop.');
+    // Not connected on the architecture: adding it connected them, and the toast says so, with an Undo.
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added · new link Checkout API → Email');
+    await expect(page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' })).toBeVisible();
     const [added, row] = [(await option(page, 2).boundingBox())!, (await draft(page).boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(added.y + added.height - 2);
     expect(row.y + row.height).toBeLessThanOrEqual((await option(page, 3).boundingBox())!.y + 2);
 
-    // Escape stops, the focus back on the diagram.
+    // Escape stops, the step just added selected and in focus: where the work was.
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
-    await expect(sequence(page).getByRole('option').first()).toBeFocused();
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+    await expect(option(page, 2)).toBeFocused();
 
     // With a branch shown on its set's tab, its frame's "Add step" row adds to it; the request waiting for an answer is offered first.
     await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
-    await flows(page).getByRole('button', { name: 'Add a step to Cart expired' }).click();
-    await expect(draftStatus(page)).toHaveText('From Orders DB. Click where it goes.');
+    await flows(page).getByRole('button', { name: 'Add step to Cart expired' }).click();
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Orders DB. Click where it goes.');
     const reply = draft(page).getByRole('button', { name: /^Reply to 5: Orders DB answers Checkout API$/ });
     await expect(reply).toBeVisible();
     // Enter takes it: an answer, back to the caller.
@@ -176,16 +179,16 @@ test.describe('editing on the Flows view', () => {
   test('one way to add a step: one "Add step" row per flow and frame and nothing else; N starts the draft, Enter chains, Escape cancels', async ({ page }) => {
     await openPane(page, SOURCE.replace(/ {2}par \{\n[\s\S]*?\n {2}\}\n/, ''));
     // Every add affordance there was or is, but the hover "+"s (named for the step they are by).
-    const adds = () => flows(page).getByRole('button', { name: /^(add step|add a step|add the first step|new step|add alongside|add a step to .*)$/i }).filter({ visible: true });
+    const adds = () => flows(page).getByRole('button', { name: /^(add step|add a step|add the first step|new step|add alongside|add a step to .*|add step to .*)$/i }).filter({ visible: true });
     // The scenario frame's row and the flow's own, and nothing in the bar or on the frames' strips.
-    await expect(adds()).toHaveText(['Add step', 'Add step']);
+    await expect(adds()).toHaveText(['Add step to Cart cached', 'Add step']);
     await expect(flows(page).locator('[data-add-row]')).toHaveCount(2);
 
     // N, from the diagram: a draft at the end, from where the last step went (the shopper).
     await option(page, 1).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('n');
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
     await expect(flows(page).locator('[data-add-row]')).toHaveCount(0);
     // The arrow keys aim at a lane, Enter takes it; the label, then Enter adds it and the next starts from there.
     await page.keyboard.press('ArrowRight');
@@ -195,22 +198,24 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.type('GET /orders');
     await page.keyboard.press('Enter');
     await expect.poll(() => useCase(page)).toMatch(/ {2}api --> shopper : 201\n {2}shopper -> api : GET \/orders\n\}$/);
-    await expect(draftStatus(page)).toHaveText('Added. Next from Checkout API: click where it goes. Escape to stop.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Checkout API: click where it goes. Escape to stop.');
     await expect(draftBand(page)).toBeFocused();
     await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
     await page.keyboard.type('SELECT orders');
     await page.keyboard.press('Enter');
     await expect.poll(() => useCase(page)).toMatch(/ {2}shopper -> api : GET \/orders\n {2}api -> db : SELECT orders\n\}$/);
-    // Escape with a target picked and a label typed: nothing more is added, the draft is gone.
+    // Escape with a target picked and a label typed: that step is added (as a click away does), and the draft stops.
     await expect(draft(page).getByRole('button', { name: /^Reply to 6: Orders DB answers Checkout API$/ })).toBeVisible();
     await page.keyboard.press('Enter');
     await page.keyboard.type('12 rows');
-    const before = await useCase(page);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
-    expect(await useCase(page)).toBe(before);
-    await expect(adds()).toHaveText(['Add step', 'Add step']);
+    await expect.poll(() => useCase(page)).toMatch(/ {2}db --> api : 12 rows\n\}$/);
+    await expect(adds()).toHaveText(['Add step to Cart cached', 'Add step']);
     // Each added step is one undo.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('12 rows');
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => useCase(page)).not.toContain('SELECT orders');
     await expect.poll(() => useCase(page)).toContain('GET /orders');
@@ -218,12 +223,14 @@ test.describe('editing on the Flows view', () => {
     // Shift+N on a selected step: before it, from where the step before it went.
     await option(page, 2).click();
     await page.keyboard.press('Shift+N');
-    await expect(draftStatus(page)).toHaveText('From Checkout API. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Checkout API. Click where it goes.');
     const [row, second] = [(await draft(page).boundingBox())!, (await option(page, 2).boundingBox())!];
     expect(row.y + row.height).toBeLessThanOrEqual(second.y + 2);
     // A click on the start's own lane starts over: it asks where the step starts.
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
-    await expect(draftStatus(page)).toHaveText('Click the component that starts the flow.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Click the component that starts the flow.');
+    // Said to screen readers only: a flow with steps shows no hint under the arrow.
+    await expect(draft(page).locator('[data-draft-prompt]')).toHaveCount(0);
   });
 
   test('"+ Lane" shows a component no step uses yet, dashed; a selected step\'s end dragged onto it goes there', async ({ page }) => {
@@ -255,7 +262,7 @@ test.describe('editing on the Flows view', () => {
     await expect(mail).toHaveAttribute('data-dashed', 'true');
   });
 
-  test("a selected step's toolbar sits in room the rows below make: nothing of the diagram is covered, a par frame's Ungroup neither", async ({ page }) => {
+  test("a selected step's toolbar floats on its row beside the arrow, or else the rows below make room for it: nothing of the diagram is covered, a par frame's Ungroup neither", async ({ page }) => {
     await openPane(page);
     const ungroup = flows(page).getByRole('button', { name: 'Ungroup' });
     /** Whether the point at the middle of `el` is its own (nothing drawn over it). */
@@ -272,11 +279,15 @@ test.describe('editing on the Flows view', () => {
       const bar = toolbar(page, `Step ${n}`);
       await expect(bar).toBeVisible();
       expect(await clear(ungroup)).toBe(true);
-      // Under its row; the next row moved down under it.
       const [row, box] = [(await option(page, n).boundingBox())!, (await bar.boundingBox())!];
-      expect(box.y).toBeGreaterThanOrEqual(row.y + row.height);
-      await expect.poll(async () => (await option(page, n + 1).boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
-      expect((await option(page, n + 1).boundingBox())!.y).toBeGreaterThan(below.y);
+      if (box.y < row.y + row.height) {
+        // On its row, clear of its arrow; every row where it was.
+        expect(box.x >= row.x + row.width || box.x + box.width <= row.x).toBe(true);
+        expect((await option(page, n + 1).boundingBox())!.y).toBe(below.y);
+      } else {
+        // No room beside it: under its row, the next row moved down under it.
+        await expect.poll(async () => (await option(page, n + 1).boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+      }
       // Every row's label is its own.
       for (let k = 1; k <= 6; k++) expect(await clear(option(page, k).locator('span').first()), `step ${k} with step ${n} selected`).toBe(true);
     }
@@ -295,9 +306,10 @@ test.describe('editing on the Flows view', () => {
     await option(page, 2).click();
     const bar = toolbar(page, 'Step 2');
     await expect(bar).toBeVisible();
-    // Under the row, not on it.
+    // On its row, beside the arrow.
     const [row, box] = [(await option(page, 2).boundingBox())!, (await bar.boundingBox())!];
-    expect(box.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(box.y + box.height / 2).toBeGreaterThan(row.y);
+    expect(box.y + box.height / 2).toBeLessThan(row.y + row.height);
     await expect(bar.getByRole('button', { name: 'Request' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: /^Save step$/ })).toHaveCount(0);
     await expect(flows(page).getByRole('form', { name: 'Edit step' })).toHaveCount(0);
@@ -308,7 +320,7 @@ test.describe('editing on the Flows view', () => {
     await expect(option(page, 2)).toHaveAccessibleName('2. Checkout API to Cart cache: GET cart (message)');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
     await expect(option(page, 2)).toBeFocused();
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 is now a message.');
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 is now a one-way message.');
     // 4 makes it fail, by the keys.
     await page.keyboard.press('4');
     await expect.poll(() => useCase(page)).toContain('  api -x cache : GET cart\n');
@@ -396,7 +408,10 @@ test.describe('editing on the Flows view', () => {
     await head.drop();
     await expect.poll(() => useCase(page)).toContain('  api -> db : GET cart\n');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB.');
+    // Its replies (one in each scenario) come back from there too, so they still answer it; the toast says so.
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB · replies too');
+    expect(await useCase(page)).toContain('    db --> api : cart\n');
+    expect(await useCase(page)).toContain('    db --> api : nil\n');
     await expect
       .poll(() => page.getByTestId('flows-map').locator('[data-map-node][data-active]').evaluateAll((els) => els.map((e) => e.getAttribute('data-map-node')).sort()))
       .toEqual(['api', 'db']);
@@ -411,9 +426,10 @@ test.describe('editing on the Flows view', () => {
     // By the keys: Alt+Right moves the head a lane on (the lanes are in the order the steps meet them), X swaps the ends.
     await option(page, 2).focus();
     await page.keyboard.press('Alt+ArrowRight');
-    await expect.poll(() => useCase(page)).toContain('  api -> cache : GET cart\n');
+    await expect.poll(() => useCase(page)).toContain('  api -> events : GET cart\n');
     await page.keyboard.press('x');
-    await expect.poll(() => useCase(page)).toContain('  cache -> api : GET cart\n');
+    await expect.poll(() => useCase(page)).toContain('  events -> api : GET cart\n');
+    expect(await useCase(page)).toContain('    api --> events : cart\n');
     // Each one undo step.
     for (let i = 0; i < 3; i++) await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => useCase(page)).toBe(original);
@@ -460,7 +476,14 @@ test.describe('editing on the Flows view', () => {
     await rename.fill('Place order');
     await rename.press('Enter');
     await expect.poll(() => editorText(page)).toContain('usecase "Place order" {');
-    await expect(flows(page).getByRole('button', { name: 'Rename the use case Place order' })).toBeVisible();
+    await expect(flows(page).getByRole('button', { name: 'Rename the use case Place order' })).toBeFocused();
+    // A click away gives the name too.
+    await flows(page).getByRole('button', { name: 'Rename the use case Place order' }).click();
+    await flows(page).getByRole('textbox', { name: 'Rename the use case Place order' }).fill('Checkout');
+    const box = (await surface(page).boundingBox())!;
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(() => editorText(page)).toContain('usecase "Checkout" {');
+    await expect(flows(page).getByRole('textbox', { name: /Rename the use case/ })).toHaveCount(0);
 
     await flows(page).getByRole('button', { name: 'Use case actions' }).click();
     await page.getByRole('menuitem', { name: 'New use case…' }).click();
@@ -541,7 +564,7 @@ test.describe('editing on the Flows view', () => {
     // A par frame's actions: one more step alongside (its "Add alongside" row), then ungroup.
     await option(page, 1).click();
     await flows(page).getByRole('button', { name: 'Add alongside' }).click();
-    await expect(draftStatus(page)).toHaveText('From Order events. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Order events. Click where it goes.');
     // A click on its start starts over: from the API, to the cache.
     await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
@@ -589,7 +612,7 @@ test.describe('editing on the Flows view', () => {
 
     await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
     // From where the last step went; a header lights up under the pointer.
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
     const cache = header('Cart cache');
     const idle = await cache.evaluate((el) => getComputedStyle(el).backgroundColor);
     await cache.hover();
@@ -606,6 +629,9 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.press('Enter');
     await expect(flows(page).locator('[data-draft-arrow="set"]')).toHaveCount(1);
     await expect(draftField(page)).toBeFocused();
+    // The first Escape closes the field's list, keeping the draft; the next puts the draft away.
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(draft(page)).toHaveCount(0);
 
@@ -630,14 +656,13 @@ test.describe('editing on the Flows view', () => {
     await expect(map.locator('[data-map-node]')).toHaveCount(6);
     await expect(map.getByRole('button', { name: 'Orders DB', exact: true })).toHaveCount(0);
     await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
-    // The map keeps its title; what to click is a small hint in it.
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
+    // The map keeps its title, and no hint: the start lit on it and the arrow in the diagram say what to click.
     await expect(map.getByRole('heading')).toHaveText('Architecture');
-    await expect(map.locator('[data-map-hint]')).toHaveText('Click where it goes');
+    await expect(map.locator('[data-map-hint]')).toHaveCount(0);
     await onMap(page, 'Email').click();
     await expect(draftField(page)).toBeFocused();
-    // Both ends picked: the hint says what is next, as the arrow's prompt does.
-    await expect(map.locator('[data-map-hint]')).toHaveText('Type the label, then Enter adds the step');
+    await expect(map.locator('[data-map-hint]')).toHaveCount(0);
     // Not connected: the map draws the way it would go, dashed.
     await expect(map.locator('[data-map-missing]')).toHaveCount(1);
     // Another component: it goes there instead.
@@ -786,7 +811,7 @@ test.describe('scenario tabs on the frames', () => {
     await page.keyboard.press('[');
     await expect(tab(page, 'Mail failed', 1)).toHaveAttribute('aria-selected', 'true');
     // A step of another branch of the same set added there goes to that branch: the text round-trips.
-    await flows(page).getByRole('button', { name: 'Add a step to Mail failed' }).click();
+    await flows(page).getByRole('button', { name: 'Add step to Mail failed' }).click();
     await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
     await page.keyboard.type('PUBLISH MailFailed');
     await page.keyboard.press('Enter');
@@ -799,7 +824,7 @@ test.describe('the first step and the scenarios the problem asks for', () => {
   test("the prompt of the first step never takes a click meant for the lane under it", async ({ page }) => {
     await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n}\n'));
     const prompt = draft(page).locator('[data-draft-prompt]');
-    await expect(draftStatus(page)).toHaveText('Shopper starts. Click what it calls.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Shopper starts. Click what it calls.');
     // One thing to do: no Add scenario before the first step.
     await expect(flows(page).getByRole('button', { name: 'Add scenario', exact: true })).toHaveCount(0);
     const [box, lane] = [(await prompt.boundingBox())!, (await flows(page).locator('[data-lifeline="api"]').boundingBox())!];
@@ -938,33 +963,19 @@ test.describe('the Flows view, polished', () => {
   });
 
   for (const width of [1024, 1440]) {
-    test(`at ${width}px the prompt of a step being added is at its arrow, inside its band, which is as tall as what it holds`, async ({ page }) => {
+    test(`at ${width}px a chained step's band holds its arrow and the reply offered, with no prompt: the arrow says where it starts`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openPane(page);
-      // The longest prompt: a step added, the next chained from where it went.
       await (await insertPoint(page, 'Add a step before step 2')).click();
       await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
       await page.keyboard.type('PUBLISH CheckoutStarted');
       await page.keyboard.press('Enter');
-      await expect(draftStatus(page)).toHaveText('Added. Next from Order events: click where it goes. Escape to stop.');
-      const prompt = draft(page).locator('[data-draft-prompt]');
-      const [band, box] = [(await draft(page).boundingBox())!, (await prompt.boundingBox())!];
-      // What is under the arrow: the prompt, and the reply offered under it.
-      const column = (await prompt.locator('xpath=..').boundingBox())!;
-      // Inside the band, every side.
-      expect(box.x).toBeGreaterThanOrEqual(band.x);
-      expect(box.x + box.width).toBeLessThanOrEqual(band.x + band.width + 0.5);
-      expect(box.y).toBeGreaterThanOrEqual(band.y);
-      expect(box.y + box.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
-      // Its text wraps rather than overflows, and is legible (14px at least).
-      expect(await prompt.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      expect(await draftStatus(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+      await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Order events: click where it goes. Escape to stop.');
+      await expect(draft(page).locator('[data-draft-prompt]')).toHaveCount(0);
+      const [band, body] = [(await draft(page).boundingBox())!, (await draft(page).locator('[data-draft-body]').boundingBox())!];
       // The band ends a little under its content, no more.
-      expect(column.y + column.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
-      expect(band.y + band.height - (column.y + column.height)).toBeLessThanOrEqual(16);
-      // By its arrow: its left near the lane the arrow starts from.
-      const lane = (await flows(page).locator('[data-lifeline="events"]').boundingBox())!;
-      expect(Math.abs(box.x - (lane.x + lane.width / 2))).toBeLessThanOrEqual(width === 1024 ? 300 : 40);
+      expect(body.y + body.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
+      expect(band.y + band.height - (body.y + body.height)).toBeLessThanOrEqual(16);
     });
   }
 
@@ -1024,7 +1035,7 @@ test.describe('the Flows view, polished', () => {
     await openPane(page);
     // After step 2, before the set of scenarios.
     await (await insertPoint(page, 'Add a step after step 2')).click();
-    await expect(draftStatus(page)).toHaveText('From Cart cache. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Cart cache. Click where it goes.');
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
     await expect(draftField(page, 'Answer')).toBeFocused();
     await page.keyboard.type('hit');
@@ -1135,4 +1146,498 @@ test('a group made on the view is in the code editor\'s history: Code mode undoe
   await codeEditor(page).click();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => useCase(page)).toBe(original);
+});
+
+test.describe('backing out', () => {
+  /** A click on the diagram's empty paper, under the flow. */
+  const clickPaper = async (page: Page) => {
+    const box = (await surface(page).boundingBox())!;
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+  };
+
+  test('Escape backs out one level wherever the focus is in the view, and a click on empty paper backs out of all', async ({ page }) => {
+    await openPane(page);
+    // A draft, the focus then taken to the paper: Escape still ends it.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(draft(page)).toHaveCount(1);
+    await flows(page).getByRole('heading', { name: 'Architecture' }).click();
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+
+    // A step selected with its details open, the focus on the map: Escape closes the card, then lets go of the step.
+    await option(page, 2).click();
+    await toolbar(page).getByRole('button', { name: 'Headers, payload and fan-out' }).click();
+    await expect(flows(page).locator('[data-card]')).toHaveCount(1);
+    await page.getByTestId('flows-map').getByRole('heading').click();
+    await page.keyboard.press('Escape');
+    await expect(flows(page).locator('[data-card]')).toHaveCount(0);
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(0);
+
+    // A click on the paper ends a draft, and lets go of a selection.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await clickPaper(page);
+    await expect(draft(page)).toHaveCount(0);
+    await option(page, 1).click();
+    await clickPaper(page);
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  });
+
+  test("an empty use case's ready draft is put away by Escape and stays away; Add step brings it back", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n}\n'));
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(draft(page)).toHaveCount(0);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(draft(page)).toHaveCount(1);
+  });
+
+  test('a request deleted takes its replies with it, the toast says so, and its Undo brings them back', async ({ page }) => {
+    await openPane(page);
+    const original = await useCase(page);
+    await option(page, 2).click();
+    await page.keyboard.press('Delete');
+    await expect(page.getByTestId('flows-toast')).toContainText('Step 2 and their replies deleted.');
+    await expect.poll(() => useCase(page)).not.toContain('GET cart');
+    await expect.poll(() => useCase(page)).not.toContain('cache --> api');
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => useCase(page)).toBe(original);
+  });
+
+  test('a step with a problem is marked on its label', async ({ page }) => {
+    await openPane(page, SOURCE.replace('  api --> shopper : 201\n', '  api --> shopper : 201\n  db --> shopper : stray\n'));
+    const stray = sequence(page).getByRole('option', { name: /stray/ });
+    await expect(stray.locator('[data-problem]')).toBeVisible();
+    await expect(stray).toHaveAttribute('aria-description', /^Problem: /);
+    await expect(option(page, 1).locator('[data-problem]')).toHaveCount(0);
+  });
+
+  test('a draft put away leaves the focus on the flow\'s Add step, where N works; no reply is offered for a request answered further on', async ({ page }) => {
+    await openPane(page);
+    // Before step 2, from the API: the POST is answered by the 201 at the end, so no "Reply to 1".
+    await (await insertPoint(page, 'Add a step before step 2')).click();
+    await expect(draft(page)).toHaveCount(1);
+    await expect(draft(page).getByRole('button', { name: /^Reply to/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect(flows(page).getByRole('button', { name: 'Add step', exact: true })).toBeFocused();
+    await page.keyboard.press('n');
+    await expect(draft(page)).toHaveCount(1);
+  });
+
+  test('a click away from a draft with a label typed adds it, selected; a toast goes once another change is made', async ({ page }) => {
+    await openPane(page);
+    const box = (await surface(page).boundingBox())!;
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET status');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect(draft(page)).toHaveCount(0);
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : GET status\n}');
+    await expect(sequence(page).getByRole('option', { name: /GET status/ })).toHaveAttribute('aria-selected', 'true');
+
+    // A delete's toast, then another edit: its Undo would undo that edit, so it goes.
+    await option(page, 1).click();
+    await page.keyboard.press('Delete');
+    await expect(page.getByTestId('flows-toast')).toBeVisible();
+    await option(page, 1).click();
+    await toolbar(page).getByRole('button', { name: 'Message' }).click();
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+  });
+
+  test("a request is not offered to run at the same time as its own answer", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n  api -> db : INSERT order\n}\n'));
+    await option(page, 1).click();
+    await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(0);
+    await option(page, 2).click();
+    await expect(toolbar(page).getByRole('button', { name: 'Run at the same time as the next step' })).toHaveCount(1);
+  });
+
+  test("the toast's Undo selects the restored step again and gives it the focus, so the keys work on it", async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 1).getAttribute('aria-label');
+    await option(page, 1).click();
+    await toolbar(page).getByRole('button', { name: 'Delete the step' }).click();
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    const restored = sequence(page).getByRole('option', { name: name! });
+    await expect(restored).toHaveAttribute('aria-selected', 'true');
+    await expect(restored).toBeFocused();
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(1);
+  });
+
+  test("a step's end moved to another lane leaves the lanes where they were", async ({ page }) => {
+    await openPane(page);
+    const lanes = () => flows(page).locator('[data-lane]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lane')));
+    const before = await lanes();
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => useCase(page)).not.toContain('shopper -> api : POST /checkout');
+    expect(await lanes()).toEqual(before);
+  });
+
+  test('a move that makes a reply answer another request says so, with an Undo', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n  shopper -> api : GET /status\n}\n'));
+    await option(page, 2).click();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByTestId('flows-toast')).toContainText('201 now answers GET /status');
+    await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 201\n  shopper -> api : GET /status\n');
+  });
+
+  test('Cmd+Z does what the toast\'s Undo does: the step it restores selected and focused, a chained draft stopped, the news said', async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 3).getAttribute('aria-label');
+    await option(page, 3).click();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('ControlOrMeta+z');
+    const restored = sequence(page).getByRole('option', { name: name! });
+    await expect(restored).toHaveAttribute('aria-selected', 'true');
+    await expect(restored).toBeFocused();
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+    await expect(page.getByTestId('flows-news')).toContainText('Undone');
+
+    // A step added, its next draft chained: Cmd+Z takes the step and stops the draft.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET once');
+    await page.keyboard.press('Enter');
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('GET once');
+    await expect(draft(page)).toHaveCount(0);
+  });
+
+  test('a move that leaves a reply answering nothing says so, with an Undo', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByTestId('flows-toast')).toContainText('201 no longer answers a request');
+  });
+
+  test('Enter selects a step that has the focus but was let go', async ({ page }) => {
+    await openPane(page);
+    await option(page, 2).click();
+    await page.keyboard.press('Escape');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'false');
+    await option(page, 2).focus();
+    await page.keyboard.press('Enter');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Move up from the toolbar keeps the keys on the step; Cmd+G groups, Cmd+Shift+G ungroups; redo selects again', async ({ page }) => {
+    await openPane(page);
+    await option(page, 2).click();
+    await toolbar(page).getByRole('button', { name: 'Move the step up' }).click();
+    await expect(sequence(page).locator('[role="option"][aria-selected="true"]')).toBeFocused();
+
+    await option(page, 1).click();
+    await option(page, 2).click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+g');
+    await expect.poll(() => useCase(page)).toMatch(/par \{\n {4}api -> cache : GET cart\n {4}shopper -> api : POST \/checkout\n {2}\}|par \{\n {4}shopper -> api : POST \/checkout\n {4}api -> cache : GET cart\n {2}\}/);
+    await page.keyboard.press('ControlOrMeta+Shift+g');
+    await expect.poll(() => useCase(page)).not.toMatch(/par \{\n {4}(shopper|api) -> (api|cache)/);
+
+    // Undo, then redo: the step selected then is selected again.
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(sequence(page).locator('[role="option"][aria-selected="true"]')).not.toHaveCount(0);
+    await expect(page.getByTestId('flows-news')).toHaveText('Redone.');
+  });
+
+  test('Escape on a draft with its ends and a label typed adds it, as a click away does', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET /nothing-like-it');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : GET /nothing-like-it\n}');
+  });
+
+  test("a lane an edit leaves without steps stays, so the step can go back to it", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n}\n'));
+    const lanes = () => flows(page).locator('[data-lane]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lane')));
+    const before = await lanes();
+    await option(page, 2).click();
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect.poll(() => useCase(page)).toContain('  api -> shopper : INSERT order\n');
+    expect(await lanes()).toEqual(before);
+  });
+
+  test('Cmd+G on one step runs it with the next, as the toolbar does', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  api -> cache : GET cart\n  api -> db : SELECT cart\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('ControlOrMeta+g');
+    await expect.poll(() => useCase(page)).toContain('  par {\n    api -> cache : GET cart\n    api -> db : SELECT cart\n  }');
+  });
+
+  test("a step with a problem keeps its label readable: the gap counts the badge, the tooltip gives both", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  db --> shopper : stray\n}\n'));
+    const step = option(page, 2);
+    await expect(step).toHaveAttribute('aria-description', /Problem/);
+    await expect(step).toHaveAttribute('title', /^2\. stray\nProblem: /);
+    const label = step.getByText('stray', { exact: true });
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test("a kind change that moves a reply to another call says so; N then Escape gives the selection back", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  shopper -> api : GET /orders\n  api --> shopper : 200\n  api --> shopper : 201\n}\n'));
+    // A failed call takes no answer: GET /orders made one gives its 200 up, to the request before it, and it is said.
+    await option(page, 2).click();
+    await page.keyboard.press('4');
+    await expect(page.getByTestId('flows-toast')).toContainText(/now answers POST \/checkout|no longer answers/);
+
+    await option(page, 1).click();
+    await page.keyboard.press('n');
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a reply left answering nothing is said even when another reply reads the same', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200\n  shopper -> api : GET /orders\n  api --> shopper : 200\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('4');
+    await expect(page.getByTestId('flows-toast')).toContainText('Step 1 is now a failed call · 200 no longer answers a request');
+  });
+
+  test('a label edit rebinds no reply and says none; the last step\'s details card comes into sight whole', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200\n  shopper -> api : GET /orders\n  api --> shopper : 200\n}\n'));
+    await option(page, 2).dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('204');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 204\n');
+    await expect(page.getByTestId('flows-news')).not.toContainText('answers');
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+
+    await option(page, 3).click();
+    await page.keyboard.press('d');
+    const card = flows(page).locator('[data-card]');
+    await expect(card).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = (await card.boundingBox())!;
+        const view = (await flows(page).locator('[data-flows-scroller]').boundingBox())!;
+        return box.y + box.height <= view.y + view.height + 1;
+      })
+      .toBe(true);
+  });
+
+  test("a scenario's name is given by a click away, a new one's and a rename alike; Escape takes it back", async ({ page }) => {
+    await openPane(page);
+    const box = (await surface(page).boundingBox())!;
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const tabs = () => strip.getByRole('tab').allTextContents();
+    await strip.getByRole('button', { name: /new scenario|add a scenario/i }).first().click();
+    await page.keyboard.type('Retry');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(tabs).toContain('Retry');
+    await expect.poll(() => useCase(page)).toContain('alt "Retry"');
+
+    await strip.getByRole('tab', { name: 'Retry' }).dblclick();
+    await page.keyboard.type('Try again');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(() => useCase(page)).toContain('alt "Try again"');
+
+    await strip.getByRole('tab', { name: 'Try again' }).dblclick();
+    await page.keyboard.type('Nope');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => useCase(page)).toContain('alt "Try again"');
+  });
+
+  test('undoing a chained step selects the step it came from; arrows after Escape go on from the focused step', async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 1).getAttribute('aria-label');
+    await option(page, 1).click();
+    await page.keyboard.press('Shift+N');
+    await expect(draft(page)).toHaveCount(1);
+    await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
+    await page.keyboard.type('PING');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('PING');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('PING');
+    await expect(sequence(page).getByRole('option', { name: name! })).toHaveAttribute('aria-selected', 'true');
+
+    await option(page, 3).click();
+    await page.keyboard.press('Escape');
+    await expect(option(page, 3)).toHaveAttribute('aria-selected', 'false');
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 3)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 4)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a rename closed by the keys gives the focus back to the tab', async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const tab = strip.getByRole('tab', { selected: true });
+    await tab.focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Escape');
+    await expect(strip.getByRole('tab', { selected: true })).toBeFocused();
+  });
+
+  test('undoing the second step of a chain selects the first; a rename by Enter focuses the tab it named', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('ONE');
+    await page.keyboard.press('Enter');
+    await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
+    await page.keyboard.type('TWO');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('TWO');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('TWO');
+    await expect(sequence(page).getByRole('option', { name: /ONE/ })).toHaveAttribute('aria-selected', 'true');
+
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    await strip.getByRole('tab', { selected: true }).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Warm');
+    await page.keyboard.press('Enter');
+    await expect(strip.getByRole('tab', { name: 'Warm' })).toBeFocused();
+  });
+
+  test("a reply that followed its request but answers another call between them says so", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> db : PEEK\n  shopper ->> api : POKE\n  db --> shopper : rows\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : PEEK\n');
+    await expect(page.getByTestId('flows-toast')).toContainText('rows now answers POKE');
+  });
+
+  test("a scenario's menu opens on the first click right after a step's label was edited", async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const inTab = sequence(page).getByRole('option', { name: /cart$/ }).first();
+    await inTab.dblclick();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('the whole cart, every line of it');
+    await strip.getByRole('button', { name: /Scenario .* actions/ }).click();
+    await expect(page.getByRole('menuitem', { name: /Delete this scenario/ })).toBeVisible();
+    await expect.poll(() => useCase(page)).toContain('the whole cart, every line of it');
+  });
+
+  test('a redo with nothing to redo leaves the next edit\'s selection alone', async ({ page }) => {
+    await openPane(page);
+    await option(page, 1).click();
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press('3');
+    await expect.poll(() => useCase(page)).toContain('shopper ->> api : POST /checkout');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('renaming a use case that is not the first keeps it shown', async ({ page }) => {
+    await openPane(page, `${SOURCE}\nusecase "Browse" {\n  shopper -> api : GET /items\n}\n`);
+    await page.getByRole('combobox', { name: 'Use case' }).selectOption({ label: 'Browse' }).catch(async () => {
+      await page.getByRole('combobox', { name: 'Use case' }).click();
+      await page.getByRole('option', { name: 'Browse' }).click();
+    });
+    await flows(page).getByRole('button', { name: 'Rename the use case Browse' }).click();
+    await flows(page).getByRole('textbox', { name: 'Rename the use case Browse' }).fill('Look around');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('button', { name: 'Rename the use case Look around' })).toBeVisible();
+    await expect(flows(page).getByRole('listbox', { name: 'Sequence of Look around' }).getByRole('option').first()).toHaveAccessibleName(/GET \/items/);
+  });
+
+  test('a scenario name refused keeps its field working: Escape still takes it back', async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    await strip.getByRole('button', { name: 'Add a scenario here' }).click();
+    await page.keyboard.type('Cart cached');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('textbox', { name: 'New scenario' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(flows(page).getByRole('textbox', { name: 'New scenario' })).toHaveCount(0);
+  });
+
+  test("a reply that follows its request keeps its payload, every line of it", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 200 {\n    "id": 1\n  }\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('x');
+    await expect.poll(() => useCase(page)).toContain('  api -> shopper : POST /checkout\n  shopper --> api : 200 {\n    "id": 1\n  }\n');
+  });
+
+  test('a one-way message deleted takes its answer with it, as a request does', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper ->> api : POKE\n  api --> shopper : ok\n  shopper -> api : GET /x\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => useCase(page)).toBe('usecase "Checkout" {\n  shopper -> api : GET /x\n}');
+  });
+
+  test('a step dragged to another row is the one selected after, never the step now where it was', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n  api --> shopper : 201\n}\n'));
+    const from = (await option(page, 3).boundingBox())!;
+    const to = (await option(page, 2).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(() => useCase(page)).toContain('  api --> shopper : 201\n  api -> db : INSERT order\n');
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveAccessibleName(/201/);
+  });
+
+  test('a click on the paper, then Up or Down, goes to the steps', async ({ page }) => {
+    await openPane(page);
+    const paper = (await flows(page).locator('[data-flows-scroller]').boundingBox())!;
+    await page.mouse.click(paper.x + paper.width - 20, paper.y + paper.height - 20);
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await expect(option(page, 1)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a scenario tab clicked keeps the focus: F2 renames it', async ({ page }) => {
+    await openPane(page);
+    const tab = flows(page).getByRole('tab', { name: 'Cart expired' });
+    await tab.click();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('F2');
+    await expect(flows(page).getByRole('textbox', { name: /Rename/ })).toBeFocused();
+  });
+
+  test('the first scenario named, or its field taken back, leaves the keys working', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n}\n'));
+    await flows(page).getByRole('button', { name: 'Add scenario', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await flows(page).getByRole('button', { name: 'Add scenario', exact: true }).click();
+    await page.keyboard.type('Paid');
+    await page.keyboard.press('Enter');
+    await expect(flows(page).getByRole('tab', { name: 'Paid' })).toBeFocused();
+  });
+
+  test('the reply offered names the request still waiting, not a later one between the same two that has its answer', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api -> db : INSERT order\n  api -> db : SELECT cart\n  db --> api : rows\n}\n'));
+    // The rows answer the SELECT (step 3): the INSERT, step 2, is the one still waiting.
+    await page.keyboard.press('n');
+    await expect(draft(page).getByRole('button', { name: /^Reply to 2: Orders DB answers Checkout API$/ })).toBeVisible();
+  });
+
+  test('Up and Down go to the steps after a click on a tab or the use case renamed', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await flows(page).getByRole('button', { name: 'Rename the use case Checkout' }).click();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await expect(flows(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
+  });
 });

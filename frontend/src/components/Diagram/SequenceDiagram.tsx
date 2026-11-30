@@ -22,8 +22,8 @@ import { MOD_KEY } from '../Playground/modKey';
  * touches fold to a sliver when the lanes do not fit. The messages are a list box: a click or Up and Down select a step,
  * which the architecture map lights up; Shift or Cmd/Ctrl select several. It
  * is edited in place (FlowsPanel.tsx does the edits): the selected step has
- * a toolbar under it, in room the rows below make for it (and for its
- * details card), so nothing of the diagram is ever covered; its label is
+ * a toolbar floating under it (and under that its details card), over the
+ * rows below, so the diagram never moves as steps are selected; its label is
  * edited on its arrow (Enter or a double click), and its ends are dragged by
  * their handles to other lanes (or moved with Alt+Left and Right). Steps are
  * added by one draft arrow, drawn in place: an "Add step" row at the end of
@@ -41,12 +41,16 @@ export interface DraftView {
   from?: string;
   to?: string;
   kind: StepKind;
-  /** What to do next, at the arrow. */
+  /** What to do next: the band's accessible name. */
   status: string;
+  /** Shown under the arrow only where the arrow alone doesn't say it (no start yet, a use case's first step). */
+  prompt?: string;
   /** The use case's first step: the prompt is larger, with how to pick. */
   first?: boolean;
   /** The label's field on the arrow, once both ends are known. */
   field?: ReactNode;
+  /** Under the arrow, once both ends are known: what adding it does beyond the flow (a connection it adds). */
+  note?: string;
   /** Under the hint, once both ends are known: its kind. */
   toolbar?: ReactNode;
   /** An answer to the request waiting for one, offered while the draft has no target: Enter takes it. */
@@ -85,6 +89,8 @@ interface SequenceDiagramProps {
   tabs?: ScenarioTabs;
   /** A message dragged up or down by its middle, dropped at an insertion point. */
   onMoveTo?: (step: OutlineStep, slot: Slot) => void;
+  /** The lanes in the order drawn (which keeps its places across edits): the keys that move an end a lane over go by it. */
+  onLaneOrder?: (ids: string[]) => void;
   /** Starts a draft at an insertion point (`index`: how many messages are drawn before it), with both ends when a drag drew them. */
   onInsert?: (slot: Slot, index: number, ends?: { from: string; to: string }) => void;
   /** The keys on a selected step: Alt+Up and Down move it, Delete removes the selection, Enter edits its label, Escape lets go. */
@@ -117,6 +123,8 @@ interface SequenceDiagramProps {
   laneAdder?: ReactNode;
   /** The step being drafted. */
   draft?: DraftView;
+  /** What is wrong with a step, by its line: marked on its label. */
+  problems?: Map<number, string>;
 }
 
 /** The arrow sits under its label, this far below the row's centre. */
@@ -125,8 +133,8 @@ const LINE_DY = 8;
 const HEADER = 52;
 /** The room "+ Lane" takes after the last lane. */
 const ADDER_W = 96;
-/** A draft's row at its least: the arrow, and the prompt under it. */
-const DRAFT_H = SEQ.row + 30;
+/** A draft's row at its least: the arrow. */
+const DRAFT_H = SEQ.row + 4;
 /** What is under a selected step keeps this far from the row boundaries (and their "+"s) above and below it. */
 const UNDER_GAP = 12;
 /** A set's strip grows by this for the problem's names under a branch being named, until their row is measured. */
@@ -142,6 +150,7 @@ export default function SequenceDiagram({
   onSelect,
   tabs,
   onMoveTo,
+  onLaneOrder,
   onInsert,
   onMove,
   onDelete,
@@ -160,10 +169,24 @@ export default function SequenceDiagram({
   candidates = [],
   laneAdder,
   draft,
+  problems,
 }: SequenceDiagramProps) {
   const nodes = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
   const name = (id: string) => nodes.get(id)?.name ?? id;
-  const own = useMemo(() => laneOrder(outline), [outline]);
+  // The lanes in the order the steps first meet them; while the use case is edited, a lane keeps its place (a step
+  // retargeted or deleted doesn't send lanes jumping under the pointer) and a new one comes in where it is first met.
+  const order = useRef<{ name: string; lanes: string[] }>(undefined);
+  const own = useMemo(() => {
+    const fresh = laneOrder(outline);
+    // (One an edit left without steps stays too, so a step dragged off it can be dragged back.)
+    const kept = order.current?.name === outline.name ? order.current.lanes.filter((id) => nodes.has(id)) : [];
+    const lanes = [...kept];
+    for (const id of fresh) if (!lanes.includes(id)) lanes.splice(fresh.indexOf(id) <= lanes.length ? fresh.indexOf(id) : lanes.length, 0, id);
+    return lanes;
+  }, [outline, nodes]);
+  useEffect(() => {
+    order.current = { name: outline.name, lanes: own };
+  }, [outline.name, own]);
   const rootRef = useRef<HTMLDivElement>(null);
   /** The width the diagram has (the Flows view's, else its box's), which the labels give room back to fit. */
   const [measured, setMeasured] = useState<number>();
@@ -197,18 +220,26 @@ export default function SequenceDiagram({
   const [chipsHeight, setChipsHeight] = useState(CHIPS_H);
   const namingHeight = naming !== undefined && tabs!.suggestions.length > 0 ? chipsHeight : 0;
 
-  // What goes under the selected step (its toolbar, its card) and under a label being edited (its warnings): the rows
-  // below move down to make room for it, so it covers nothing.
+  // The selected step's toolbar floats on its row, beside the arrow, where only lifelines are: no row moves. With no
+  // room beside it, the rows below move down to make room under the row for it (and its card), so it covers nothing.
+  // A card opened by a toolbar beside the arrow floats over the rows below, as a popover. A label being edited grows
+  // with its warnings, and the rows below make room for them.
   const underRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const [under, setUnder] = useState(0);
   const [editorExtra, setEditorExtra] = useState(0);
+  const [toolbarWidth, setToolbarWidth] = useState(0);
+  const [beside, setBeside] = useState(true);
   const hasUnder = (toolbar !== undefined && toolbar !== null && toolbar !== false) || !!card;
-  // Clear of the "+"s on the row boundaries above and below it.
-  const room = primary !== undefined && (hasUnder || editing?.line === primary) ? { line: primary, below: (hasUnder ? under + UNDER_GAP * 2 : 0) + editorExtra } : undefined;
+  const pushed = hasUnder && !beside;
+  const room =
+    primary !== undefined && (pushed || (editing?.line === primary && editorExtra > 0)) ? { line: primary, below: (pushed ? under + UNDER_GAP * 2 : 0) + editorExtra } : undefined;
   const draftSlot = draft?.slot;
   /** The draft's row is as tall as what it shows (its field may grow with warnings). */
   const [draftHeight, setDraftHeight] = useState(DRAFT_H);
+  const problemLines = problems ? [...problems.keys()] : [];
+  const problemKey = problemLines.join(' ');
   const layout = useMemo(
     () =>
       layoutSequence(entries, lanes, (id) => nodes.get(id)?.name ?? id, undefined, fit === undefined ? undefined : fit - roomy, {
@@ -218,11 +249,18 @@ export default function SequenceDiagram({
         adds: !!onInsert && !draftSlot,
         naming: naming !== undefined ? { set: naming, height: namingHeight } : undefined,
         idle,
+        problems: problemLines,
       }),
-    // `room` and `idle` by what they hold.
+    // `room`, `idle` and the problems by what they hold.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, lanes, nodes, fit, roomy, room?.line, room?.below, draftSlot, draftHeight, onInsert, naming, namingHeight, idleKey],
+    [entries, lanes, nodes, fit, roomy, room?.line, room?.below, draftSlot, draftHeight, onInsert, naming, namingHeight, idleKey, problemKey],
   );
+  const laneKey = layout.lanes.map((l) => l.id).join(' ');
+  useEffect(() => {
+    onLaneOrder?.(laneKey ? laneKey.split(' ') : []);
+    // By the order only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneKey]);
   const hasDraft = !!draft;
   useLayoutEffect(() => {
     const el = draftBodyRef.current;
@@ -292,17 +330,40 @@ export default function SequenceDiagram({
     moved.current = false;
   }, [primary, primaryAt]);
   // What is under the selected step in sight when it opens or grows (a details card).
+  // Again as it settles: its fields measured, the rows below moved down to make it room (they glide there).
   useEffect(() => {
-    if (!card) return;
-    underRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const el = underRef.current;
+    if (!card || !el) return;
+    const show = () => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    show();
+    const observer = new ResizeObserver(show);
+    observer.observe(el);
+    const settled = window.setTimeout(show, 260);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(settled);
+    };
   }, [card, under]);
   // After an edit that took the focus away (its button or the draft is gone), back on the message.
   const lastFocusKey = useRef(focusKey);
   useEffect(() => {
     if (focusKey === lastFocusKey.current) return;
     lastFocusKey.current = focusKey;
-    listRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus({ preventScroll: true });
+    // On the message in focus; after a draft put away with nothing selected, on the flow's own "Add step" (else the
+    // view), not on a step the work was never on.
+    const target =
+      hadDraft.current && !selected.length
+        ? (rootRef.current?.querySelector<HTMLElement>('[data-add-row="end"]') ?? rootRef.current?.closest<HTMLElement>('[data-flows-focus]'))
+        : listRef.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+    target?.focus({ preventScroll: true });
+    // On a change of the key only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
+  // Whether there was a draft before this render (read by the effect above, which runs first).
+  const hadDraft = useRef(false);
+  useEffect(() => {
+    hadDraft.current = !!draft;
+  });
   // A message is keyed by its line, so an edit of the text (an undo, a move) can take the focused one away: the focus stays on the diagram.
   const listFocused = useRef(false);
   useEffect(() => {
@@ -315,8 +376,15 @@ export default function SequenceDiagram({
   const [dragged, setEndDrag] = useState<{ line: number; end: 'from' | 'to'; x: number } | null>(null);
   /** A message dragged up or down by its middle: its line, where the pointer went down and is, and whether it moved far enough to be a drag. */
   const [reorder, setReorder] = useState<{ line: number; y0: number; y: number; active: boolean } | null>(null);
-  /** A drag ends in a click on the message dragged (its line, when), which must not select it again. */
-  const dropAt = useRef({ line: -1, at: 0 });
+  /**
+   * A drag ends in a click (on whichever step the text now has under the pointer), which must select nothing: set
+   * on the drop, it eats exactly that click, the one its release makes (and no later one: cleared in the next task).
+   */
+  const eatClick = useRef(false);
+  const armEat = () => {
+    eatClick.current = true;
+    setTimeout(() => (eatClick.current = false));
+  };
   // Escape lets a message's drag go, where it was.
   useEffect(() => {
     const line = reorder?.active ? reorder.line : undefined;
@@ -326,7 +394,8 @@ export default function SequenceDiagram({
       e.preventDefault();
       e.stopPropagation();
       setReorder(null);
-      dropAt.current = { line, at: Date.now() };
+      // The pointer is still down: its release's click is the one eaten.
+      window.addEventListener('pointerup', armEat, { capture: true, once: true });
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -362,20 +431,30 @@ export default function SequenceDiagram({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftKey]);
 
-  // The toolbar under the selected step, kept in sight across the width the diagram is shown in.
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const [toolbarWidth, setToolbarWidth] = useState(0);
+  // The toolbar's width, for where it fits.
   useLayoutEffect(() => {
     const el = toolbarRef.current;
     if (!el) return;
+    // The widest it has been for this step: a kind that drops a button (Add reply) doesn't send it jumping beside the arrow.
     setToolbarWidth(el.offsetWidth);
-    const observer = new ResizeObserver(() => setToolbarWidth(el.offsetWidth));
+    const observer = new ResizeObserver(() => setToolbarWidth((w) => Math.max(w, el.offsetWidth)));
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasUnder, primary]);
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as Element).getAttribute('role') !== 'option') return;
+    // Enter or Space on a step in focus but not selected (Escape let it go): selects it, as a click does.
+    if ((e.key === 'Enter' || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey && (e.target as Element).getAttribute('aria-selected') !== 'true') {
+      const line = Number((e.target as Element).getAttribute('data-line'));
+      const step = shown.find((s) => s.line === line);
+      if (step) {
+        e.preventDefault();
+        moved.current = true;
+        onSelect(step, e.shiftKey ? 'range' : 'only');
+        return;
+      }
+    }
     if (primary !== undefined && onStepKey?.(e)) {
       e.preventDefault();
       moved.current = true;
@@ -405,9 +484,13 @@ export default function SequenceDiagram({
       onClear();
       return;
     }
+    // From the selected step; with none (Escape let it go), Up or Down selects the one the focus is on.
+    const focusedAt = primary === undefined ? shown.findIndex((s) => s.line === Number((e.target as Element).getAttribute('data-line'))) : -1;
     const at = shown.findIndex((s) => s.line === primary);
     const next =
-      e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : e.key === 'ArrowUp' ? Math.max(0, at === -1 ? 0 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? shown.length - 1 : undefined;
+      focusedAt >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+        ? focusedAt
+        : e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : e.key === 'ArrowUp' ? Math.max(0, at === -1 ? 0 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? shown.length - 1 : undefined;
     if (next === undefined) return;
     e.preventDefault();
     const range = e.shiftKey && primary !== undefined;
@@ -439,12 +522,29 @@ export default function SequenceDiagram({
   // Only for the step it started on, while it is still the one selected.
   const endDrag = dragged && focused && dragged.line === focused.step.line && selected.length === 1 ? dragged : null;
   const span = Math.max(width, (fit ?? width) - offset);
-  const toolbarLeft = (() => {
-    if (!focused) return 0;
-    const centre = focused.x1 === focused.x2 ? focused.x1 + SEQ.loop + 40 : (focused.x1 + focused.x2) / 2;
-    // In the width the diagram is shown in: from the left of the view (the lanes may be centred in it) to its right.
-    return Math.max(4 - offset, Math.min(span - toolbarWidth - 4, centre - toolbarWidth / 2));
+  /**
+   * Where the toolbar floats: on the step's own row, beside its arrow (only lifelines are there), right of it or else
+   * left of it; with no room on either side, under the row, centred on the arrow. In the width the diagram is shown in:
+   * from the left of the view (the lanes may be centred in it) to its right.
+   */
+  const toolbarAt = (() => {
+    if (!focused) return { left: 0, beside: true };
+    const self = focused.x1 === focused.x2;
+    const [lo, hi] = [Math.min(focused.x1, focused.x2), Math.max(focused.x1, focused.x2)];
+    // Clear of the arrow, its label, and the label's field while it is edited (as wide as editBox below draws it).
+    let end = self ? focused.x1 + SEQ.loop + 8 + focused.labelWidth + SEQ.labelChrome : hi;
+    if (editing?.line === focused.step.line) end = Math.max(end, lo + 6 + Math.max(260, self ? SEQ.loop + focused.labelWidth + SEQ.labelChrome + 24 : hi - lo - 12));
+    // Inside the frames the step is in: it never lies across their borders.
+    const around = layout.frames.filter((f) => f.y < focused.y && focused.y < f.y + f.height);
+    const maxRight = Math.min(span - 4, ...around.map((f) => f.x + f.width - 6));
+    const minLeft = Math.max(4 - offset, ...around.map((f) => f.x + 6));
+    if (end + 14 + toolbarWidth <= maxRight) return { left: end + 14, beside: true };
+    if (!self && lo - 14 - toolbarWidth >= minLeft) return { left: lo - 14 - toolbarWidth, beside: true };
+    const centre = self ? focused.x1 + SEQ.loop + 40 : (lo + hi) / 2;
+    return { left: Math.max(4 - offset, Math.min(span - toolbarWidth - 4, centre - toolbarWidth / 2)), beside: false };
   })();
+  // Whether the rows make room for it follows where it fits (which the rows' room never changes: it is sideways).
+  useLayoutEffect(() => setBeside(toolbarAt.beside), [toolbarAt.beside]);
   const editBox = editing && layout.messages.find((m) => m.step.line === editing.line);
   /** The lane an end is dragged to: the nearest, near enough; the step's other end (a step to itself) is refused. */
   const endTarget = (() => {
@@ -473,6 +573,12 @@ export default function SequenceDiagram({
       draft.onCancel();
       return;
     }
+    // R takes the reply it offers, as R adds a selected request's.
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && draft.reply && !draft.to) {
+      e.preventDefault();
+      draft.reply.onTake();
+      return;
+    }
     const choices = layout.lanes.filter((l) => l.id !== draft.from);
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -493,7 +599,9 @@ export default function SequenceDiagram({
   };
   const lit = (id: string) =>
     target?.id === id || drag?.from === id || (endTarget && !endTarget.refused && endTarget.lane.id === id) || (!!draft && (draft.from === id || draft.to === id || aimed === id));
-  const dashed = (id: string) => !own.includes(id);
+  /** Lanes no step runs on (a "+ Lane" one, or one an edit left): drawn dashed. */
+  const used = useMemo(() => new Set(laneOrder(outline)), [outline]);
+  const dashed = (id: string) => !used.has(id);
   const move = 'transition-[top,height] duration-[120ms] ease-out motion-reduce:transition-none';
   /** The "+"s between rows: before and after steps (the ends of the flow and of its frames have "Add step" rows). */
   const between = layout.slots.filter((b) => b.slot.kind === 'before' || b.slot.kind === 'after');
@@ -506,7 +614,7 @@ export default function SequenceDiagram({
   const promptLeft = Math.max(4, Math.min((fromX ?? layout.lanes[0]?.x ?? SEQ.margin) - 12, layout.width - 280));
 
   return (
-    <div ref={rootRef} className="group/seq relative min-w-full" style={{ width }}>
+    <div ref={rootRef} className={`group/seq relative min-w-full ${reorder?.active ? 'select-none' : ''}`} style={{ width }}>
       {/* The lane headers: each component's icon and name, like its node on the canvas, and while a step's ends are
           picked, buttons that pick it; a lane no step uses yet is dashed. Then "+ Lane". Over what scrolls under them. */}
       <div
@@ -546,7 +654,15 @@ export default function SequenceDiagram({
               data-lane={lane.id}
               data-dashed={dashed(lane.id) || undefined}
               {...(picks ? { type: 'button' as const, 'aria-label': `Pick ${name(lane.id)}`, onClick: () => lanePick(lane.id) } : { 'aria-hidden': true })}
-              title={picks ? `Pick ${name(lane.id)} for the step` : node ? `${node.name} (${node.techStack})` : lane.id}
+              title={
+                picks
+                  ? draft?.from === lane.id && !draft.to
+                    ? `${name(lane.id)} starts the step: click it to start elsewhere`
+                    : `Pick ${name(lane.id)} for the step`
+                  : node
+                    ? `${node.name} (${node.techStack})`
+                    : lane.id
+              }
               className={`absolute top-2 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-sm border-bw-1 py-1 pl-1 pr-2 text-ink ${move} ${
                 dashed(lane.id) ? 'border-dashed border-ink/50 bg-surface/80' : 'border-ink bg-surface shadow-brutal-sm'
               } ${lit(lane.id) ? '!border-pop-pink' : ''} ${starts ? '!border-2 !bg-pop-pink/15 shadow-brutal-sm' : ''} ${
@@ -573,7 +689,8 @@ export default function SequenceDiagram({
         style={{ marginLeft: offset, width: layout.width, height: layout.height }}
         onPointerMove={(e) => {
           const at = pointerAt(e);
-          if (choosing) setPointerX(at.x);
+          // Over a control of the draft's own (its reply chip): that is what a click there does, no lane is lit.
+          if (choosing) setPointerX((e.target as Element).closest('[data-draft-control]') ? undefined : at.x);
           // The "+" of the row boundary nearest the pointer, within half a row of it.
           const near = onInsert ? slotNear(between, at.y) : undefined;
           const key = near && Math.abs(near.y - at.y) <= SEQ.row / 2 ? slotKey(near.slot) : undefined;
@@ -708,7 +825,7 @@ export default function SequenceDiagram({
         {layout.notes.map((note) => (
           <div
             key={`${note.kind}${note.line}`}
-            className={`absolute flex items-center gap-2 rounded-sm px-2.5 text-xs text-muted ${move}`}
+            className={`pointer-events-none absolute flex select-none items-center gap-2 rounded-sm px-2.5 text-xs text-muted ${move}`}
             style={{ left: note.x, top: note.y, width: note.width, height: note.height }}
           >
             {note.kind === 'empty' ? 'No steps yet.' : 'Left to the code (a set of scenarios inside another, say): edit it in Code mode.'}
@@ -735,7 +852,8 @@ export default function SequenceDiagram({
               selected={selected.includes(m.step.line)}
               focusable={m.step.line === focusable}
               editing={editing?.line === m.step.line}
-              onSelect={(mode) => (dropAt.current.line !== m.step.line || Date.now() - dropAt.current.at > 300) && onSelect(m.step, mode)}
+              problem={problems?.get(m.step.line)}
+              onSelect={(mode) => !eatClick.current && onSelect(m.step, mode)}
               onEdit={onEdit}
               dragging={dragging === m}
               drag={
@@ -756,7 +874,7 @@ export default function SequenceDiagram({
                         if (reorder?.line !== m.step.line) return;
                         setReorder(null);
                         if (!reorder.active) return;
-                        dropAt.current = { line: m.step.line, at: Date.now() };
+                        armEat();
                         if (dropSlot) onMoveTo(m.step, dropSlot.slot);
                       },
                       onPointerCancel: () => setReorder(null),
@@ -785,16 +903,23 @@ export default function SequenceDiagram({
             {shorten(dragging.step.label || 'no label', 60)}
           </div>
         )}
-        {/* Right after the list, so Tab goes from the selected step to its toolbar. In the room the rows below made. */}
+        {/* Right after the list, so Tab goes from the selected step to its toolbar: beside the arrow on its row, or under it; the card under the row. Over the rows below. */}
         {focused && hasUnder && (
           <div
             ref={underRef}
             data-under
-            className="pointer-events-none absolute z-30 flex flex-col items-start gap-1.5"
-            style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span }}
+            // Out of sight while a step is dragged, so it hides no drop line (it keeps its room: nothing moves).
+            className={`pointer-events-none absolute z-30 flex flex-col items-start gap-1.5 ${reorder?.active ? 'invisible' : ''}`}
+            // (Scrolled into sight clear of the map's pill in the corner under it.)
+            style={{ left: 0, top: focused.y + SEQ.row / 2 + editorExtra + UNDER_GAP, width: span, scrollMarginBottom: 56 }}
           >
             {toolbar && (
-              <div ref={toolbarRef} data-step-toolbar className="pointer-events-auto" style={{ marginLeft: toolbarLeft }}>
+              <div
+                ref={toolbarRef}
+                data-step-toolbar
+                className="pointer-events-auto"
+                style={toolbarAt.beside ? { position: 'absolute', left: toolbarAt.left, top: LINE_DY / 2 - (SEQ.row / 2 + editorExtra + UNDER_GAP), transform: 'translateY(-50%)' } : { marginLeft: toolbarAt.left }}
+              >
                 {toolbar}
               </div>
             )}
@@ -829,7 +954,7 @@ export default function SequenceDiagram({
               key={end}
               data-end-handle={end}
               aria-hidden="true"
-              title={end === 'from' ? `Drag to change where it starts (${ALT_KEY}+Shift+← →)` : `Drag to change where it goes (${ALT_KEY}+← →)`}
+              title={end === 'from' ? `Drag to change where it starts (${ALT_KEY}+Shift+← →; X swaps the ends)` : `Drag to change where it goes (${ALT_KEY}+← →; X swaps the ends)`}
               className="group/end absolute z-20 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center"
               style={{ left: endDrag?.end === end ? endDrag.x : end === 'from' ? focused.x1 : focused.x2, top: focused.y + LINE_DY }}
               onPointerDown={(e) => {
@@ -870,7 +995,7 @@ export default function SequenceDiagram({
           layout.adds.map((a) => {
             const index = layout.slots.find((s) => sameSlot(s.slot, a.slot))?.index ?? 0;
             const par = a.slot.kind === 'par';
-            const label = par ? 'Add alongside' : a.slot.kind === 'scenario' ? `Add a step to ${a.slot.name}` : 'Add step';
+            const label = par ? 'Add alongside' : a.slot.kind === 'scenario' ? `Add step to ${a.slot.name}` : 'Add step';
             return (
               <button
                 key={slotKey(a.slot)}
@@ -885,7 +1010,7 @@ export default function SequenceDiagram({
                 <span className="grid h-4 w-4 place-items-center rounded-full border-bw-1 border-current">
                   <Plus size={10} aria-hidden="true" />
                 </span>
-                {par ? 'Add alongside' : 'Add step'}
+                {label}
               </button>
             );
           })}
@@ -902,13 +1027,15 @@ export default function SequenceDiagram({
               onKeyDown={onDraftKey}
               onClick={(e) => {
                 if (!choosing) return;
-                const lane = nearest(pointerAt(e).x, draft.from);
-                if (lane) draft.onLane(lane.id);
+                // The lane the pointer lights up, near enough, as the hover shows it; its start lane starts it over.
+                const x = pointerAt(e).x;
+                const lane = nearest(x);
+                if (lane && Math.abs(lane.x - x) <= 48) draft.onLane(lane.id);
               }}
               className={`absolute inset-0 rounded-sm border border-dashed border-pop-pink/45 bg-pop-pink/[0.05] outline-hidden focus-visible:ring-2 focus-visible:ring-pop-pink ${choosing ? 'cursor-crosshair' : ''}`}
             />
             {/* What it shows, in one column measured for the room its row takes: the field (and its warnings), the prompt, the kind or a reply. */}
-            <div ref={draftBodyRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-1.5 pb-1">
+            <div ref={draftBodyRef} data-draft-body className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-1.5 pb-1">
               {draft.field && fromX !== undefined && toX !== undefined ? (
                 <div data-draft-field className="pointer-events-auto pt-px" style={{ marginLeft: Math.min(fromX, toX) + 6, width: Math.max(260, Math.abs(toX - fromX) - 12), minHeight: SEQ.row - 4 }}>
                   {draft.field}
@@ -917,20 +1044,21 @@ export default function SequenceDiagram({
                 <div aria-hidden="true" style={{ height: SEQ.row - 4 }} />
               )}
             <div className="flex flex-col items-start gap-1.5" style={{ marginLeft: promptLeft, maxWidth: layout.width - promptLeft - 8 }}>
-              <div data-draft-prompt className={`flex max-w-full items-start gap-2 rounded-sm border-bw-1 border-pop-pink bg-surface px-2.5 py-1 text-ink shadow-brutal-sm ${draft.first ? 'text-base' : 'text-sm'}`}>
-                <span aria-hidden="true" className={`shrink-0 rounded-full bg-pop-pink ${draft.first ? 'mt-2 h-2.5 w-2.5' : 'mt-1.5 h-2 w-2'}`} />
-                <div className="min-w-0">
-                  <p data-draft-status className={draft.first ? 'font-bold' : 'font-semibold'}>
-                    {draft.status}
-                  </p>
-                  {draft.first && choosing && <p className="text-xs font-medium text-muted">Click its lane, or aim with ← → and press Enter.</p>}
+              {draft.prompt && (
+                <div data-draft-prompt className={`flex max-w-full items-start gap-2 rounded-sm border-bw-1 border-pop-pink bg-surface px-2.5 py-1 text-ink shadow-brutal-sm ${draft.first ? 'text-base' : 'text-sm'}`}>
+                  <span aria-hidden="true" className={`shrink-0 rounded-full bg-pop-pink ${draft.first ? 'mt-2 h-2.5 w-2.5' : 'mt-1.5 h-2 w-2'}`} />
+                  <div className="min-w-0">
+                    <p className={draft.first ? 'font-bold' : 'font-semibold'}>{draft.prompt}</p>
+                    {draft.first && choosing && <p className="text-xs font-medium text-muted">Click its lane, or aim with ← → and press Enter.</p>}
+                  </div>
                 </div>
-              </div>
+              )}
               {draft.reply && !draft.to && (
                 <button
                   type="button"
+                  data-draft-control
                   onClick={draft.reply.onTake}
-                  title="Add the answer (Enter)"
+                  title="Add the answer (R, or Enter with no lane aimed at)"
                   className="pointer-events-auto inline-flex items-center gap-1 rounded-sm border-bw-1 border-ink bg-surface px-1.5 py-0.5 text-xs font-semibold shadow-brutal-sm hover:bg-pop-yellow/40"
                 >
                   <CornerDownLeft size={12} aria-hidden="true" />
@@ -938,6 +1066,11 @@ export default function SequenceDiagram({
                 </button>
               )}
               {draft.to && <div className="pointer-events-auto">{draft.toolbar}</div>}
+              {draft.to && draft.note && (
+                <p data-draft-note className="rounded-sm bg-surface/90 px-1.5 text-xs font-medium text-ink/75">
+                  {draft.note}
+                </p>
+              )}
             </div>
             </div>
           </div>
@@ -952,11 +1085,36 @@ const ALT_KEY = MOD_KEY === '⌘' ? '⌥' : 'Alt';
 
 const slotKey = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : 'name' in slot ? slot.name : ''}`;
 
-/** A small field for a branch's name, in its tab: Enter gives it, Escape (or leaving it empty) takes it back. */
+/**
+ * A small field for a branch's name, in its tab: Enter or a click away gives it (as a step's label), Escape (or
+ * leaving it empty, or as it was) takes it back.
+ */
 function NameField({ label, value, placeholder, onDone }: { label: string; value: string; placeholder?: string; onDone: (value: string | undefined) => void }) {
   const [text, setText] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  // (No latch: React gives no blur to a field that Enter or Escape took away, and a refused name keeps it working.)
+  const finish = (name: string | undefined, keys = false) => {
+    // Closed by the keys, the focus goes back to the strip's tab shown (else the page would have it).
+    const strip = keys ? ref.current?.closest<HTMLElement>('[data-frame-title]') : null;
+    const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
+    onDone(name);
+    // The tab named as given, once drawn with it (a first scenario's frame is a new strip, so any strip's); else the
+    // strip's tab shown; else (a first scenario's field taken back, no tabs at all) the view, for its keys.
+    if (strip) {
+      const tab = (tries: number) =>
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          const named = name ? [...document.querySelectorAll<HTMLElement>('[data-flows-focus] [role="tab"]')].find((t) => t.textContent?.trim() === name) : undefined;
+          if (name && !named && tries > 0) return tab(tries - 1);
+          const shown = [...document.querySelectorAll<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"]`)].find((t) => t.getAttribute('aria-selected') === 'true');
+          (named ?? shown ?? (region?.isConnected ? region : document.querySelector<HTMLElement>('[data-flows-focus]')))?.focus({ preventScroll: true });
+        });
+      tab(5);
+    }
+  };
   return (
     <input
+      ref={ref}
       autoFocus
       aria-label={label}
       value={text}
@@ -967,13 +1125,18 @@ function NameField({ label, value, placeholder, onDone }: { label: string; value
         e.stopPropagation();
         if (e.key === 'Enter') {
           e.preventDefault();
-          onDone(text.trim() || undefined);
+          finish(text.trim() || undefined, true);
         } else if (e.key === 'Escape') {
           e.preventDefault();
-          onDone(undefined);
+          finish(undefined, true);
         }
       }}
-      onBlur={() => (value ? onDone(undefined) : !text.trim() && onDone(undefined))}
+      onBlur={(e) => {
+        // To a control of its own strip (a scenario of the problem's to pick): that decides.
+        if (e.relatedTarget && e.currentTarget.closest('[data-frame-title]')?.contains(e.relatedTarget as Node)) return;
+        const name = text.trim();
+        finish(name && name !== value ? name : undefined);
+      }}
       className="h-6 w-44 shrink-0 rounded-sm border-bw-1 border-ink bg-surface px-1.5 text-xs font-semibold text-ink shadow-brutal-sm outline-hidden focus-visible:ring-2 focus-visible:ring-pop-pink"
     />
   );
@@ -1005,7 +1168,34 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
     return () => observer.disconnect();
   }, [chipsShown, onChips]);
   return (
-    <div data-frame-title="scenario" data-set={set} className={`absolute z-20 flex flex-col items-start ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
+    <div
+      data-frame-title="scenario"
+      data-set={set}
+      // A press on its controls while a step's label is edited: the label is given first (its new width may move the
+      // lanes, and this strip with them), then the control pressed acts at once; the click the release would make,
+      // wherever the strip moved to, is dropped.
+      onPointerDownCapture={(e) => {
+        const button = (e.target as Element).closest<HTMLButtonElement>('button');
+        const field = document.activeElement instanceof HTMLElement && document.activeElement.closest('[data-label-editor]') ? document.activeElement : undefined;
+        if (!button || !field || e.button !== 0) return;
+        e.preventDefault();
+        field.blur();
+        button.click();
+        // The click this press makes when let go (its release's task, and no later one) is dropped.
+        const drop = (click: MouseEvent) => {
+          click.preventDefault();
+          click.stopPropagation();
+        };
+        const up = () => {
+          window.removeEventListener('pointercancel', cancel, true);
+          window.addEventListener('click', drop, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener('click', drop, { capture: true }));
+        };
+        const cancel = () => window.removeEventListener('pointerup', up, true);
+        window.addEventListener('pointerup', up, { capture: true, once: true });
+        window.addEventListener('pointercancel', cancel, { capture: true, once: true });
+      }}
+      className={`absolute z-20 flex flex-col items-start has-[[role=menu]]:z-40 ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
       <div className="flex max-w-full items-center gap-1 whitespace-nowrap rounded-br-sm border-b border-r border-dashed border-ink/50 bg-pop-yellow/30 py-0.5 pl-1.5 pr-0.5">
         <span className={`mr-0.5 ${eyebrow} !text-ink/75`}>Scenarios</span>
         <div role="tablist" aria-label="Scenarios" className="flex min-w-0 items-center gap-1">
@@ -1019,7 +1209,11 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
                 role="tab"
                 aria-selected={chosen === n}
                 title={`Show the steps of ${n} (double-click or F2 to rename)`}
-                onClick={() => tabs?.onChoose(set, n)}
+                onClick={(e) => {
+                  // The tab keeps the focus (Safari gives a clicked button none), so F2 renames it next.
+                  e.currentTarget.focus({ preventScroll: true });
+                  tabs?.onChoose(set, n);
+                }}
                 onDoubleClick={() => tabs && setRenaming(n)}
                 onKeyDown={(e) => {
                   if (e.key !== 'F2' || !tabs) return;
@@ -1121,6 +1315,7 @@ function Message({
   selected,
   focusable,
   editing,
+  problem,
   onSelect,
   onEdit,
   drag,
@@ -1133,6 +1328,8 @@ function Message({
   focusable: boolean;
   /** Its label is being edited: the field is drawn over it. */
   editing: boolean;
+  /** What is wrong with it (a diagnostic on its line): an amber mark on its label. */
+  problem?: string;
   onSelect: (mode: SelectMode) => void;
   /** A double click edits the label. */
   onEdit?: () => void;
@@ -1154,6 +1351,7 @@ function Message({
       role="option"
       aria-selected={selected}
       aria-label={`${m.n}. ${text}`}
+      aria-description={problem && `Problem: ${problem}`}
       data-line={step.line}
       tabIndex={focusable ? 0 : -1}
       // Shift-click picks a range, so it selects no text.
@@ -1168,7 +1366,7 @@ function Message({
         onEdit?.();
       }}
       {...drag}
-      title={step.label ? `${m.n}. ${step.label}${drag ? ' (drag up or down to move it)' : ''}` : undefined}
+      title={[step.label && `${m.n}. ${step.label}${drag && !problem ? ' (drag up or down to move it)' : ''}`, problem && `Problem: ${problem}`].filter(Boolean).join('\n') || undefined}
       className={`group/msg pointer-events-auto absolute flex scroll-mt-16 select-none justify-center rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ink ${className} ${self ? '!justify-start pl-[52px]' : ''} ${drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${dragging ? 'opacity-35' : ''}`}
       style={{ left, width, top: m.y - SEQ.row / 2 + 1, height: SEQ.row - 2 }}
     >
@@ -1186,6 +1384,11 @@ function Message({
         </span>
         <span className={`truncate font-mono text-[11.5px] leading-none ${reply ? 'text-ink/70' : 'text-ink'} ${selected ? 'font-semibold' : ''}`}>{step.label ? shorten(step.label, 80) : <span className="italic text-muted">no label</span>}</span>
         {tag && <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide ${step.kind === 'failed' ? 'text-red-700 dark:text-red-300' : 'text-muted'}`}>{tag}</span>}
+        {problem && (
+          <span data-problem aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-pop-yellow font-mono text-[10px] font-bold text-ink ring-1 ring-ink">
+            !
+          </span>
+        )}
       </span>
     </div>
   );

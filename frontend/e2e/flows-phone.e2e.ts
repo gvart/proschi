@@ -175,9 +175,10 @@ test.describe('Play follows the branch Flows shows', () => {
     await openFlows(page, SOURCE);
     const bar = page.getByRole('tablist', { name: 'Scenarios of Checkout' });
     const frame = view(page).getByRole('tablist', { name: 'Scenarios', exact: true });
-    await expect(bar.getByRole('tab', { name: /Cart cached/ })).toHaveAttribute('aria-selected', 'true');
+    // The Flows view names and picks the scenario itself: the page's scenario bar is not shown over it.
+    await expect(bar).toHaveCount(0);
+    await expect(frame.getByRole('tab', { name: 'Cart cached' })).toHaveAttribute('aria-selected', 'true');
     await frame.getByRole('tab', { name: 'Cart expired' }).click();
-    await expect(bar.getByRole('tab', { name: /Cart expired/ })).toHaveAttribute('aria-selected', 'true');
     await expect(view(page).getByTestId('flows-scenario')).toHaveText(/Cart expired/);
 
     await page.getByRole('button', { name: 'Play', exact: true }).click();

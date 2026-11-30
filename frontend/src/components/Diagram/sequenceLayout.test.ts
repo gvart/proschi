@@ -199,7 +199,8 @@ describe('the sequence layout', () => {
     const [a, b] = [plain, naming].map((l) => l.frames.find((f) => f.kind === 'scenario')!);
     expect(b.head).toBe(a.head + 30);
     expect(b.height).toBe(a.height + 30);
-    expect(b.width).toBeGreaterThan(a.width);
+    // Room for the tabs, the strip's controls and the name field (the frame may be wider already, for its lanes).
+    expect(b.width).toBeGreaterThanOrEqual(FIXED.name('Hit') + 26 + FIXED.name('Miss') + 26 + 150 + 190);
     const flat = outlineOf('usecase "U" {\n  a -> b : x\n}', 'U')!;
     const first = layoutSequence(sequenceEntries(flat.items), ['a', 'b'], names, FIXED, undefined, { naming: { set: -1, height: 0 } });
     const frame = first.frames.find((f) => f.line === -1)!;
@@ -321,5 +322,16 @@ describe('the view around it', () => {
     expect(stepEdge({ from: 'web', to: 'api' }, edges)).toBe('e1');
     expect(stepEdge({ from: 'db', to: 'api' }, edges)).toBe('e2');
     expect(stepEdge({ from: 'web', to: 'db' }, edges)).toBeUndefined();
+  });
+
+  it("frames a set of scenarios over every lane its branches use, so its tabs stay put whichever one is shown", () => {
+    const two = outlineOf('usecase "U" {\n  a -> b : x\n  alt "Near" {\n    b -> c : y\n  } alt "Far" {\n    b -> d : z\n  }\n}', 'U')!;
+    const at = (chosen: string) => layoutSequence(sequenceEntries(two.items, { 0: chosen }), ['a', 'b', 'c', 'd'], (id: string) => id, FIXED).frames.find((f) => f.kind === 'scenario')!;
+    const [near, far] = [at('Near'), at('Far')];
+    expect([near.x, near.width]).toEqual([far.x, far.width]);
+    // A long label in one branch spaces the lanes for both.
+    const long = outlineOf('usecase "U" {\n  a -> b : x\n  alt "Near" {\n    b -> c : y\n  } alt "Far" {\n    b -> c : a much much longer label than the other\n  }\n}', 'U')!;
+    const lanesAt = (chosen: string) => layoutSequence(sequenceEntries(long.items, { 0: chosen }), ['a', 'b', 'c'], (id: string) => id, FIXED).lanes.map((l) => l.x);
+    expect(lanesAt('Near')).toEqual(lanesAt('Far'));
   });
 });

@@ -24,7 +24,7 @@ export function outlineSteps(items: OutlineItem[]): OutlineStep[] {
 export function defaultStepKind(steps: OutlineStep[], from: string, to: string): StepKind {
   let open = 0;
   for (const s of steps) {
-    if (s.kind === 'request' && s.from === to && s.to === from) open++;
+    if ((s.kind === 'request' || s.kind === 'async') && s.from === to && s.to === from) open++;
     else if (s.kind === 'response' && s.from === from && s.to === to) open = Math.max(0, open - 1);
   }
   return open > 0 ? 'response' : 'request';
@@ -34,10 +34,12 @@ export function defaultStepKind(steps: OutlineStep[], from: string, to: string):
  * The latest request not answered yet, `from` waiting on `to`: what Reply
  * answers. Messages and failed calls wait for nothing.
  */
-export function openRequest(steps: OutlineStep[]): { from: string; to: string } | undefined {
-  const open: { from: string; to: string }[] = [];
-  for (const s of steps) {
-    if (s.kind === 'request') open.push({ from: s.from, to: s.to });
+export function openRequest(steps: OutlineStep[]): { from: string; to: string; index: number } | undefined {
+  // As the parser pairs them: a response answers the latest unanswered call between its ends, a one-way message
+  // too (one is offered a reply only when it is a request).
+  const open: { from: string; to: string; request: boolean; index: number }[] = [];
+  for (const [index, s] of steps.entries()) {
+    if (s.kind === 'request' || s.kind === 'async') open.push({ from: s.from, to: s.to, request: s.kind === 'request', index });
     else if (s.kind === 'response') {
       for (let i = open.length - 1; i >= 0; i--) {
         if (open[i].from !== s.to || open[i].to !== s.from) continue;
@@ -46,7 +48,9 @@ export function openRequest(steps: OutlineStep[]): { from: string; to: string } 
       }
     }
   }
-  return open.at(-1);
+  // (Not one a later open message between the same two would take the reply from.)
+  const last = open.filter((o, i) => o.request && !open.slice(i + 1).some((p) => p.from === o.from && p.to === o.to)).at(-1);
+  return last && { from: last.from, to: last.to, index: last.index };
 }
 
 /** A step's ends picked on the canvas: the first click sets where it starts, the next where it goes; a click after both starts over. */

@@ -16,7 +16,7 @@ export type SequenceEntry =
    * A set of alternatives, as the branch chosen in it: its name and line, its steps, what in it is left to the code,
    * the set's place among the use case's sets (the first is 0) and the names of all its branches, its tabs.
    */
-  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[] }
+  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[]; lanes?: string[]; others?: OutlineStep[] }
   /** A block left to the code. */
   | { kind: 'other'; line: number };
 
@@ -40,7 +40,12 @@ export function sequenceEntries(items: OutlineItem[], choice: BranchChoice = {})
     const chosen = item.branches.find((b) => b.name === choice[set]) ?? item.branches[0];
     // The par blocks are counted in `other` too; only what the outline does not show is left.
     const other = chosen.other - chosen.items.filter((i) => i.kind === 'parallel').length;
-    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name) };
+    // Every branch's lanes: the set's frame spans them all, so its tabs stay put whichever is shown.
+    const stepsOf = (b: (typeof item.branches)[number]) => b.items.flatMap((i) => (i.kind === 'step' ? [i.step] : i.kind === 'parallel' ? i.block.steps : []));
+    const lanes = [...new Set(item.branches.flatMap(stepsOf).flatMap((st) => [st.from, st.to]))];
+    // The other branches' steps: their labels size the gaps too, so a switch of tabs moves no lane.
+    const others = item.branches.filter((b) => b !== chosen).flatMap(stepsOf);
+    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name), lanes, others };
   });
 }
 
@@ -105,6 +110,13 @@ export function scenarioOfStep(items: OutlineItem[], line: number): string | und
 export function inParallel(items: OutlineItem[], line: number): boolean {
   const inBlock = (i: OutlineItem | OutlineBranchItem) => i.kind === 'parallel' && i.block.steps.some((s) => s.line === line);
   return items.some((item) => inBlock(item) || (item.kind === 'scenarios' && item.branches.some((b) => b.items.some(inBlock))));
+}
+
+/** The line of the `par` block the step on `line` runs in, or undefined when it runs alone. */
+export function parallelOf(items: OutlineItem[], line: number): number | undefined {
+  const all = items.flatMap((item) => (item.kind === 'scenarios' ? item.branches.flatMap((b) => b.items) : [item]));
+  for (const i of all) if (i.kind === 'parallel' && i.block.steps.some((s) => s.line === line)) return i.block.line;
+  return undefined;
 }
 
 const sameEnds = (a: OutlineStep, b: OutlineStep) => a.from === b.from && a.to === b.to && a.kind === b.kind;
@@ -275,6 +287,8 @@ export interface LayoutExtras {
   naming?: { set: number; height: number };
   /** Lanes no step in sight touches, folded to a sliver when the lanes do not fit the width. */
   idle?: string[];
+  /** The lines of the steps marked with a problem: their badge takes room beside the label. */
+  problems?: number[];
 }
 
 /** A folded lane's width. */
@@ -326,12 +340,13 @@ function laidOut(entries: SequenceEntry[], laneIds: string[], names: (id: string
   const steps = entrySteps(entries);
   const labelOf = (s: OutlineStep) => Math.min(SEQ.labelMax, measure.label(s.label || ' '));
   /** The word after a message's or a failed call's label. */
-  const tagOf = (s: OutlineStep) => (s.kind === 'async' ? 62 : s.kind === 'failed' ? 40 : 0);
+  const marked = new Set(extras.problems);
+  const tagOf = (s: OutlineStep) => (s.kind === 'async' ? 62 : s.kind === 'failed' ? 40 : 0) + (marked.has(s.line) ? 22 : 0);
   /** The gaps that fit every label over its arrow, each label at most `cap` wide. */
   const widened = (cap: number) => {
     const gaps = [...headers];
     // A message to its own lane loops out right: its label sits beside the loop, in the gap after the lane.
-    const spans = steps
+    const spans = [...steps, ...entries.flatMap((e) => (e.kind === 'scenario' ? (e.others ?? []).filter((s) => index.has(s.from) && index.has(s.to)) : []))]
       .map((s) => {
         const a = index.get(s.from) ?? 0;
         const b = index.get(s.to) ?? 0;
@@ -471,7 +486,8 @@ function laidOut(entries: SequenceEntry[], laneIds: string[], names: (id: string
             const inner = place(e.entries, level + 1);
             if (e.entries.length === 0 && e.other === 0) note('empty', e.line, level + 1);
             if (e.other > 0) note('other', e.line, level + 1);
-            return inner;
+            const xs = (e.lanes ?? []).filter((id) => index.has(id)).map(laneX);
+            return xs.length ? { lo: Math.min(inner.lo, ...xs), hi: Math.max(inner.hi, ...xs) } : inner;
           },
           { set: e.set, names: e.names, chosen: e.name },
         );

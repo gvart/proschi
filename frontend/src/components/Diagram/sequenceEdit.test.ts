@@ -85,6 +85,13 @@ describe('the selection after an edit', () => {
     expect([1, 2, 3, 5].map((line) => unanswered(steps, line))).toEqual([true, true, false, false]);
   });
 
+  it('pairs a response as the parser does: with the latest call between its ends, a one-way message too', () => {
+    const s = (line: number, from: string, to: string, kind: OutlineStep['kind']): OutlineStep => ({ line, from, to, kind, label: '' });
+    // The message takes the answer, so the request before it is still waiting.
+    const steps = [s(1, 'web', 'api', 'request'), s(2, 'web', 'api', 'async'), s(3, 'api', 'web', 'response')];
+    expect(unanswered(steps, 1)).toBe(true);
+  });
+
   it('drops a drag at the nearest insertion point', () => {
     const slots = [{ y: 10 }, { y: 54 }, { y: 98 }];
     expect(slotNear(slots, 70)).toBe(slots[1]);

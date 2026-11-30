@@ -348,11 +348,11 @@ test.describe('the interview room on your own', () => {
     await expect(picker).toHaveText(/Start generator/);
     // With no steps, its draft is already there: the map picks where it starts and where it goes.
     const draft = flows.locator('[data-draft]');
-    const status = draft.locator('[data-draft-status]');
-    await expect(status).toHaveText('Click the component that starts the flow.');
+    const status = draft.locator('[data-draft-band]');
+    await expect(status).toHaveAccessibleName('New step: Click the component that starts the flow.');
     const map = page.getByTestId('flows-map');
     await map.getByRole('button', { name: 'ID Generator', exact: true }).click();
-    await expect(status).toHaveText('ID Generator starts. Click what it calls.');
+    await expect(status).toHaveAccessibleName('New step: ID Generator starts. Click what it calls.');
     await map.getByRole('button', { name: 'ZooKeeper', exact: true }).click();
     await draft.getByRole('combobox', { name: 'Operation' }).fill('CREATE worker id');
     await draft.getByRole('combobox', { name: 'Operation' }).press('Enter');
