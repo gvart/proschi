@@ -1374,4 +1374,19 @@ test.describe('backing out', () => {
     const label = step.getByText('stray', { exact: true });
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
+
+  test("a kind change that moves a reply to another call says so; N then Escape gives the selection back", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  shopper -> api : GET /orders\n  api --> shopper : 200\n  api --> shopper : 201\n}\n'));
+    // A failed call takes no answer: GET /orders made one gives its 200 up, to the request before it, and it is said.
+    await option(page, 2).click();
+    await page.keyboard.press('4');
+    await expect(page.getByTestId('flows-toast')).toContainText(/now answers POST \/checkout|no longer answers/);
+
+    await option(page, 1).click();
+    await page.keyboard.press('n');
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+    await expect(option(page, 1)).toHaveAttribute('aria-selected', 'true');
+  });
 });

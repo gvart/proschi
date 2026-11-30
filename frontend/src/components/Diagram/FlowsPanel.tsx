@@ -286,24 +286,34 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const repliesOf = (line: number) => [
     ...new Set((caseIn(source)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.loc.line === line && st.responseLoc && !st.responseLoc.file ? [st.responseLoc.line] : []))),
   ];
-  /** A reply that answers another request in `next` than it does now (a move put it after another one): what it answers now, said. */
+  /**
+   * A reply that answers another call in `next` than it does now (a move put it after another one, a kind change made
+   * one answerable or not), or one left answering none: said, of the scenario shown when it is there (each scenario
+   * pairs its own steps), else named with the scenario it is in.
+   */
   const rebound = (next: string) => {
-    const pairs = (text: string) => {
+    const names = sets.flatMap((branches, i) => (branches.find((b) => b.name === choiceNow[i]) ?? branches[0])?.name ?? []);
+    const shown = scenarioOfChoice(caseIn(next)?.scenarios ?? [], names) ?? 'main';
+    // A step's words, not its arrow: a request made a message answered as before is the same pair.
+    const said = (line: string) => line.split(' : ').slice(1).join(' : ') || line;
+    type Pair = { scenario: string; name: string; request: string; answer: string };
+    const pairs = (text: string): Pair[] => {
       const lines = text.split('\n');
-      return new Set((caseIn(text)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [`${lines[st.loc.line - 1]?.trim()}\u0000${lines[st.responseLoc.line - 1]?.trim()}`] : [])));
+      return (caseIn(text)?.scenarios ?? []).flatMap((sc) =>
+        sc.steps.flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [{ scenario: sc.id, name: sc.name.split(' › ').at(-1) ?? sc.name, request: `${st.fromServiceId}>${st.toServiceId} : ${said(lines[st.loc.line - 1]?.trim() ?? '')}`, answer: lines[st.responseLoc.line - 1]?.trim() ?? '' }] : [])),
+      );
     };
+    const key = (p: Pair) => `${p.scenario}\u0000${p.request}\u0000${p.answer}`;
     const before = pairs(source);
     const after = pairs(next);
-    const said = (line: string) => line.split(' : ').slice(1).join(' : ') || line;
-    const changed = [...after].find((p) => !before.has(p));
-    if (changed) {
-      const [request, answer] = changed.split('\u0000');
-      return `${said(answer)} now answers ${said(request)}`;
-    }
-    // A reply left after no request of its own (moved above it, or its request moved below).
-    const answers = new Set([...after].map((p) => p.split('\u0000')[1]));
-    const lost = [...before].map((p) => p.split('\u0000')[1]).find((answer) => !answers.has(answer));
-    return lost && `${said(lost)} no longer answers a request`;
+    const had = new Set(before.map(key));
+    const where = (p: Pair) => (p.scenario === shown || p.scenario === 'main' ? '' : `in ${p.name}, `);
+    const first = (list: Pair[]) => list.find((p) => p.scenario === shown) ?? list[0];
+    const changed = first(after.filter((p) => !had.has(key(p))));
+    if (changed) return `${where(changed)}${said(changed.answer)} now answers ${said(changed.request)}`;
+    // A reply left after no call of its own (moved above it, or its request moved below, or made one-way).
+    const lost = first(before.filter((p) => !after.some((q) => q.scenario === p.scenario && q.answer === p.answer)));
+    return lost && `${where(lost)}${said(lost.answer)} no longer answers a request`;
   };
   const moveOne = (step: OutlineStep, direction: 'up' | 'down') => {
     const result = moveStep(source, step.line, direction);
@@ -373,8 +383,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const parts = useMemo(() => diagram.nodes.filter((x) => x.kind !== 'group' && x.kind !== 'text'), [diagram]);
   const starter = useMemo(() => parts.find((x) => x.resolvedType?.kind === 'client')?.id, [parts]);
   /** Starts a draft at an insertion point, from where the step before it went (or with the ends a drag drew). */
+  /** The steps selected when a draft started: selected again when it stops having added none. */
+  const selectedBefore = useRef<OutlineStep[]>([]);
   const startDraft = (slot: Slot, index: number, stepEnds?: StepPick) => {
     setError(undefined);
+    selectedBefore.current = followed;
     setSel([]);
     setLabelEdit(null);
     setDetailsOf(null);
@@ -389,7 +402,10 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const last = draft?.chained && draft.anchor ? followStep(draft.anchor, steps) : undefined;
     setDraft(null);
     onPick(null);
+    const before = draft?.chained ? [] : selectedBefore.current.flatMap((s) => steps.find((t) => t.line === s.line) ?? []);
+    selectedBefore.current = [];
     if (last) selectSteps([last]);
+    else if (before.length) selectSteps(before);
     if (blank && current) setPutAway(current);
     setFocusKey((k) => k + 1);
   };
@@ -563,7 +579,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // A request's replies follow its ends (moved or swapped), so they still answer it: they go back from its target
     // to its caller. Replies first, as the request's edit may add a connection, which moves the lines after it.
     const moved = step.from !== chosen.from || step.to !== chosen.to;
-    const replies = moved && chosen.kind === 'request' && step.kind === 'request' ? repliesOf(chosen.line).flatMap((line) => steps.find((s) => s.line === line) ?? []) : [];
+    const answerable = (k: StepKind) => k === 'request' || k === 'async';
+    const replies = moved && answerable(chosen.kind) && answerable(step.kind) ? repliesOf(chosen.line).flatMap((line) => steps.find((s) => s.line === line) ?? []) : [];
     let text = source;
     for (const r of replies) {
       const result = setStep(text, r.line, { from: step.to, to: step.from, kind: r.kind, label: r.label }, diagram);
@@ -573,8 +590,10 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       }
       text = result.source!;
     }
-    const ok = commit(setStep(text, chosen.line, step, diagram), (after) => samePlaces(steps, after, [chosen]), focus);
-    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'its replies too' : 'its reply too'), links(step) && (moved || step.kind !== chosen.kind) && `connected ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
+    const result = setStep(text, chosen.line, step, diagram);
+    const other = result.source !== undefined ? rebound(result.source) : undefined;
+    const ok = commit(result, (after) => samePlaces(steps, after, [chosen]), focus);
+    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'its replies too' : 'its reply too'), !replies.length && other, links(step) && (moved || step.kind !== chosen.kind) && `connected ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
     if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);
     else if (ok) setNews(done);
     return ok;

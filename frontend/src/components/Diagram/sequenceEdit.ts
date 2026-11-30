@@ -57,9 +57,11 @@ export function movedStep(after: OutlineStep[], step: OutlineStep, direction: 'u
 
 /** Whether the request on `line` is still waiting for its answer after `steps` (what Reply would answer, flows.ts openRequest). */
 export function unanswered(steps: OutlineStep[], line: number): boolean {
+  // As the parser pairs them: a response answers the latest unanswered call between its ends, a request or a
+  // one-way message alike (a failed call none).
   const open: OutlineStep[] = [];
   for (const s of steps) {
-    if (s.kind === 'request') open.push(s);
+    if (s.kind === 'request' || s.kind === 'async') open.push(s);
     else if (s.kind === 'response') {
       for (let i = open.length - 1; i >= 0; i--) {
         if (open[i].from !== s.to || open[i].to !== s.from) continue;
@@ -68,7 +70,8 @@ export function unanswered(steps: OutlineStep[], line: number): boolean {
       }
     }
   }
-  return open.some((s) => s.line === line);
+  // (A message is never waiting for one: only a request is offered a reply.)
+  return open.some((s) => s.line === line && s.kind === 'request');
 }
 
 /** The insertion point nearest a height in the diagram (a drop of a drag between lifelines). */
