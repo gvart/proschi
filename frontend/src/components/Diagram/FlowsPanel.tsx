@@ -110,6 +110,9 @@ const SUGGEST = '\u0000suggest:';
 /** No branch chosen yet: each set of scenarios shows its first. */
 const FIRSTS: BranchChoice = {};
 
+/** What a click on the diagram acts on itself: a click anywhere else in it is on empty paper. */
+const INTERACTIVE = 'button, a, input, textarea, select, [role="option"], [role="tab"], [data-draft], [data-step-toolbar], [data-label-editor], [data-card], [data-lane], [data-frame-title]';
+
 export default function FlowsPanel({ source, diagram, onChange, pick, onPick, useCase, onUseCase, onClose, onUndo, onRedo, onShow, layout, headerPicker = false, scenario, onScenario }: FlowsPanelProps) {
   const pane = layout === 'pane';
   const [mapOpen, setMapOpen] = useMapOpen();
@@ -696,6 +699,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       to,
       kind,
       status,
+      // The arrow leaving its start says the rest; a use case's first step is taught once.
+      prompt: !from || (drawn.length === 0 && !to) ? status : undefined,
       first: drawn.length === 0,
       reply: waiting
         ? {
@@ -759,7 +764,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       marked={pick ? [pick.from, pick.to].filter((id): id is string => !!id) : []}
       focus={stepless ? [] : shownLanes}
       onPick={pick ? (id) => (live ? draftLane(id) : onPick(nextPick(pick, id))) : undefined}
-      hint={pick ? (!pick.from ? 'Click where it starts' : live && pick.to ? 'Type the label, then Enter adds the step' : 'Click where it goes') : undefined}
+      hint={pick && !live ? (!pick.from ? 'Click where it starts' : 'Click where it goes') : undefined}
     />
   );
 
@@ -851,6 +856,42 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     </button>
   );
 
+  /**
+   * Backs out one level (Escape), or of everything (a click on empty paper): a label being edited, the draft, the
+   * details card, the selection. True when there was something to back out of.
+   */
+  const backOut = (all: boolean) => {
+    const levels = [
+      editingLabel && (() => setLabelEdit(null)),
+      (draft || pick) &&
+        (() => {
+          setDraft(null);
+          onPick(null);
+        }),
+      detailsOpen && (() => setDetailsOf(null)),
+      followed.length > 0 && clearSelection,
+    ].filter((level): level is () => void => !!level);
+    if (!levels.length) return false;
+    for (const level of all ? levels : levels.slice(0, 1)) level();
+    setFocusKey((k) => k + 1);
+    return true;
+  };
+  // Escape with the focus lost to the page (the control that had it went away) still backs out.
+  const backOutRef = useRef(backOut);
+  useEffect(() => {
+    backOutRef.current = backOut;
+  });
+  useEffect(() => {
+    if (!pane) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && (e.target === document.body || e.target === document.documentElement) && backOutRef.current(false)) e.preventDefault();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pane]);
+  /** Where the last press in the view went down: a click that ends far from it was a drag. */
+  const downAt = useRef<{ x: number; y: number }>(undefined);
+
   if (pane)
     return (
       <section
@@ -859,7 +900,21 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         tabIndex={-1}
         data-flows-focus
         className="@container flex h-full min-h-0 flex-col bg-surface text-ink outline-hidden"
+        onPointerDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })}
+        onClick={(e) => {
+          // A click on the diagram's empty paper (not a drag that ended there) backs out of what is going on.
+          const at = downAt.current;
+          if (!at || Math.hypot(e.clientX - at.x, e.clientY - at.y) > 4) return;
+          const target = e.target as Element;
+          if (!target.closest('[data-flows-scroller]') || target.closest(INTERACTIVE)) return;
+          backOut(true);
+        }}
         onKeyDown={(e) => {
+          // Escape that nothing inside took backs out one level, wherever the focus is in the view.
+          if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('[role="menu"], [role="dialog"]') && backOut(false)) {
+            e.preventDefault();
+            return;
+          }
           // M opens or collapses the map, N starts a step at the end, from anywhere in the view but a field or a control with letter keys of its own.
           const key = e.key.toLowerCase();
           if (e.defaultPrevented || (key !== 'm' && key !== 'n') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;

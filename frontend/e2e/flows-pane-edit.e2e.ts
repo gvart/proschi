@@ -57,8 +57,8 @@ const option = (page: Page, n: number) => sequence(page).getByRole('option', { n
 const draft = (page: Page) => flows(page).locator('[data-draft]');
 /** Its band, which takes the clicks and keys that pick a lane. */
 const draftBand = (page: Page) => draft(page).locator('[data-draft-band]');
-/** Its hint, saying what to pick next. */
-const draftStatus = (page: Page) => draft(page).locator('[data-draft-status]');
+/** Its band again, named for what to pick next. */
+const draftStatus = draftBand;
 /** Its label's field, on the arrow once both ends are known. */
 const draftField = (page: Page, name: 'Operation' | 'Answer' | RegExp = /^(Operation|Answer|Event|Label)/) => draft(page).locator('[data-draft-field]').getByRole('combobox', { name });
 /** The toolbar over the selected step (or steps). */
@@ -88,7 +88,7 @@ test.describe('editing on the Flows view', () => {
     await openPane(page);
     await (await insertPoint(page, 'Add a step before step 2')).click();
     // It starts where step 1 went; the focus is on its row, which asks where it goes.
-    await expect(draftStatus(page)).toHaveText('From Checkout API. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Checkout API. Click where it goes.');
     await expect(draftBand(page)).toBeFocused();
     await expect(page.getByTestId('flows-news')).toHaveText('New step from Checkout API. Choose where it goes.');
     // A component that has no lane yet: "+ Lane" lists the design's others, and picks it for the draft.
@@ -106,7 +106,7 @@ test.describe('editing on the Flows view', () => {
     await expect.poll(() => editorText(page)).toContain('api -> mail');
     await expect(option(page, 2)).toHaveAccessibleName('2. Checkout API to Email: SEND receipt');
     // The next draft starts where it went, right after it.
-    await expect(draftStatus(page)).toHaveText('Added. Next from Email: click where it goes. Escape to stop.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Email: click where it goes. Escape to stop.');
     await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added.');
     const [added, row] = [(await option(page, 2).boundingBox())!, (await draft(page).boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(added.y + added.height - 2);
@@ -120,7 +120,7 @@ test.describe('editing on the Flows view', () => {
     // With a branch shown on its set's tab, its frame's "Add step" row adds to it; the request waiting for an answer is offered first.
     await flows(page).getByRole('tab', { name: 'Cart expired' }).click();
     await flows(page).getByRole('button', { name: 'Add a step to Cart expired' }).click();
-    await expect(draftStatus(page)).toHaveText('From Orders DB. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Orders DB. Click where it goes.');
     const reply = draft(page).getByRole('button', { name: /^Reply to 5: Orders DB answers Checkout API$/ });
     await expect(reply).toBeVisible();
     // Enter takes it: an answer, back to the caller.
@@ -185,7 +185,7 @@ test.describe('editing on the Flows view', () => {
     await option(page, 1).click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('n');
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
     await expect(flows(page).locator('[data-add-row]')).toHaveCount(0);
     // The arrow keys aim at a lane, Enter takes it; the label, then Enter adds it and the next starts from there.
     await page.keyboard.press('ArrowRight');
@@ -195,7 +195,7 @@ test.describe('editing on the Flows view', () => {
     await page.keyboard.type('GET /orders');
     await page.keyboard.press('Enter');
     await expect.poll(() => useCase(page)).toMatch(/ {2}api --> shopper : 201\n {2}shopper -> api : GET \/orders\n\}$/);
-    await expect(draftStatus(page)).toHaveText('Added. Next from Checkout API: click where it goes. Escape to stop.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Checkout API: click where it goes. Escape to stop.');
     await expect(draftBand(page)).toBeFocused();
     await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
     await page.keyboard.type('SELECT orders');
@@ -218,12 +218,12 @@ test.describe('editing on the Flows view', () => {
     // Shift+N on a selected step: before it, from where the step before it went.
     await option(page, 2).click();
     await page.keyboard.press('Shift+N');
-    await expect(draftStatus(page)).toHaveText('From Checkout API. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Checkout API. Click where it goes.');
     const [row, second] = [(await draft(page).boundingBox())!, (await option(page, 2).boundingBox())!];
     expect(row.y + row.height).toBeLessThanOrEqual(second.y + 2);
     // A click on the start's own lane starts over: it asks where the step starts.
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
-    await expect(draftStatus(page)).toHaveText('Click the component that starts the flow.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Click the component that starts the flow.');
   });
 
   test('"+ Lane" shows a component no step uses yet, dashed; a selected step\'s end dragged onto it goes there', async ({ page }) => {
@@ -541,7 +541,7 @@ test.describe('editing on the Flows view', () => {
     // A par frame's actions: one more step alongside (its "Add alongside" row), then ungroup.
     await option(page, 1).click();
     await flows(page).getByRole('button', { name: 'Add alongside' }).click();
-    await expect(draftStatus(page)).toHaveText('From Order events. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Order events. Click where it goes.');
     // A click on its start starts over: from the API, to the cache.
     await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
@@ -589,7 +589,7 @@ test.describe('editing on the Flows view', () => {
 
     await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
     // From where the last step went; a header lights up under the pointer.
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
     const cache = header('Cart cache');
     const idle = await cache.evaluate((el) => getComputedStyle(el).backgroundColor);
     await cache.hover();
@@ -630,14 +630,13 @@ test.describe('editing on the Flows view', () => {
     await expect(map.locator('[data-map-node]')).toHaveCount(6);
     await expect(map.getByRole('button', { name: 'Orders DB', exact: true })).toHaveCount(0);
     await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
-    await expect(draftStatus(page)).toHaveText('From Shopper. Click where it goes.');
-    // The map keeps its title; what to click is a small hint in it.
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Shopper. Click where it goes.');
+    // The map keeps its title, and no hint: the start lit on it and the arrow in the diagram say what to click.
     await expect(map.getByRole('heading')).toHaveText('Architecture');
-    await expect(map.locator('[data-map-hint]')).toHaveText('Click where it goes');
+    await expect(map.locator('[data-map-hint]')).toHaveCount(0);
     await onMap(page, 'Email').click();
     await expect(draftField(page)).toBeFocused();
-    // Both ends picked: the hint says what is next, as the arrow's prompt does.
-    await expect(map.locator('[data-map-hint]')).toHaveText('Type the label, then Enter adds the step');
+    await expect(map.locator('[data-map-hint]')).toHaveCount(0);
     // Not connected: the map draws the way it would go, dashed.
     await expect(map.locator('[data-map-missing]')).toHaveCount(1);
     // Another component: it goes there instead.
@@ -799,7 +798,7 @@ test.describe('the first step and the scenarios the problem asks for', () => {
   test("the prompt of the first step never takes a click meant for the lane under it", async ({ page }) => {
     await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n}\n'));
     const prompt = draft(page).locator('[data-draft-prompt]');
-    await expect(draftStatus(page)).toHaveText('Shopper starts. Click what it calls.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: Shopper starts. Click what it calls.');
     // One thing to do: no Add scenario before the first step.
     await expect(flows(page).getByRole('button', { name: 'Add scenario', exact: true })).toHaveCount(0);
     const [box, lane] = [(await prompt.boundingBox())!, (await flows(page).locator('[data-lifeline="api"]').boundingBox())!];
@@ -938,33 +937,19 @@ test.describe('the Flows view, polished', () => {
   });
 
   for (const width of [1024, 1440]) {
-    test(`at ${width}px the prompt of a step being added is at its arrow, inside its band, which is as tall as what it holds`, async ({ page }) => {
+    test(`at ${width}px a chained step's band holds its arrow and the reply offered, with no prompt: the arrow says where it starts`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openPane(page);
-      // The longest prompt: a step added, the next chained from where it went.
       await (await insertPoint(page, 'Add a step before step 2')).click();
       await flows(page).getByRole('button', { name: 'Pick Order events' }).click();
       await page.keyboard.type('PUBLISH CheckoutStarted');
       await page.keyboard.press('Enter');
-      await expect(draftStatus(page)).toHaveText('Added. Next from Order events: click where it goes. Escape to stop.');
-      const prompt = draft(page).locator('[data-draft-prompt]');
-      const [band, box] = [(await draft(page).boundingBox())!, (await prompt.boundingBox())!];
-      // What is under the arrow: the prompt, and the reply offered under it.
-      const column = (await prompt.locator('xpath=..').boundingBox())!;
-      // Inside the band, every side.
-      expect(box.x).toBeGreaterThanOrEqual(band.x);
-      expect(box.x + box.width).toBeLessThanOrEqual(band.x + band.width + 0.5);
-      expect(box.y).toBeGreaterThanOrEqual(band.y);
-      expect(box.y + box.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
-      // Its text wraps rather than overflows, and is legible (14px at least).
-      expect(await prompt.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      expect(await draftStatus(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+      await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Order events: click where it goes. Escape to stop.');
+      await expect(draft(page).locator('[data-draft-prompt]')).toHaveCount(0);
+      const [band, body] = [(await draft(page).boundingBox())!, (await draft(page).locator('[data-draft-body]').boundingBox())!];
       // The band ends a little under its content, no more.
-      expect(column.y + column.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
-      expect(band.y + band.height - (column.y + column.height)).toBeLessThanOrEqual(16);
-      // By its arrow: its left near the lane the arrow starts from.
-      const lane = (await flows(page).locator('[data-lifeline="events"]').boundingBox())!;
-      expect(Math.abs(box.x - (lane.x + lane.width / 2))).toBeLessThanOrEqual(width === 1024 ? 300 : 40);
+      expect(body.y + body.height).toBeLessThanOrEqual(band.y + band.height + 0.5);
+      expect(band.y + band.height - (body.y + body.height)).toBeLessThanOrEqual(16);
     });
   }
 
@@ -1024,7 +1009,7 @@ test.describe('the Flows view, polished', () => {
     await openPane(page);
     // After step 2, before the set of scenarios.
     await (await insertPoint(page, 'Add a step after step 2')).click();
-    await expect(draftStatus(page)).toHaveText('From Cart cache. Click where it goes.');
+    await expect(draftStatus(page)).toHaveAccessibleName('New step: From Cart cache. Click where it goes.');
     await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
     await expect(draftField(page, 'Answer')).toBeFocused();
     await page.keyboard.type('hit');
@@ -1135,4 +1120,41 @@ test('a group made on the view is in the code editor\'s history: Code mode undoe
   await codeEditor(page).click();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => useCase(page)).toBe(original);
+});
+
+test.describe('backing out', () => {
+  /** A click on the diagram's empty paper, under the flow. */
+  const clickPaper = async (page: Page) => {
+    const box = (await surface(page).boundingBox())!;
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+  };
+
+  test('Escape backs out one level wherever the focus is in the view, and a click on empty paper backs out of all', async ({ page }) => {
+    await openPane(page);
+    // A draft, the focus then taken to the paper: Escape still ends it.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await expect(draft(page)).toHaveCount(1);
+    await flows(page).getByRole('heading', { name: 'Architecture' }).click();
+    await page.keyboard.press('Escape');
+    await expect(draft(page)).toHaveCount(0);
+
+    // A step selected with its details open, the focus on the map: Escape closes the card, then lets go of the step.
+    await option(page, 2).click();
+    await toolbar(page).getByRole('button', { name: 'Headers, payload and fan-out' }).click();
+    await expect(flows(page).locator('[data-card]')).toHaveCount(1);
+    await page.getByTestId('flows-map').getByRole('heading').click();
+    await page.keyboard.press('Escape');
+    await expect(flows(page).locator('[data-card]')).toHaveCount(0);
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(0);
+
+    // A click on the paper ends a draft, and lets go of a selection.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await clickPaper(page);
+    await expect(draft(page)).toHaveCount(0);
+    await option(page, 1).click();
+    await clickPaper(page);
+    await expect(sequence(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  });
 });

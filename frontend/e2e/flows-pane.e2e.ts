@@ -292,7 +292,7 @@ test.describe('the Flows view', () => {
     await name.press('Enter');
     await expect(picker).toHaveText(/Try it/);
     const draft = view.locator('[data-draft]');
-    await expect(draft.locator('[data-draft-status]')).toHaveText(/^Visitor starts\./);
+    await expect(draft.locator('[data-draft-band]')).toHaveAccessibleName(/^New step: Visitor starts\./);
     await map(page).getByRole('button', { name: 'Shortener API', exact: true }).click();
     await draft.getByRole('combobox', { name: 'Operation' }).fill('GET /abc');
     await page.keyboard.press('Enter');

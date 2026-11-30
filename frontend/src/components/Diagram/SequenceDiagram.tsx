@@ -41,8 +41,10 @@ export interface DraftView {
   from?: string;
   to?: string;
   kind: StepKind;
-  /** What to do next, at the arrow. */
+  /** What to do next: the band's accessible name. */
   status: string;
+  /** Shown under the arrow only where the arrow alone doesn't say it (no start yet, a use case's first step). */
+  prompt?: string;
   /** The use case's first step: the prompt is larger, with how to pick. */
   first?: boolean;
   /** The label's field on the arrow, once both ends are known. */
@@ -125,8 +127,8 @@ const LINE_DY = 8;
 const HEADER = 52;
 /** The room "+ Lane" takes after the last lane. */
 const ADDER_W = 96;
-/** A draft's row at its least: the arrow, and the prompt under it. */
-const DRAFT_H = SEQ.row + 30;
+/** A draft's row at its least: the arrow. */
+const DRAFT_H = SEQ.row + 4;
 /** What is under a selected step keeps this far from the row boundaries (and their "+"s) above and below it. */
 const UNDER_GAP = 12;
 /** A set's strip grows by this for the problem's names under a branch being named, until their row is measured. */
@@ -908,7 +910,7 @@ export default function SequenceDiagram({
               className={`absolute inset-0 rounded-sm border border-dashed border-pop-pink/45 bg-pop-pink/[0.05] outline-hidden focus-visible:ring-2 focus-visible:ring-pop-pink ${choosing ? 'cursor-crosshair' : ''}`}
             />
             {/* What it shows, in one column measured for the room its row takes: the field (and its warnings), the prompt, the kind or a reply. */}
-            <div ref={draftBodyRef} className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-1.5 pb-1">
+            <div ref={draftBodyRef} data-draft-body className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-start gap-1.5 pb-1">
               {draft.field && fromX !== undefined && toX !== undefined ? (
                 <div data-draft-field className="pointer-events-auto pt-px" style={{ marginLeft: Math.min(fromX, toX) + 6, width: Math.max(260, Math.abs(toX - fromX) - 12), minHeight: SEQ.row - 4 }}>
                   {draft.field}
@@ -917,15 +919,15 @@ export default function SequenceDiagram({
                 <div aria-hidden="true" style={{ height: SEQ.row - 4 }} />
               )}
             <div className="flex flex-col items-start gap-1.5" style={{ marginLeft: promptLeft, maxWidth: layout.width - promptLeft - 8 }}>
-              <div data-draft-prompt className={`flex max-w-full items-start gap-2 rounded-sm border-bw-1 border-pop-pink bg-surface px-2.5 py-1 text-ink shadow-brutal-sm ${draft.first ? 'text-base' : 'text-sm'}`}>
-                <span aria-hidden="true" className={`shrink-0 rounded-full bg-pop-pink ${draft.first ? 'mt-2 h-2.5 w-2.5' : 'mt-1.5 h-2 w-2'}`} />
-                <div className="min-w-0">
-                  <p data-draft-status className={draft.first ? 'font-bold' : 'font-semibold'}>
-                    {draft.status}
-                  </p>
-                  {draft.first && choosing && <p className="text-xs font-medium text-muted">Click its lane, or aim with ← → and press Enter.</p>}
+              {draft.prompt && (
+                <div data-draft-prompt className={`flex max-w-full items-start gap-2 rounded-sm border-bw-1 border-pop-pink bg-surface px-2.5 py-1 text-ink shadow-brutal-sm ${draft.first ? 'text-base' : 'text-sm'}`}>
+                  <span aria-hidden="true" className={`shrink-0 rounded-full bg-pop-pink ${draft.first ? 'mt-2 h-2.5 w-2.5' : 'mt-1.5 h-2 w-2'}`} />
+                  <div className="min-w-0">
+                    <p className={draft.first ? 'font-bold' : 'font-semibold'}>{draft.prompt}</p>
+                    {draft.first && choosing && <p className="text-xs font-medium text-muted">Click its lane, or aim with ← → and press Enter.</p>}
+                  </div>
                 </div>
-              </div>
+              )}
               {draft.reply && !draft.to && (
                 <button
                   type="button"
