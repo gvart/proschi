@@ -1,0 +1,28 @@
+frontend/e2e/flows-pane-edit.e2e.ts
+  s_19d03feec03a4e::t_4cb2dfaefaa801 425,427
+  s_19d03feec03a4e::t_96865af0e1e20d 428
+  s_19d03feec03a4e::t_0e770e77b3c198 407-410,1269-1276
+  s_19d03feec03a4e::t_af78430284f600 1277
+frontend/src/components/Diagram/FlowsPanel.tsx
+  s_19d03feec03a4e::t_978fb64e8eb2d4 1090,1101-1105
+  s_19d03feec03a4e::t_2a99aae437e34e 276,278-279,281-285,287-294,299-303,353-357
+  s_19d03feec03a4e::t_df74637dfaa49c 371,749-750
+  s_19d03feec03a4e::t_4defd2e04055a8 277,280,286
+  s_19d03feec03a4e::t_2831acbb19d17b 550-565
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "19be0146a93c513932c99e6fa3dd2c15cd8f532e",
+  "prompts": {},
+  "sessions": {
+    "s_19d03feec03a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "700199a6-b14f-47df-9eca-3d6d47964dfe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
