@@ -1082,11 +1082,18 @@ function NameField({ label, value, placeholder, onDone }: { label: string; value
     // Closed by the keys, the focus goes back to the strip's tab shown (else the page would have it).
     const strip = keys ? ref.current?.closest<HTMLElement>('[data-frame-title]') : null;
     onDone(name);
-    if (strip)
-      requestAnimationFrame(() => {
-        if (document.activeElement && document.activeElement !== document.body) return;
-        (strip.isConnected ? strip : document).querySelector<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"][aria-selected="true"]`)?.focus({ preventScroll: true });
-      });
+    // (The tab named as given, once drawn with it; else the one shown.)
+    if (strip) {
+      const tab = (tries: number) =>
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          const tabs = [...document.querySelectorAll<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"]`)];
+          const named = name ? tabs.find((t) => t.textContent?.trim() === name) : undefined;
+          if (name && !named && tries > 0) return tab(tries - 1);
+          (named ?? tabs.find((t) => t.getAttribute('aria-selected') === 'true'))?.focus({ preventScroll: true });
+        });
+      tab(5);
+    }
   };
   return (
     <input
@@ -1144,7 +1151,7 @@ function ScenarioStrip({ frame, tabs, onChips, className }: { frame: FrameBox; t
     return () => observer.disconnect();
   }, [chipsShown, onChips]);
   return (
-    <div data-frame-title="scenario" data-set={set} className={`absolute z-20 flex flex-col items-start ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
+    <div data-frame-title="scenario" data-set={set} className={`absolute z-20 flex flex-col items-start has-[[role=menu]]:z-40 ${className}`} style={{ left: frame.x + 1, top: frame.y + 1, maxWidth: frame.width - 2 }}>
       <div className="flex max-w-full items-center gap-1 whitespace-nowrap rounded-br-sm border-b border-r border-dashed border-ink/50 bg-pop-yellow/30 py-0.5 pl-1.5 pr-0.5">
         <span className={`mr-0.5 ${eyebrow} !text-ink/75`}>Scenarios</span>
         <div role="tablist" aria-label="Scenarios" className="flex min-w-0 items-center gap-1">

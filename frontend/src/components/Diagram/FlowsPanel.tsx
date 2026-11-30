@@ -597,8 +597,21 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     const result = setStep(text, chosen.line, step, diagram);
     // Only ends and kinds pair a reply with its call (the words never do): a label or details edit rebinds nothing.
     const other = result.source !== undefined && (moved || step.kind !== chosen.kind) ? rebound(result.source) : undefined;
+    // The replies that followed it still answer it? (A call between the same two after it would take one.) The edit
+    // is in place, so lines move only by the connections it added above the use case.
+    const shift = result.source !== undefined ? result.source.split('\n').length - source.split('\n').length : 0;
+    const taken =
+      replies.length && result.source !== undefined
+        ? (() => {
+            const lines = result.source.split('\n');
+            const all = (caseIn(result.source)?.scenarios ?? []).flatMap((sc) => sc.steps);
+            const strayed = replies.find((r) => !all.some((st) => st.loc.line === chosen.line + shift && st.responseLoc?.line === r.line + shift));
+            const now = strayed && all.find((st) => st.responseLoc?.line === strayed.line + shift);
+            return strayed && `${strayed.label || 'its reply'} ${now ? `now answers ${lines[now.loc.line - 1]?.split(' : ').slice(1).join(' : ') || 'another call'}` : 'no longer answers a request'}`;
+          })()
+        : undefined;
     const ok = commit(result, (after) => samePlaces(steps, after, [chosen]), focus);
-    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'replies too' : 'reply too'), !replies.length && other, links(step) && (moved || step.kind !== chosen.kind) && `new link ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
+    const said = [done.replace(/\.$/, ''), replies.length && !taken && (replies.length > 1 ? 'replies too' : 'reply too'), taken || (!replies.length && other), links(step) && (moved || step.kind !== chosen.kind) && `new link ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
     if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);
     else if (ok) setNews(done);
     return ok;
@@ -923,6 +936,8 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (!apply(result)) return undefined;
     const after = outlineOf(result.source!, current);
     const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
+    // While chaining nothing is selected; an undo back to this text selects the step it added.
+    if (added) selectedAt.current.set(result.source!, [added.line]);
     if (links(step)) notify(`Step ${live.index + 1} added · new link ${name(step.from)} → ${name(step.to)}`, true);
     else setNews(`Step ${live.index + 1} added.`);
     return added ?? null;
@@ -968,6 +983,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         <button
           type="button"
           id={selectId}
+          data-usecase-name
           onClick={() => setRenaming(true)}
           aria-label={`Rename the use case ${current}`}
           title="Rename this use case"
@@ -1603,7 +1619,7 @@ function RenameField({ label, value, focusBack, onRename, onCancel }: { label: s
     const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
     requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
-      (document.getElementById(focusBack) ?? region)?.focus({ preventScroll: true });
+      (document.getElementById(focusBack) ?? document.querySelector<HTMLElement>('[data-usecase-name]') ?? region ?? document.querySelector<HTMLElement>('[data-flows-focus]'))?.focus({ preventScroll: true });
     });
   };
   return (

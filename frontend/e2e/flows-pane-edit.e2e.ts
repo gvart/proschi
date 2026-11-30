@@ -1475,4 +1475,35 @@ test.describe('backing out', () => {
     await page.keyboard.press('Escape');
     await expect(strip.getByRole('tab', { selected: true })).toBeFocused();
   });
+
+  test('undoing the second step of a chain selects the first; a rename by Enter focuses the tab it named', async ({ page }) => {
+    await openPane(page);
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('ONE');
+    await page.keyboard.press('Enter');
+    await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
+    await page.keyboard.type('TWO');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('TWO');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('TWO');
+    await expect(sequence(page).getByRole('option', { name: /ONE/ })).toHaveAttribute('aria-selected', 'true');
+
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    await strip.getByRole('tab', { selected: true }).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Warm');
+    await page.keyboard.press('Enter');
+    await expect(strip.getByRole('tab', { name: 'Warm' })).toBeFocused();
+  });
+
+  test("a reply that followed its request but answers another call between them says so", async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> db : PEEK\n  shopper ->> api : POKE\n  db --> shopper : rows\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(() => useCase(page)).toContain('  shopper -> api : PEEK\n');
+    await expect(page.getByTestId('flows-toast')).toContainText('rows now answers POKE');
+  });
 });
