@@ -467,9 +467,13 @@ export default function SequenceDiagram({
       onClear();
       return;
     }
+    // From the selected step; with none (Escape let it go), Up or Down selects the one the focus is on.
+    const focusedAt = primary === undefined ? shown.findIndex((s) => s.line === Number((e.target as Element).getAttribute('data-line'))) : -1;
     const at = shown.findIndex((s) => s.line === primary);
     const next =
-      e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : e.key === 'ArrowUp' ? Math.max(0, at === -1 ? 0 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? shown.length - 1 : undefined;
+      focusedAt >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+        ? focusedAt
+        : e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : e.key === 'ArrowUp' ? Math.max(0, at === -1 ? 0 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? shown.length - 1 : undefined;
     if (next === undefined) return;
     e.preventDefault();
     const range = e.shiftKey && primary !== undefined;
@@ -1071,13 +1075,22 @@ const slotKey = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : 'na
 function NameField({ label, value, placeholder, onDone }: { label: string; value: string; placeholder?: string; onDone: (value: string | undefined) => void }) {
   const [text, setText] = useState(value);
   const done = useRef(false);
-  const finish = (name: string | undefined) => {
+  const ref = useRef<HTMLInputElement>(null);
+  const finish = (name: string | undefined, keys = false) => {
     if (done.current) return;
     done.current = true;
+    // Closed by the keys, the focus goes back to the strip's tab shown (else the page would have it).
+    const strip = keys ? ref.current?.closest<HTMLElement>('[data-frame-title]') : null;
     onDone(name);
+    if (strip)
+      requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        (strip.isConnected ? strip : document).querySelector<HTMLElement>(`[data-set="${strip.dataset.set}"] [role="tab"][aria-selected="true"]`)?.focus({ preventScroll: true });
+      });
   };
   return (
     <input
+      ref={ref}
       autoFocus
       aria-label={label}
       value={text}
@@ -1088,10 +1101,10 @@ function NameField({ label, value, placeholder, onDone }: { label: string; value
         e.stopPropagation();
         if (e.key === 'Enter') {
           e.preventDefault();
-          finish(text.trim() || undefined);
+          finish(text.trim() || undefined, true);
         } else if (e.key === 'Escape') {
           e.preventDefault();
-          finish(undefined);
+          finish(undefined, true);
         }
       }}
       onBlur={(e) => {

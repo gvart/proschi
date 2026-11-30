@@ -524,7 +524,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const picker = naming ? (
     <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline={pane} />
   ) : renaming && current ? (
-    <RenameField label={`Rename the use case ${current}`} value={current} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+    <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
   ) : pane ? (
     <div className="flex min-w-0 items-center gap-1.5">
       <label htmlFor={selectId} className={`${eyebrow} mr-0.5 shrink-0 @max-5xl:sr-only`}>
@@ -598,7 +598,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     // Only ends and kinds pair a reply with its call (the words never do): a label or details edit rebinds nothing.
     const other = result.source !== undefined && (moved || step.kind !== chosen.kind) ? rebound(result.source) : undefined;
     const ok = commit(result, (after) => samePlaces(steps, after, [chosen]), focus);
-    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'its replies too' : 'its reply too'), !replies.length && other, links(step) && (moved || step.kind !== chosen.kind) && `connected ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
+    const said = [done.replace(/\.$/, ''), replies.length && (replies.length > 1 ? 'replies too' : 'reply too'), !replies.length && other, links(step) && (moved || step.kind !== chosen.kind) && `new link ${name(step.from)} → ${name(step.to)}`].filter(Boolean);
     if (ok && said.length > 1) notify(said.join(' · '), true, [chosen.line]);
     else if (ok) setNews(done);
     return ok;
@@ -923,7 +923,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     if (!apply(result)) return undefined;
     const after = outlineOf(result.source!, current);
     const added = insertedStep(steps, after ? allSteps(after.items) : [], live.slot);
-    if (links(step)) notify(`Step ${live.index + 1} added · connected ${name(step.from)} → ${name(step.to)}`, true);
+    if (links(step)) notify(`Step ${live.index + 1} added · new link ${name(step.from)} → ${name(step.to)}`, true);
     else setNews(`Step ${live.index + 1} added.`);
     return added ?? null;
   };
@@ -962,7 +962,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     naming ? (
       <NewUseCase onAdd={newUseCase} onCancel={stopNaming} inline />
     ) : renaming && current ? (
-      <RenameField label={`Rename the use case ${current}`} value={current} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
+      <RenameField label={`Rename the use case ${current}`} value={current} focusBack={selectId} onRename={(next) => apply(renameUseCase(source, current, next)) && (setRenaming(false), true)} onCancel={() => setRenaming(false)} />
     ) : current ? (
       <div className="flex min-w-0 items-center gap-0.5">
         <button
@@ -1050,12 +1050,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
    * details card, the selection. True when there was something to back out of.
    */
   // (After the effect above that reads it: an undo's text is looked up before this one marks it.)
+  // (Not while a draft is open: its text keeps the selection it had when the draft started, which an undo brings back.)
   useEffect(() => {
+    if (draft) return;
     const at = selectedAt.current;
     at.delete(source);
     at.set(source, followed.map((s) => s.line));
     if (at.size > 200) at.delete(at.keys().next().value!);
-  }, [source, followed]);
+  }, [source, followed, draft]);
   /**
    * Undo and redo, from the keys, the bar's buttons or the toast: the toast goes (it told of the change being undone),
    * the news says what was undone, a draft chained from a step that may be gone stops, and the steps selected back
@@ -1180,7 +1182,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 onFocus={() => setToastHeld(true)}
                 onBlur={() => setToastHeld(false)}
                 className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-sm border-bw-1 border-ink bg-ink py-1.5 pl-3 pr-1.5 text-sm font-semibold text-paper shadow-brutal-sm">
-                <span className="line-clamp-2 min-w-0 text-[13px] leading-tight" title={toast.text}>
+                <span className="line-clamp-3 min-w-0 text-[13px] leading-tight" title={toast.text}>
                   {toast.text}
                 </span>
                 {toast.undo && onUndo && (
@@ -1593,14 +1595,24 @@ function LaneAdder({ options, onAdd, onNew }: { options: Diagram['nodes']; onAdd
 
 /** Where the next step starts: where the last one went. */
 /** A name edited in place: Enter renames, Escape keeps it. */
-function RenameField({ label, value, onRename, onCancel }: { label: string; value: string; onRename: (name: string) => boolean; onCancel: () => void }) {
+function RenameField({ label, value, focusBack, onRename, onCancel }: { label: string; value: string; focusBack: string; onRename: (name: string) => boolean; onCancel: () => void }) {
   const [text, setText] = useState(value);
+  const ref = useRef<HTMLFormElement>(null);
+  // Closed by the keys, the focus goes back to what was renamed (`focusBack`, by its id), not to the page.
+  const back = () => {
+    const region = ref.current?.closest<HTMLElement>('[data-flows-focus]');
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      (document.getElementById(focusBack) ?? region)?.focus({ preventScroll: true });
+    });
+  };
   return (
     <form
+      ref={ref}
       className="flex min-w-0 flex-1 gap-1"
       onSubmit={(e) => {
         e.preventDefault();
-        onRename(text);
+        if (onRename(text)) back();
       }}
     >
       <input
@@ -1613,6 +1625,7 @@ function RenameField({ label, value, onRename, onCancel }: { label: string; valu
           if (e.key !== 'Escape') return;
           e.preventDefault();
           e.stopPropagation();
+          back();
           onCancel();
         }}
         autoComplete="off"

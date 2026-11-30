@@ -108,7 +108,7 @@ test.describe('editing on the Flows view', () => {
     // The next draft starts where it went, right after it.
     await expect(draftStatus(page)).toHaveAccessibleName('New step: Added. Next from Email: click where it goes. Escape to stop.');
     // Not connected on the architecture: adding it connected them, and the toast says so, with an Undo.
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added · connected Checkout API → Email');
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 added · new link Checkout API → Email');
     await expect(page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' })).toBeVisible();
     const [added, row] = [(await option(page, 2).boundingBox())!, (await draft(page).boundingBox())!];
     expect(row.y).toBeGreaterThanOrEqual(added.y + added.height - 2);
@@ -407,7 +407,7 @@ test.describe('editing on the Flows view', () => {
     await expect.poll(() => useCase(page)).toContain('  api -> db : GET cart\n');
     await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
     // Its replies (one in each scenario) come back from there too, so they still answer it; the toast says so.
-    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB · its replies too');
+    await expect(page.getByTestId('flows-news')).toHaveText('Step 2 now goes to Orders DB · replies too');
     expect(await useCase(page)).toContain('    db --> api : cart\n');
     expect(await useCase(page)).toContain('    db --> api : nil\n');
     await expect
@@ -1441,5 +1441,38 @@ test.describe('backing out', () => {
     await page.keyboard.type('Nope');
     await page.keyboard.press('Escape');
     await expect.poll(() => useCase(page)).toContain('alt "Try again"');
+  });
+
+  test('undoing a chained step selects the step it came from; arrows after Escape go on from the focused step', async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 1).getAttribute('aria-label');
+    await option(page, 1).click();
+    await page.keyboard.press('Shift+N');
+    await expect(draft(page)).toHaveCount(1);
+    await flows(page).getByRole('button', { name: 'Pick Orders DB' }).click();
+    await page.keyboard.type('PING');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => useCase(page)).toContain('PING');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('PING');
+    await expect(sequence(page).getByRole('option', { name: name! })).toHaveAttribute('aria-selected', 'true');
+
+    await option(page, 3).click();
+    await page.keyboard.press('Escape');
+    await expect(option(page, 3)).toHaveAttribute('aria-selected', 'false');
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 3)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowDown');
+    await expect(option(page, 4)).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a rename closed by the keys gives the focus back to the tab', async ({ page }) => {
+    await openPane(page);
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const tab = strip.getByRole('tab', { selected: true });
+    await tab.focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Escape');
+    await expect(strip.getByRole('tab', { selected: true })).toBeFocused();
   });
 });
