@@ -1,0 +1,35 @@
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_19d03feec03a4e::t_f128aa1c9c350d 337
+frontend/src/components/Playground/DiagramView.tsx
+  s_19d03feec03a4e::t_f128aa1c9c350d 764
+frontend/src/components/Diagram/SequenceDiagram.tsx
+  s_19d03feec03a4e::t_668d0a87e6ed15 562-564
+  s_19d03feec03a4e::t_f128aa1c9c350d 178-179,183,915
+frontend/e2e/flows-pane-edit.e2e.ts
+  s_19d03feec03a4e::t_668d0a87e6ed15 207,211,214
+  s_19d03feec03a4e::t_2032a90743ed10 1320-1360
+  s_19d03feec03a4e::t_8daa1dc16005d9 218-219
+frontend/src/components/Diagram/sequenceLayout.ts
+  s_19d03feec03a4e::t_8daa1dc16005d9 110-116
+frontend/src/components/Diagram/FlowsPanel.tsx
+  s_19d03feec03a4e::t_e22bedf3219887 1067-1072,1074-1079,1082-1085,1087,1090,1095-1096,1122
+  s_19d03feec03a4e::t_f128aa1c9c350d 182,217-223,313,861,1057
+  s_19d03feec03a4e::t_8daa1dc16005d9 35,1080-1081
+  s_19d03feec03a4e::t_58f7a78a3eaa67 1073
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d7d06566d3bd51b72e2b0f35e26772cf8ecc5fb4",
+  "prompts": {},
+  "sessions": {
+    "s_19d03feec03a4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "700199a6-b14f-47df-9eca-3d6d47964dfe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
