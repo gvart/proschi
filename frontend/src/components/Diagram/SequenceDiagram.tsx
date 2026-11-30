@@ -552,6 +552,12 @@ export default function SequenceDiagram({
       draft.onCancel();
       return;
     }
+    // R takes the reply it offers, as R adds a selected request's.
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && draft.reply && !draft.to) {
+      e.preventDefault();
+      draft.reply.onTake();
+      return;
+    }
     const choices = layout.lanes.filter((l) => l.id !== draft.from);
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -1031,7 +1037,7 @@ export default function SequenceDiagram({
                   type="button"
                   data-draft-control
                   onClick={draft.reply.onTake}
-                  title="Add the answer (Enter)"
+                  title="Add the answer (R, or Enter with no lane aimed at)"
                   className="pointer-events-auto inline-flex items-center gap-1 rounded-sm border-bw-1 border-ink bg-surface px-1.5 py-0.5 text-xs font-semibold shadow-brutal-sm hover:bg-pop-yellow/40"
                 >
                   <CornerDownLeft size={12} aria-hidden="true" />
@@ -1058,9 +1064,18 @@ const ALT_KEY = MOD_KEY === '⌘' ? '⌥' : 'Alt';
 
 const slotKey = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : 'name' in slot ? slot.name : ''}`;
 
-/** A small field for a branch's name, in its tab: Enter gives it, Escape (or leaving it empty) takes it back. */
+/**
+ * A small field for a branch's name, in its tab: Enter or a click away gives it (as a step's label), Escape (or
+ * leaving it empty, or as it was) takes it back.
+ */
 function NameField({ label, value, placeholder, onDone }: { label: string; value: string; placeholder?: string; onDone: (value: string | undefined) => void }) {
   const [text, setText] = useState(value);
+  const done = useRef(false);
+  const finish = (name: string | undefined) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(name);
+  };
   return (
     <input
       autoFocus
@@ -1073,13 +1088,18 @@ function NameField({ label, value, placeholder, onDone }: { label: string; value
         e.stopPropagation();
         if (e.key === 'Enter') {
           e.preventDefault();
-          onDone(text.trim() || undefined);
+          finish(text.trim() || undefined);
         } else if (e.key === 'Escape') {
           e.preventDefault();
-          onDone(undefined);
+          finish(undefined);
         }
       }}
-      onBlur={() => (value ? onDone(undefined) : !text.trim() && onDone(undefined))}
+      onBlur={(e) => {
+        // To a control of its own strip (a scenario of the problem's to pick): that decides.
+        if (e.relatedTarget && e.currentTarget.closest('[data-frame-title]')?.contains(e.relatedTarget as Node)) return;
+        const name = text.trim();
+        finish(name && name !== value ? name : undefined);
+      }}
       className="h-6 w-44 shrink-0 rounded-sm border-bw-1 border-ink bg-surface px-1.5 text-xs font-semibold text-ink shadow-brutal-sm outline-hidden focus-visible:ring-2 focus-visible:ring-pop-pink"
     />
   );

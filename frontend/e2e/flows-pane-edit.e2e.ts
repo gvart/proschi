@@ -1420,4 +1420,26 @@ test.describe('backing out', () => {
       })
       .toBe(true);
   });
+
+  test("a scenario's name is given by a click away, a new one's and a rename alike; Escape takes it back", async ({ page }) => {
+    await openPane(page);
+    const box = (await surface(page).boundingBox())!;
+    const strip = flows(page).locator('[data-frame-title="scenario"]');
+    const tabs = () => strip.getByRole('tab').allTextContents();
+    await strip.getByRole('button', { name: /new scenario|add a scenario/i }).first().click();
+    await page.keyboard.type('Retry');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(tabs).toContain('Retry');
+    await expect.poll(() => useCase(page)).toContain('alt "Retry"');
+
+    await strip.getByRole('tab', { name: 'Retry' }).dblclick();
+    await page.keyboard.type('Try again');
+    await page.mouse.click(box.x + 24, box.y + box.height - 24);
+    await expect.poll(() => useCase(page)).toContain('alt "Try again"');
+
+    await strip.getByRole('tab', { name: 'Try again' }).dblclick();
+    await page.keyboard.type('Nope');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => useCase(page)).toContain('alt "Try again"');
+  });
 });

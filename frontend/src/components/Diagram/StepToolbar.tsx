@@ -126,7 +126,7 @@ export default function StepToolbar({ n, kind, onKind, onReply, onEdit, onGroupN
         </>
       )}
       {onGroupNext && (
-        <button type="button" aria-label="Run at the same time as the next step" title="Run at the same time as the next step (or Shift-click steps to pick several)" onClick={onGroupNext} className={button}>
+        <button type="button" aria-label="Run at the same time as the next step" title={`Run at the same time as the next step (${MOD_KEY}+G; or Shift-click steps to pick several)`} onClick={onGroupNext} className={button}>
           <Rows2 size={14} aria-hidden="true" />
         </button>
       )}

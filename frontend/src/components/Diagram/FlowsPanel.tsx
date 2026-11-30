@@ -189,7 +189,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
     if (!toast || toastHeld) return;
-    const timer = setTimeout(() => setToast(undefined), 8000);
+    const timer = setTimeout(() => setToast(undefined), 12000);
     return () => clearTimeout(timer);
   }, [toast, toastHeld]);
   /** The label typed in the draft's field so far. */

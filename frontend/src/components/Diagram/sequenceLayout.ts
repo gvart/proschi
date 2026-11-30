@@ -16,7 +16,7 @@ export type SequenceEntry =
    * A set of alternatives, as the branch chosen in it: its name and line, its steps, what in it is left to the code,
    * the set's place among the use case's sets (the first is 0) and the names of all its branches, its tabs.
    */
-  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[] }
+  | { kind: 'scenario'; name: string; line: number; entries: SequenceEntry[]; other: number; set: number; names: string[]; lanes?: string[] }
   /** A block left to the code. */
   | { kind: 'other'; line: number };
 
@@ -40,7 +40,9 @@ export function sequenceEntries(items: OutlineItem[], choice: BranchChoice = {})
     const chosen = item.branches.find((b) => b.name === choice[set]) ?? item.branches[0];
     // The par blocks are counted in `other` too; only what the outline does not show is left.
     const other = chosen.other - chosen.items.filter((i) => i.kind === 'parallel').length;
-    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name) };
+    // Every branch's lanes: the set's frame spans them all, so its tabs stay put whichever is shown.
+    const lanes = [...new Set(item.branches.flatMap((b) => b.items.flatMap((i) => (i.kind === 'step' ? [i.step] : i.kind === 'parallel' ? i.block.steps : []))).flatMap((st) => [st.from, st.to]))];
+    return { kind: 'scenario', name: chosen.name, line: chosen.line, entries: branchEntries(chosen.items), other, set, names: item.branches.map((b) => b.name), lanes };
   });
 }
 
@@ -481,7 +483,8 @@ function laidOut(entries: SequenceEntry[], laneIds: string[], names: (id: string
             const inner = place(e.entries, level + 1);
             if (e.entries.length === 0 && e.other === 0) note('empty', e.line, level + 1);
             if (e.other > 0) note('other', e.line, level + 1);
-            return inner;
+            const xs = (e.lanes ?? []).filter((id) => index.has(id)).map(laneX);
+            return xs.length ? { lo: Math.min(inner.lo, ...xs), hi: Math.max(inner.hi, ...xs) } : inner;
           },
           { set: e.set, names: e.names, chosen: e.name },
         );
