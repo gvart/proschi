@@ -1275,4 +1275,44 @@ test.describe('backing out', () => {
     await page.getByTestId('flows-toast').getByRole('button', { name: 'Undo' }).click();
     await expect.poll(() => useCase(page)).toContain('  api --> shopper : 201\n  shopper -> api : GET /status\n');
   });
+
+  test('Cmd+Z does what the toast\'s Undo does: the step it restores selected and focused, a chained draft stopped, the news said', async ({ page }) => {
+    await openPane(page);
+    const name = await option(page, 3).getAttribute('aria-label');
+    await option(page, 3).click();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('ControlOrMeta+z');
+    const restored = sequence(page).getByRole('option', { name: name! });
+    await expect(restored).toHaveAttribute('aria-selected', 'true');
+    await expect(restored).toBeFocused();
+    await expect(page.getByTestId('flows-toast')).toHaveCount(0);
+    await expect(page.getByTestId('flows-news')).toContainText('Undone');
+
+    // A step added, its next draft chained: Cmd+Z takes the step and stops the draft.
+    await flows(page).getByRole('button', { name: 'Add step', exact: true }).click();
+    await flows(page).getByRole('button', { name: 'Pick Checkout API' }).click();
+    await page.keyboard.type('GET once');
+    await page.keyboard.press('Enter');
+    await expect(draft(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => useCase(page)).not.toContain('GET once');
+    await expect(draft(page)).toHaveCount(0);
+  });
+
+  test('a move that leaves a reply answering nothing says so, with an Undo', async ({ page }) => {
+    await openPane(page, SOURCE.replace(/usecase "Checkout" \{[\s\S]*\}\n/, 'usecase "Checkout" {\n  shopper -> api : POST /checkout\n  api --> shopper : 201\n}\n'));
+    await option(page, 1).click();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.getByTestId('flows-toast')).toContainText('201 no longer answers a request');
+  });
+
+  test('Enter selects a step that has the focus but was let go', async ({ page }) => {
+    await openPane(page);
+    await option(page, 2).click();
+    await page.keyboard.press('Escape');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'false');
+    await option(page, 2).focus();
+    await page.keyboard.press('Enter');
+    await expect(option(page, 2)).toHaveAttribute('aria-selected', 'true');
+  });
 });

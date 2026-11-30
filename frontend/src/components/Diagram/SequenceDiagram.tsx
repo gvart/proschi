@@ -413,6 +413,17 @@ export default function SequenceDiagram({
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as Element).getAttribute('role') !== 'option') return;
+    // Enter or Space on a step in focus but not selected (Escape let it go): selects it, as a click does.
+    if ((e.key === 'Enter' || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey && (e.target as Element).getAttribute('aria-selected') !== 'true') {
+      const line = Number((e.target as Element).getAttribute('data-line'));
+      const step = shown.find((s) => s.line === line);
+      if (step) {
+        e.preventDefault();
+        moved.current = true;
+        onSelect(step, e.shiftKey ? 'range' : 'only');
+        return;
+      }
+    }
     if (primary !== undefined && onStepKey?.(e)) {
       e.preventDefault();
       moved.current = true;

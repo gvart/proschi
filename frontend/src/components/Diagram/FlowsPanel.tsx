@@ -34,7 +34,7 @@ import Select from '../../design/Select';
 import SequenceDiagram, { type ScenarioTabs, type SelectMode } from './SequenceDiagram';
 import { allSteps, entrySteps, followStep, inParallel, laneOrder, scenarioOfStep, sequenceEntries, setOfStep, type BranchChoice, type Slot } from './sequenceLayout';
 import ArchitectureMap from './ArchitectureMap';
-import { useMapOpen } from './canvasEditState';
+import { historyKey, useMapOpen } from './canvasEditState';
 import { ViewSwitch } from './CanvasEditing';
 import { FlowsScroller } from './FlowsView';
 import StepToolbar, { DraftToolbar, GroupToolbar } from './StepToolbar';
@@ -178,8 +178,10 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
     setNews(text);
     setToast({ text, undo, at: Date.now(), fresh: true, restore });
   };
-  /** The lines to select once an Undo's text is in (the outline follows it a render later). */
-  const restoring = useRef<number[]>(undefined);
+  /** The lines to select once an Undo's text is in (the outline follows it a render later); `true`: those selected when the text was last as it is then. */
+  const restoring = useRef<number[] | true>(undefined);
+  /** Each text this session had, and the lines selected while it was the text: an undo or redo selects them again. */
+  const selectedAt = useRef(new Map<string, number[]>());
   // The change it reports lands as the next text; any change after that (another edit, an undo) is not its, and its
   // Undo would undo that instead: it goes.
   useEffect(() => setToast((t) => t && (t.fresh ? { ...t, fresh: false } : undefined)), [source]);
@@ -210,14 +212,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
   const [laneAdds, setLaneAdds] = useState<Record<string, string[]>>({});
   /** Changed to put the focus back on the diagram's selected message after an edit. */
   const [focusKey, setFocusKey] = useState(0);
-  // An Undo from the toast: its steps selected again, the focus on them, once the text it put back is drawn.
+  // An undo or redo: its steps selected again, the focus on them, once the text it put back is drawn.
   useEffect(() => {
     if (!restoring.current) return;
-    const lines = restoring.current;
+    const lines = restoring.current === true ? (selectedAt.current.get(source) ?? []) : restoring.current;
     restoring.current = undefined;
     setSel(lines.flatMap((line) => steps.find((s) => s.line === line) ?? []));
     setFocusKey((k) => k + 1);
-  }, [steps]);
+  }, [steps, source]);
   /** The steps the diagram draws, in order: each set of scenarios as its chosen branch. */
   const drawn = useMemo(() => (outline ? entrySteps(sequenceEntries(outline.items, choiceNow)) : []), [outline, choiceNow]);
   const endsOf = (s: OutlineStep) => ({ from: s.from, to: s.to });
@@ -286,11 +288,17 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
       return new Set((caseIn(text)?.scenarios ?? []).flatMap((sc) => sc.steps).flatMap((st) => (st.responseLoc && !st.responseLoc.file ? [`${lines[st.loc.line - 1]?.trim()}\u0000${lines[st.responseLoc.line - 1]?.trim()}`] : [])));
     };
     const before = pairs(source);
-    const changed = [...pairs(next)].find((p) => !before.has(p));
-    if (!changed) return undefined;
+    const after = pairs(next);
     const said = (line: string) => line.split(' : ').slice(1).join(' : ') || line;
-    const [request, answer] = changed.split('\u0000');
-    return `${said(answer)} now answers ${said(request)}`;
+    const changed = [...after].find((p) => !before.has(p));
+    if (changed) {
+      const [request, answer] = changed.split('\u0000');
+      return `${said(answer)} now answers ${said(request)}`;
+    }
+    // A reply left after no request of its own (moved above it, or its request moved below).
+    const answers = new Set([...after].map((p) => p.split('\u0000')[1]));
+    const lost = [...before].map((p) => p.split('\u0000')[1]).find((answer) => !answers.has(answer));
+    return lost && `${said(lost)} no longer answers a request`;
   };
   const moveOne = (step: OutlineStep, direction: 'up' | 'down') => {
     const result = moveStep(source, step.line, direction);
@@ -1011,6 +1019,32 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
    * Backs out one level (Escape), or of everything (a click on empty paper): a label being edited, the draft, the
    * details card, the selection. True when there was something to back out of.
    */
+  // (After the effect above that reads it: an undo's text is looked up before this one marks it.)
+  useEffect(() => {
+    const at = selectedAt.current;
+    at.delete(source);
+    at.set(source, followed.map((s) => s.line));
+    if (at.size > 200) at.delete(at.keys().next().value!);
+  }, [source, followed]);
+  /**
+   * Undo and redo, from the keys, the bar's buttons or the toast: the toast goes (it told of the change being undone),
+   * the news says what was undone, a draft chained from a step that may be gone stops, and the steps selected back
+   * then are selected again, the focus on them.
+   */
+  const history = (step: 'undo' | 'redo') => {
+    const run = step === 'undo' ? onUndo : onRedo;
+    if (!run) return;
+    const told = step === 'undo' && toast?.undo ? toast : undefined;
+    setToast(undefined);
+    setToastHeld(false);
+    setNews(told ? `Undone: ${told.text}` : step === 'undo' ? 'Undone.' : 'Redone.');
+    restoring.current = told?.restore ?? true;
+    if (draft) {
+      setDraft(null);
+      onPick(null);
+    }
+    run();
+  };
   const backOut = (all: boolean) => {
     const levels = [
       peek && (() => setPeek(false)),
@@ -1058,6 +1092,14 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           if (!keepDraft()) backOut(true);
         }}
         onKeyDown={(e) => {
+          // Undo and redo from anywhere in the view (a field's own typing too: they undo the text), with what they bring.
+          const undoing = historyKey(e);
+          if (undoing && (undoing === 'undo' ? onUndo : onRedo)) {
+            e.preventDefault();
+            e.stopPropagation();
+            history(undoing);
+            return;
+          }
           // Escape that nothing inside took backs out one level, wherever the focus is in the view.
           if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('[role="menu"], [role="dialog"]') && backOut(false)) {
             e.preventDefault();
@@ -1093,18 +1135,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
                 {toast.undo && onUndo && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setToast(undefined);
-                      setToastHeld(false);
-                      setNews(`Undone: ${toast.text}`);
-                      restoring.current = toast.restore ?? [];
-                      // A draft chained from the step being undone would start from a step that is gone.
-                      if (draft) {
-                        setDraft(null);
-                        onPick(null);
-                      }
-                      onUndo();
-                    }}
+                    onClick={() => history('undo')}
                     className="shrink-0 rounded-sm px-2 py-0.5 font-bold text-pop-yellow underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-pop-yellow"
                   >
                     Undo
@@ -1277,12 +1308,12 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
         <ViewSwitch flows onChange={(flows) => !flows && onClose()} />
         <div className="ml-auto flex items-center gap-1">
           {onUndo && (
-            <button type="button" onClick={onUndo} aria-label="Undo" title="Undo" className={`${iconButton} !h-9 !w-9`}>
+            <button type="button" onClick={() => history('undo')} aria-label="Undo" title="Undo" className={`${iconButton} !h-9 !w-9`}>
               <Undo2 size={17} />
             </button>
           )}
           {onRedo && (
-            <button type="button" onClick={onRedo} aria-label="Redo" title="Redo" className={`${iconButton} !h-9 !w-9`}>
+            <button type="button" onClick={() => history('redo')} aria-label="Redo" title="Redo" className={`${iconButton} !h-9 !w-9`}>
               <Redo2 size={17} />
             </button>
           )}
