@@ -1,0 +1,27 @@
+frontend/e2e/canvas-keys.e2e.ts
+  s_0526d2c5f3549d::t_aee0d107e79d05 78-99
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_406e4860c5975b 153-154,296,301,407-410,689-690,870
+frontend/src/components/Overlay/LoadLegend.tsx
+  s_0526d2c5f3549d::t_d78c50a3a6740c 44-47
+frontend/src/components/Playground/Playground.tsx
+  s_0526d2c5f3549d::t_d78c50a3a6740c 755
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_406e4860c5975b 287-288,360,457-460,467,489-490,1232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b30fe6245917b53989de2f660806799b6d918aef",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
