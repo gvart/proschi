@@ -1504,7 +1504,6 @@ const slotKeyOf = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : '
  */
 function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; onAdd: (name: string) => boolean; onLeave: () => void }) {
   const [value, setValue] = useState('');
-  const [armed, setArmed] = useState(true);
   const id = useId();
   return (
     <form
@@ -1523,11 +1522,9 @@ function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; 
         autoFocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        onPointerDown={() => setArmed(false)}
         onKeyDown={(e) => {
-          const toggle =
-            armed && e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !!e.currentTarget.closest('[data-by-key]');
-          if (e.key !== 'Escape' && !toggle) setArmed(false);
+          // [data-by-key]: FlowsView's mark while nothing but F happened since F showed the view.
+          const toggle = e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !!e.currentTarget.closest('[data-by-key]');
           if ((e.key !== 'Escape' && !toggle) || value !== '') return;
           e.preventDefault();
           e.stopPropagation();

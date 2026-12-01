@@ -377,6 +377,7 @@ test.describe('editor diagram on a phone', () => {
     await expect(notice).not.toContainText('Z undoes');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.locator('.react-flow__node')).toHaveCount(count);
+    await expect(page.locator('[data-canvas-focus]').first()).toBeFocused();
     await expect(notice).toHaveCount(0);
   });
 

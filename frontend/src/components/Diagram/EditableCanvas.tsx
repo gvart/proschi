@@ -106,7 +106,7 @@ const FLOATING_RAIL = 288 + 8;
 type XY = { x: number; y: number };
 const NO_MOVES: ReadonlyMap<string, XY> = new Map();
 
-function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKey, layoutBusy, problemCapacity, paletteKey, phone, flows: offersFlows = false, simulate, overlayKey = 'proschi.practice.overlay', viewOnly = false }: EditableCanvasProps) {
+function Canvas({ source, diagram, onChange: write, onUndo, onRedo, nodes, edges, fitKey, layoutBusy, problemCapacity, paletteKey, phone, flows: offersFlows = false, simulate, overlayKey = 'proschi.practice.overlay', viewOnly = false }: EditableCanvasProps) {
   const flows = offersFlows && !viewOnly;
   const { getNodes, screenToFlowPosition } = useReactFlow();
   const flowStore = useStoreApi();
@@ -174,6 +174,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   }, [said, setNotice]);
 
   const imported = useMemo(() => new Map(diagram.nodes.filter((n) => n.loc.file !== undefined).map((n) => [n.id, n.loc.file!])), [diagram]);
+  /** The text the canvas wrote last: a change from elsewhere (the code, its undo) makes a notice about the canvas's stale. */
+  const wrote = useRef(source);
+  const onChange = (next: string) => {
+    wrote.current = next;
+    write(next);
+  };
+  useEffect(() => {
+    if (source !== wrote.current) setNotice(null);
+    wrote.current = source;
+  }, [source, setNotice]);
   // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo makes it stale.
   const undo = () => {
     setNotice(null);

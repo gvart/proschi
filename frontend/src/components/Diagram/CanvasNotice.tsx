@@ -7,8 +7,10 @@ const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
  * touch screen, with no keys to press, the button stands in for the hint.
  */
 export function CanvasNotice({ text, onUndo }: { text: string; onUndo?: () => void }) {
-  const undoable = !!onUndo && text.endsWith(UNDO_HINT);
-  const touch = undoable && window.matchMedia('(pointer: coarse)').matches;
+  const hinted = text.endsWith(UNDO_HINT);
+  const undoable = !!onUndo && hinted;
+  // No keys on a touch screen: the hint goes (the button, when there is one, stands in for it).
+  const touch = hinted && window.matchMedia('(pointer: coarse)').matches;
   return (
     <div className="flex items-center overflow-hidden rounded-sm border-bw-1 border-ink bg-ink text-xs font-semibold text-paper shadow-brutal-sm">
       <p role="status" className="px-3 py-1.5">

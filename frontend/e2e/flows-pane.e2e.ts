@@ -107,6 +107,24 @@ test.describe('the Flows view', () => {
     await expect(field).toHaveValue('Buyf');
   });
 
+  test('with no use case yet, opened by F, a name can start with f after a use case added and undone', async ({ page }) => {
+    await page.goto(link('web "Web" [Web App]\napi "API" [REST API]\nweb -> api\n'));
+    await waitForCanvas(page, 2);
+    await canvasNodes(page).first().click();
+    await page.keyboard.press('f');
+    const field = page.getByLabel('Name the first use case');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('Buy');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(field).toBeVisible();
+    await field.focus();
+    await page.keyboard.type('fetch');
+    await expect(field).toHaveValue('fetch');
+    await expect(switchTo(page, 'Flows')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('with no use case yet, opened by its button, a name can start with f', async ({ page }) => {
     await page.goto(link('web "Web" [Web App]\napi "API" [REST API]\nweb -> api\n'));
     await waitForCanvas(page, 2);

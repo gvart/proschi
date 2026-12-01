@@ -68,7 +68,14 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
         {children}
       </div>
       {view && (
-        <div ref={viewRef} data-testid="flows-view" data-by-key={byKey || undefined} className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col">
+        <div
+          ref={viewRef}
+          data-testid="flows-view"
+          data-by-key={byKey || undefined}
+          // Anything else done in the view (another key, a click) ends F's way back.
+          onKeyDownCapture={(e) => byKey && !(e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) && setByKey(false)}
+          onPointerDownCapture={() => byKey && setByKey(false)}
+          className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col">
           {view}
         </div>
       )}
