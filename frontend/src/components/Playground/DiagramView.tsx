@@ -892,7 +892,8 @@ export default function DiagramView({
     still: phone ? railKey : undefined,
     added: lastAdded,
     focus: selectedNodeIds,
-    edited: diagram,
+    // The document's own diagram (`diagram` is the one shown, new when a system folds or unfolds, which is no edit).
+    edited: flows?.diagram ?? diagram,
   });
   const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);

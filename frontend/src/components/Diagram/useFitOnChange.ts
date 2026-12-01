@@ -126,7 +126,12 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     }
     const state = store.getState();
     const { domNode, getNodes, minZoom, maxZoom, nodeOrigin, d3Zoom, d3Selection } = state;
-    if (!domNode?.offsetWidth || (now && (!d3Zoom || !d3Selection))) return;
+    if (!domNode?.offsetWidth) {
+      // Hidden without a wrapper (a phone tab): shown again, it is fitted as ever.
+      hiddenSince.current = true;
+      return;
+    }
+    if (now && (!d3Zoom || !d3Selection)) return;
     const [width, height] = now ? [domNode.offsetWidth, domNode.offsetHeight] : [state.width, state.height];
     if (Math.abs(domNode.offsetWidth - width) > 1 || Math.abs(domNode.offsetHeight - height) > 1) return;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -170,8 +175,11 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
       const [y0, y1] = [covered ? top : 0, (covered ? top : 0) + freeHeight];
       return whole ? left >= 0 && right <= freeWidth && top_ >= y0 && bottom_ <= y1 : right > 0 && left < freeWidth && bottom_ > y0 && top_ < y1;
     };
-    // The same nodes of the same text, laid out again (its layout settling): a view kept for the edit stays kept.
-    if (wasHeld && sameEdit && sameIds) {
+    /** Some of `box` on the pane at all, under its bars and sheet too. */
+    const onPane = (box: Rect) => (box.x + box.width) * zoomNow + tx > 0 && box.x * zoomNow + tx < width && (box.y + box.height) * zoomNow + ty > 0 && box.y * zoomNow + ty < height;
+    // The same nodes of the same text, laid out again (its layout settling), what is left still in sight: a view kept
+    // for the edit stays kept. Not a fit for the pane alone (a resize, a panel, the phone's sheet): that one fits.
+    if (wasHeld && sameEdit && sameIds && !glideOnly && !coverOnly && inSight(getNodesBounds(nodes, nodeOrigin), false)) {
       held.current = true;
       gone.current = lost;
       return;
@@ -186,9 +194,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
-    // What a delete took, back (its undo): the view stays as it is, where it was deleted from (a selection the sheet
-    // would cover is panned clear by useKeepInView, not zoomed).
-    if (byEdit && arrived.length > 0 && arrived.every((n) => lost.has(n.id))) {
+    // What a delete took, back (its undo) somewhere on the pane: the view stays as it is (a selection the sheet covers
+    // is panned clear by useKeepInView, not zoomed). Back out of sight (the view panned away since), it is fitted.
+    if (byEdit && arrived.length > 0 && arrived.every((n) => lost.has(n.id)) && onPane(getNodesBounds(arrived, nodeOrigin))) {
       // Not an addition to follow (the last added, deleted and back): a later fit of the same nodes mustn't move it.
       added.current = undefined;
       held.current = true;

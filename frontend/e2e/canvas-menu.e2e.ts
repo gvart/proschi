@@ -208,6 +208,18 @@ test.describe('selecting several', () => {
     expect(same(await view(), before), `${await view()} vs ${before}`).toBe(true);
   });
 
+  test('after a delete that kept the view, a resize fits the diagram again', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(2);
+    await page.waitForTimeout(800);
+    const view = () => page.locator('.react-flow__viewport').evaluate((el) => getComputedStyle(el).transform);
+    const kept = await view();
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await expect.poll(view, { timeout: 3000 }).not.toBe(kept);
+  });
+
   test('the delete notice goes once Ctrl/Cmd+Z undoes the delete', async ({ page }) => {
     await open(page);
     const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });

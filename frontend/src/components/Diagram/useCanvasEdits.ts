@@ -222,7 +222,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
       if (result.error !== undefined) blocked.push({ id, why: result.error });
       else next = result.source;
     }
-    if (blocked.length > 0 && blocked.length === nodes.length + edges.length - going.length && going.length === 0) {
+    if (blocked.length > 0 && blocked.length === nodes.length + edges.length && going.length === 0) {
       onNotice(blocked[0].why);
       return false;
     }
