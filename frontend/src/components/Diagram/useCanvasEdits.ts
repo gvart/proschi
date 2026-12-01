@@ -108,15 +108,15 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     // What is copied (not groups or systems), at the top level where its `pos` is the canvas's.
     const pinned = parse(copyNodes(source, own)).diagram.nodes.flatMap((n) => (n.position && !n.parent ? [{ id: n.id, position: n.position }] : []));
     const added = addOnCanvas((src, options) => duplicateNodes(src, own, options), pinned, 1, drawn);
-    if (added?.length === 0) onNotice('Groups, systems and imported components are duplicated in the code.');
-    else if (added && own.length < ids.length) {
-      // Some were left out: say which, rather than leave the reader to count.
-      const left = ids.filter((id) => imported.has(id));
+    // Some (or all) were left out as another file's: say which, rather than leave the reader to count.
+    const left = ids.filter((id) => imported.has(id));
+    if (added && left.length > 0 && (added.length > 0 || own.length === 0)) {
       const what = left.length === 1 ? `“${diagram.nodes.find((n) => n.id === left[0])?.name ?? left[0]}” is` : `${left.length} components are`;
       const files = [...new Set(left.map((id) => imported.get(id)))];
       const file = files.length === 1 ? files[0] : 'other files';
-      onNotice(fixedImports ? `Duplicated the rest; ${what} part of ${file}, so not copied.` : `Duplicated the rest; ${what} declared in ${file}: duplicate there.`);
-    }
+      const done = added.length > 0 ? 'Duplicated the rest; ' : '';
+      onNotice(done + (fixedImports ? `${what} part of ${file}, so not copied.` : `${what} declared in ${file}: duplicate there.`));
+    } else if (added?.length === 0) onNotice('Groups and systems are duplicated in the code.');
     return added;
   };
   /** Moves an end of a connection to another node (an edge's end dragged onto it). */

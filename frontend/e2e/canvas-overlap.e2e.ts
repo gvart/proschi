@@ -126,6 +126,26 @@ async function offScreen(page: Page): Promise<string[]> {
   });
 }
 
+test.describe('the console', () => {
+  test('adding components never leaves a ResizeObserver loop error', async ({ page }) => {
+    // Chrome reports the loop as a window error event without an exception, which pageerror doesn't see.
+    await page.addInitScript(() => window.addEventListener('error', (e) => console.error(`window error: ${e.message}`)));
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await open(page, CHAIN, 5);
+    for (const [i, tech] of ['redis', 'kafka', 'postgres', 'nginx'].entries()) {
+      await page.locator('.react-flow__pane').click({ position: { x: 40, y: 500 } });
+      await page.keyboard.press('a');
+      await page.keyboard.type(tech);
+      await page.keyboard.press('Enter');
+      await expect(canvasNodes(page)).toHaveCount(6 + i);
+      await page.keyboard.press('Escape');
+      await layoutSettled(page);
+    }
+    expect(errors.filter((e) => e.includes('ResizeObserver'))).toEqual([]);
+  });
+});
+
 test.describe('the view', () => {
   test('a narrow window folds the pinned diagrams list, so the canvas keeps its room', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

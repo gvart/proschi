@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactFlow, { Background, BackgroundVariant, Controls, Panel, SelectionMode, applyEdgeChanges, applyNodeChanges, getNodesBounds, getViewportForBounds, useReactFlow, useStoreApi } from 'reactflow';
 import type { Edge, EdgeChange, Node, NodeChange } from 'reactflow';
 import { ArrowLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
@@ -14,7 +14,7 @@ import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
@@ -310,6 +310,14 @@ export default function DiagramView({
   const selectionCount = selection.nodes.length + selection.edges.length;
   const hasSelection = !playing && !viewOnly && selectionCount > 0;
   const singleNode = selection.nodes.length === 1 && selection.edges.length === 0 ? selection.nodes[0] : undefined;
+  /**
+   * What the selection toolbar (and the menu hint) shows, a render behind: React Flow selects an added node from
+   * inside its node ResizeObserver, and the toolbar or the top bar (both observed: for the toasts, for the fit)
+   * appearing or resizing there is a "ResizeObserver loop" error. The toolbar's buttons act on the selection as it is now.
+   */
+  const barShown = useDeferredValue(hasSelection && !showSettings);
+  const barSelection = useDeferredValue(selection);
+  const barSingle = barSelection.nodes.length === 1 && barSelection.edges.length === 0 ? barSelection.nodes[0] : undefined;
   const pinDrag = usePinDrag({
     imported: importedNodes,
     onMove: onMoveNodes,
@@ -372,7 +380,8 @@ export default function DiagramView({
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   useLongPress(wrapperRef, !playing);
-  const menuHint = canAdd && !menuHintSeen && !!singleNode && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
+  // From the selection a render behind, as the toolbar (barSelection): the top bar it grows is observed too.
+  const menuHint = canAdd && !menuHintSeen && !!barSingle && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
   // The selection, shown in the code pane. Playback selects nothing, so it is left out.
   const selectionKey = [...selection.nodes, ...selection.edges].map((item) => item.id).join('\n');
   useEffect(() => {
@@ -842,6 +851,7 @@ export default function DiagramView({
     still: phone ? railKey : undefined,
     added: lastAdded,
   });
+  const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);
   const panTo = usePanTo(barInset);
   useKeepInView(playing ? undefined : singleNode?.id, railOpen);
@@ -1053,6 +1063,7 @@ export default function DiagramView({
           if (node.type === 'systemNode' || node.data?.system) onOpenSystem(node.id);
           else if (!viewOnly) void promptRename(node);
         }}
+        onSelectionEnd={boxedEdgesOnly}
         onSelectionChange={handleSelectionChange}
         // Deleting goes through the text; React Flow's own delete would only hide the node until the next render.
         deleteKeyCode={null}
@@ -1113,7 +1124,7 @@ export default function DiagramView({
           }
         />
         {/* With the settings open, Delete is in their header; this bar covers several items or closed settings. */}
-        {(notice || (hasSelection && !showSettings) || (phone && menuHint)) && (
+        {(notice || barShown || (phone && menuHint)) && (
           <Panel position="bottom-center" className="flex flex-col items-center gap-2">
             {/* On a phone the top bar has no room to spare: the hint would push the diagram under it. */}
             {phone && menuHint}
@@ -1122,15 +1133,15 @@ export default function DiagramView({
                 {notice}
               </p>
             )}
-            {hasSelection && !showSettings && (
+            {barShown && (
               <div ref={clearToasts} role="toolbar" aria-label="Selection" className="flex items-center gap-1 rounded-full border-bw-1 border-ink bg-surface py-1 pl-4 pr-1 shadow-brutal-sm">
                 <span className="max-w-[10rem] truncate pr-1 text-sm font-semibold text-ink">
-                  {singleNode ? (singleNode.data?.name ?? singleNode.id) : manyLabel}
+                  {barSingle ? (barSingle.data?.name ?? barSingle.id) : selectionLabel(barSelection.nodes.length, barSelection.edges.length)}
                 </span>
-                {singleNode && (
+                {barSingle && (
                   <button
                     type="button"
-                    onClick={() => promptRename(singleNode)}
+                    onClick={() => promptRename(barSingle)}
                     className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-semibold text-ink hover:bg-ink/10"
                   >
                     <Pencil size={14} />

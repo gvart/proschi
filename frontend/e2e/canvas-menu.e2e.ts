@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import lz from 'lz-string';
-import { addFromPalette, answerDialog, canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
+import { addFromPalette, answerDialog, canvasNodes, codeEditor, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, setMode, test, waitForCanvas } from './fixtures';
 
 // The right-click menus edit, so the tests run in Visual mode and read the code from the hidden editor's document.
 test.use({ mode: 'visual', userAgent: multiSelectSetup().userAgent });
@@ -69,6 +69,23 @@ test.describe('the canvas keeps its keys', () => {
     await page.keyboard.press('ControlOrMeta+\\');
     await expect(modes.getByRole('radio', { name: /Visual/ })).toBeChecked();
     await expectCanvasKeys(page);
+  });
+
+  test('keys the canvas has no use for never reach the hidden code editor', async ({ page }) => {
+    await open(page);
+    await setMode(page, 'code');
+    await codeEditor(page).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    const before = await editorText(page);
+    await setMode(page, 'visual');
+    await page.locator('.react-flow__pane').click({ position: { x: 30, y: 300 } });
+    await page.keyboard.press('x');
+    await page.keyboard.press('q');
+    // Nothing pinned: laying out again has nothing to do, and must not type an "r" either.
+    await page.keyboard.press('r');
+    await layoutSettled(page);
+    expect(await editorText(page)).toBe(before);
+    await expect(canvasNodes(page)).toHaveCount(3);
   });
 
   test('the top bar takes the pointer only on its buttons, not across the canvas', async ({ page }) => {
@@ -170,6 +187,29 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
     await expect(selected(page)).toHaveCount(2);
     await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1);
+  });
+
+  test('a box selection takes only the connections inside the box', async ({ page }) => {
+    // Two side by side, each connected only to the store below them, outside the box.
+    await mockClipboard(page);
+    await page.goto(`app/#code=${lz.compressToEncodedURIComponent('web "Web" [Web App]\nmobile "Mobile" [Mobile App]\napi "Orders API" [REST API]\nweb -> api\nmobile -> api\n')}`);
+    await waitForCanvas(page, 3);
+    await layoutSettled(page);
+    const boxes = [(await node(page, 'Web').boundingBox())!, (await node(page, 'Mobile').boundingBox())!];
+    const left = Math.min(...boxes.map((b) => b.x)) - 16;
+    const top = Math.min(...boxes.map((b) => b.y)) - 16;
+    const right = Math.max(...boxes.map((b) => b.x + b.width)) + 16;
+    const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + 16;
+    await page.keyboard.down('Shift');
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(right, bottom, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(selected(page)).toHaveCount(2);
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 components');
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).not.toContainText('connection');
+    await expect(page.locator('.react-flow__edge.selected')).toHaveCount(0);
   });
 
   test('a duplicate is told apart by its name', async ({ page }) => {

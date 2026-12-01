@@ -25,7 +25,7 @@ import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from './CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -633,6 +633,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     inset: barInset ? { top: barInset } : undefined,
     added: lastAdded,
   });
+  const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(edits.resetLayout, !!layoutBusy, pinned, fitAll);
   const panTo = usePanTo(barInset);
   useKeepInView(current?.kind === 'node' ? current.id : undefined, railOpen);
@@ -764,6 +765,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
             if (viewOnly) return;
             openItemMenu(e.clientX, e.clientY, 'edge', ed.id, edgeName(ed));
           }}
+          onSelectionEnd={boxedEdgesOnly}
           onSelectionContextMenu={(e) => {
             e.preventDefault();
             if (!viewOnly) openMenu(e.clientX, e.clientY, { kind: 'selection' }, manyLabel);

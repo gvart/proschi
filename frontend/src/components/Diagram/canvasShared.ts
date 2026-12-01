@@ -442,3 +442,18 @@ export function usePanTo(top: number): (id: string) => void {
     void setCenter(at.x + (node.width ?? 0) / 2, at.y + (node.height ?? 0) / 2 - top / 2 / zoom, { zoom, duration: 300 });
   };
 }
+
+/**
+ * React Flow's box select takes every connection that touches a boxed
+ * component; only those with both ends in the box were boxed. Returns the
+ * `onSelectionEnd` that lets go of the rest.
+ */
+export function useBoxedEdgesOnly(): () => void {
+  const store = useStoreApi();
+  return useRef(() => {
+    const { getNodes, edges, unselectNodesAndEdges } = store.getState();
+    const boxed = new Set(getNodes().filter((n) => n.selected).map((n) => n.id));
+    const leaving = edges.filter((e) => e.selected && !(boxed.has(e.source) && boxed.has(e.target)));
+    if (leaving.length > 0) unselectNodesAndEdges({ nodes: [], edges: leaving });
+  }).current;
+}

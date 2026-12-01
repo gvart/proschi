@@ -136,6 +136,13 @@ test.describe('the practice canvas', () => {
     await expect(page.getByRole('status').filter({ hasText: /“Visitor” is part of .*, so not copied/ })).toBeVisible();
   });
 
+  test('Ctrl+D on the problem’s own visitor alone says why it isn’t copied', async ({ page }) => {
+    await openProblem(page);
+    await node(page, 'Visitor').click();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(page.getByRole('status').filter({ hasText: /^“Visitor” is part of .*, so not copied\.$/ })).toBeVisible();
+  });
+
   test('has the minimap toggle', async ({ page }) => {
     await openProblem(page);
     await page.getByRole('button', { name: 'Minimap' }).click();
