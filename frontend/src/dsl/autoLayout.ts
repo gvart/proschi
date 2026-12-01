@@ -431,6 +431,11 @@ async function layoutLevel(diagram: Diagram, getElk: () => Promise<ElkInstance>,
       ...(node.parent && byId.has(node.parent) ? { parent: node.parent } : {}),
     };
   });
+  clearPinned(
+    boxes.filter((b) => !inner.has(b.id)),
+    byId,
+    (b) => flowAt(b.parent),
+  );
   growGroupsAroundMembers(boxes, byId);
 
   // Where every node really ends up, so routes whose ends were pinned elsewhere are dropped.
@@ -1104,6 +1109,68 @@ function avoidTitles(points: Point[], bands: TitleBand[]): Point[] {
     out = next;
   }
   return out === points ? points : simplify(out);
+}
+
+/** The room clearPinned keeps between a moved node and the ones around it: ELK's own between nodes. */
+const CLEAR_GAP = 40;
+/** How far apart clearPinned tries places, and how many rings of them around the node before it gives up. */
+const CLEAR_STEP = 24;
+const CLEAR_RINGS = 120;
+
+/**
+ * ELK places every node as if none were pinned; a `pos` then moves some, which
+ * can land them on others. Each node the layout placed (in declaration order)
+ * that is now on a pinned sibling (or one moved before it) moves to the nearest free place, across the flow
+ * first so it stays in its layer, and pinned nodes never move. Its edges are
+ * then drawn by the fallback, as any moved node's are. Group boxes are only in
+ * the way: moving one would move its members off their routes too.
+ */
+function clearPinned(boxes: LaidOutNode[], byId: ReadonlyMap<string, DiagramNode>, flowOf: (box: LaidOutNode) => LayoutDirection): void {
+  const pinned = (b: LaidOutNode) => !!byId.get(b.id)?.position;
+  if (!boxes.some(pinned)) return;
+  const siblings = new Map<string | undefined, LaidOutNode[]>();
+  for (const b of boxes) siblings.set(b.parent, [...(siblings.get(b.parent) ?? []), b]);
+  for (const group of siblings.values()) {
+    if (!group.some(pinned)) continue;
+    // A node moves when it is on a pinned or an already moved one (ELK keeps its own apart), to a place clear of all.
+    const fixed = group.filter(pinned);
+    for (const b of group) {
+      if (pinned(b) || byId.get(b.id)?.kind === 'group' || !fixed.some((o) => near(b, b.position, o, CLEAR_GAP))) continue;
+      b.position = freePlace(b, group, flowOf(b));
+      fixed.push(b);
+    }
+  }
+}
+
+/** A box on the canvas: its top-left corner and size. */
+export type PlacedBox = Pick<LaidOutNode, 'position' | 'width' | 'height'>;
+
+/** Whether `a`, at `at`, comes within `gap` of `b` (never of itself). */
+const near = (a: PlacedBox, at: Point, b: PlacedBox, gap: number) =>
+  a !== b && at.x < b.position.x + b.width + gap && b.position.x < at.x + a.width + gap && at.y < b.position.y + b.height + gap && b.position.y < at.y + a.height + gap;
+
+/**
+ * The free place nearest `box` (Chebyshev rings of CLEAR_STEP), at least `gap`
+ * from each of `others`, a move across `flow` counting half as far: where the
+ * layout moves a node off a pinned one, and where the canvas puts a component
+ * asked for on top of others.
+ */
+export function freePlace(box: PlacedBox, others: readonly PlacedBox[], flow: LayoutDirection = 'DOWN', gap = CLEAR_GAP): Point {
+  if (!others.some((o) => near(box, box.position, o, gap))) return box.position;
+  const across = vertical(flow) ? { x: 1, y: 2 } : { x: 2, y: 1 };
+  for (let ring = 1; ring <= CLEAR_RINGS; ring++) {
+    const places: Point[] = [];
+    for (let i = -ring; i <= ring; i++) {
+      places.push({ x: i, y: -ring }, { x: i, y: ring });
+      if (Math.abs(i) < ring) places.push({ x: -ring, y: i }, { x: ring, y: i });
+    }
+    places.sort((p, q) => across.x * Math.abs(p.x) + across.y * Math.abs(p.y) - (across.x * Math.abs(q.x) + across.y * Math.abs(q.y)) || p.y - q.y || p.x - q.x);
+    for (const p of places) {
+      const at = { x: box.position.x + p.x * CLEAR_STEP, y: box.position.y + p.y * CLEAR_STEP };
+      if (!others.some((o) => near(box, at, o, gap))) return at;
+    }
+  }
+  return box.position;
 }
 
 /**

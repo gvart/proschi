@@ -3,6 +3,7 @@ import { useReactFlow, useStore, useStoreApi, type Edge, type Node, type NodeDra
 import { loadJson, saveJson } from '../../services/storage';
 import { edgeOverlays, type SimOverlay } from '../../sim/overlay';
 import type { Diagram } from '../../dsl/types';
+import { freePlace } from '../../dsl/autoLayout';
 import type { FindItem } from './nodeSearch';
 
 /**
@@ -321,4 +322,20 @@ export function useKeepInView(id: string | undefined, railOpen: boolean) {
     }, KEEP_IN_VIEW_MS);
     return () => clearTimeout(timer);
   }, [id, size, railOpen, getNode, getViewport, setViewport, store]);
+}
+
+/** A new component's size before the canvas measures it (autoLayout's COMPONENT_SIZE). */
+const NEW_COMPONENT = { width: 240, height: 60 };
+
+/**
+ * Where a component asked for at `at` (its top-left corner: Add component
+ * here, a palette drop) goes: there, or the nearest place clear of the
+ * top-level components drawn now, so it never lands on one. Groups are not in
+ * the way: a component may go on one.
+ */
+export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[]): { x: number; y: number } {
+  const others = nodes
+    .filter((n) => !n.parentNode && n.type !== 'groupNode')
+    .map((n) => ({ position: n.positionAbsolute ?? n.position, width: n.width ?? NEW_COMPONENT.width, height: n.height ?? NEW_COMPONENT.height }));
+  return freePlace({ position: at, ...NEW_COMPONENT }, others, 'DOWN', 24);
 }

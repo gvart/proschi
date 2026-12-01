@@ -45,6 +45,21 @@ describe('layoutDiagram', () => {
     expect(nodes[0].position).toEqual({ x: 500, y: 40 });
   });
 
+  it('moves what the layout placed off a pinned node, and never the pinned one', async () => {
+    // c pinned at the top, where the layout puts a.
+    const { nodes } = await layoutGraph(parse('a\nb\nc pos 0,0\nd\na -> b\nb -> d').diagram);
+    const pinned = nodes.find((n) => n.id === 'c')!;
+    expect(pinned.position).toEqual({ x: 0, y: 0 });
+    const boxes = nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width, h: n.height }));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
+  });
+
+  it('leaves the layout alone when nothing pinned is in the way', async () => {
+    const free = await layoutGraph(parse('a\nb\na -> b').diagram);
+    const pinnedAway = await layoutGraph(parse('a\nb\nc pos 5000,5000\na -> b').diagram);
+    expect(pinnedAway.nodes.filter((n) => n.id !== 'c').map((n) => n.position)).toEqual(free.nodes.map((n) => n.position));
+  });
+
   it('lays out flows that only exist in use cases', async () => {
     const nodes = await layoutDiagram(parse('usecase U {\n  a -> b\n  b -> c\n}').diagram);
     const y = Object.fromEntries(nodes.map((n) => [n.id, n.position.y]));

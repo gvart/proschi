@@ -14,7 +14,7 @@ import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
 import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { canvasEscape, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePinDrag, useTopBarInset } from '../Diagram/canvasShared';
+import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePinDrag, useTopBarInset } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
@@ -326,7 +326,7 @@ export default function DiagramView({
    * opens its settings; one clicked keeps the palette for the next, connected from it.
    */
   const addComponent = (tech: string, position?: { x: number; y: number }, from?: string) => {
-    const id = onAddNode(tech, position, from);
+    const id = onAddNode(tech, position && clearSpot(position, getNodes()), from);
     if (!id) return;
     if (from) dismissHint();
     setPendingSelect([id]);

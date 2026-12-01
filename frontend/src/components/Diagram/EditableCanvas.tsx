@@ -25,7 +25,7 @@ import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from './CanvasTools';
-import { canvasEscape, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -273,7 +273,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
    * with its name ready to type. A dropped one opens its settings; one clicked leaves the palette for the next.
    */
   const add = (tech: string, { from, drop = false, at }: { from?: string; drop?: boolean; at?: { x: number; y: number } } = {}) => {
-    const result = addComponent(source, tech, { from, taken: imported.keys(), position: at });
+    const result = addComponent(source, tech, { from, taken: imported.keys(), position: at && clearSpot(at, getNodes()) });
     onChange(result.source);
     if (from) dismissHint();
     setPending({ id: result.id, settings: drop });

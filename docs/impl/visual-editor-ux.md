@@ -46,3 +46,9 @@ Branch `feat/visual-editor-ux`. Loop prompt: `/loop /smart-build Improve the UX�
   components; dragging a practice node selects it (as in the editor); "Add component here" pins (`pos`).
 - R1 (commits 2–3): 5/10. Code review fixed (Escape bubble phase, import rules, partial delete). Behaviour change to
   tell the PO: deleting a selection that includes imported items deletes the document's own and keeps the rest.
+- R1 open items (from ux-r1's fix list), still to triage against R2: layout stability with pinned nodes; auto-fit
+  shrinking (min zoom, fit only on load/ask/off-screen); multi-selection inspector ("N components selected" + group
+  actions, toolbar "3 components, 2 connections"); practice parity (?, duplicate selects all copies, hint strip,
+  canvas width with inspector); code output placement + reveal selected line; fit after mode switch; paste at the
+  right-click point; Shift+C "Connect to…"; phone (tap targets, double load control); 1024 (toast over toolbar,
+  diagrams list collapse); ResizeObserver loop.
