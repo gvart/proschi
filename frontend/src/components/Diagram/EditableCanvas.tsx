@@ -414,10 +414,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         edits.copy(ids);
         return true;
       case 'paste':
-        selectNew(edits.paste());
+        selectNew(edits.paste(getNodes()));
         return true;
       case 'duplicate':
-        if (ids.length > 0) selectNew(edits.duplicate(ids));
+        if (ids.length > 0) selectNew(edits.duplicate(ids, getNodes()));
         return true;
       case 'rename':
         if (ids.length === 0) return false;
@@ -551,7 +551,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     const connectable = ids.filter((id) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === id)?.kind ?? ''));
     return canvasMenuSections('selection', {
       copy: ids.length > 0 ? () => edits.copy(ids) : undefined,
-      duplicate: ids.length > 0 ? () => selectNew(edits.duplicate(ids)) : undefined,
+      duplicate: ids.length > 0 ? () => selectNew(edits.duplicate(ids, getNodes())) : undefined,
       connectTo: connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
       remove,
     });
@@ -610,7 +610,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
             }
           : undefined,
       copy: own && plain ? () => edits.copy([target_.id]) : undefined,
-      duplicate: own && plain ? () => selectNew(edits.duplicate([target_.id])) : undefined,
+      duplicate: own && plain ? () => selectNew(edits.duplicate([target_.id], getNodes())) : undefined,
       moreReplicas: replicas ? () => onChange(stepReplicas(source, target_.id, 1)) : undefined,
       fewerReplicas: replicas && (target_.replicas ?? 1) > 1 ? () => onChange(stepReplicas(source, target_.id, -1)) : undefined,
       unpin: own && target_.position ? () => edits.unpin(target_.id) : undefined,

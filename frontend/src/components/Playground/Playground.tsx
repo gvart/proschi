@@ -172,6 +172,21 @@ const NO_IDS: string[] = [];
 /** Whether the diagrams sidebar is pinned open, on wider screens; until it is set, from this width on. */
 const FILES_KEY = 'proschi.playground.files';
 const FILES_PINNED_FROM = 1440;
+/** Below this width the pinned diagrams list folds to its rail: beside the canvas's panel it would leave the diagram too little room. */
+const FILES_FOLD_BELOW = 1100;
+
+/** Whether the window is narrower than FILES_FOLD_BELOW, followed as it resizes. */
+function useCramped(): boolean {
+  const query = `(max-width: ${FILES_FOLD_BELOW - 1}px)`;
+  const [cramped, setCramped] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setCramped(list.matches);
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
+  return cramped;
+}
 /** "Overlay: load", on unless this viewer turned it off (false). */
 const OVERLAY_KEY = 'proschi.playground.overlay';
 
@@ -649,8 +664,8 @@ export default function Playground() {
   const toggleFiles = () => {
     if (!window.matchMedia('(min-width: 768px)').matches) return setDrawer((d) => !d);
     if (filesDocked) pinFiles(false);
-    // While the Design partner is open the sidebar stays folded, so the diagram keeps its width.
-    else if (partnerOpen) setFilesPeek((p) => !p);
+    // While the Design partner is open or the window is narrow the sidebar stays folded, so the diagram keeps its width.
+    else if (partnerOpen || cramped) setFilesPeek((p) => !p);
     else pinFiles(true);
   };
 
@@ -733,8 +748,9 @@ export default function Playground() {
   const [partnerOpen, setPartnerOpen] = useState(false);
   const phone = useIsPhone();
   const togglePartner = useCallback(() => setPartnerOpen((o) => !o), []);
-  // The pinned sidebar folds into its rail while the partner panel is open (not remembered), so the diagram keeps its width.
-  const filesDocked = filesPinned && !(hasPartner && partnerOpen);
+  // The pinned sidebar folds into its rail while the partner panel is open or the window is narrow (not remembered), so the diagram keeps its width.
+  const cramped = useCramped();
+  const filesDocked = filesPinned && !(hasPartner && partnerOpen) && !cramped;
   const closePartner = useCallback(() => setPartnerOpen(false), []);
   usePartnerShortcut(togglePartner, hasPartner);
   const sourceNow = useRef(source);

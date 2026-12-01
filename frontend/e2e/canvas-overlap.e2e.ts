@@ -56,6 +56,19 @@ test.describe('nothing lands on a pinned component', () => {
     await expectNoOverlaps(page);
   });
 
+  test('a duplicate or a paste of a pinned component lands beside it, not on it', async ({ page }) => {
+    await open(page, CHAIN.replace('worker "Worker" [Worker]', 'worker "Worker" [Worker] pos 0,0'), 5);
+    await canvasNodes(page).filter({ hasText: 'Worker' }).click();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(6);
+    await expectNoOverlaps(page);
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('ControlOrMeta+v');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(canvasNodes(page)).toHaveCount(8);
+    await expectNoOverlaps(page);
+  });
+
   test('Add component here, right next to a component', async ({ page }) => {
     await open(page, CHAIN, 5);
     const api = (await canvasNodes(page).filter({ hasText: 'Notes API' }).boundingBox())!;
@@ -95,6 +108,18 @@ async function offScreen(page: Page): Promise<string[]> {
 }
 
 test.describe('the view', () => {
+  test('a narrow window folds the pinned diagrams list, so the canvas keeps its room', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, CHAIN, 5);
+    await expect(page.getByRole('complementary', { name: 'Diagrams' })).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.getByRole('complementary', { name: 'Diagrams' })).toHaveCount(0);
+    expect((await page.locator('.react-flow').first().boundingBox())!.width).toBeGreaterThan(650);
+    // The list still opens over the panes, and stays pinned for a wider window.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole('complementary', { name: 'Diagrams' })).toBeVisible();
+  });
+
   test('Fit to screen keeps the top component below the top bar', async ({ page }) => {
     await open(page, CHAIN, 5);
     await page.mouse.wheel(0, -600);

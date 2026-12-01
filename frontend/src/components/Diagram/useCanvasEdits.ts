@@ -4,6 +4,35 @@ import type { Diagram } from '../../dsl/types';
 import { clearPosition, clearPositions, copyNodes, removeConnections, removeNode, duplicateNodes, pasteNodes, retargetConnection, setEdgeLabel, setNodePosition, type PasteOptions } from '../../dsl/edit';
 import { insertBetween } from './addFlow';
 import { MOD_KEY } from '../Playground/modKey';
+import { freePlace } from '../../dsl/autoLayout';
+
+/** The components drawn now, with the size the canvas measured (React Flow's nodes): where a pinned copy can go. */
+export type DrawnNodes = readonly { id: string; position: { x: number; y: number }; positionAbsolute?: { x: number; y: number }; width?: number | null; height?: number | null; hidden?: boolean; type?: string }[];
+
+/** A component's size before the canvas measures it (autoLayout's COMPONENT_SIZE). */
+const COMPONENT = { width: 240, height: 60 };
+
+/**
+ * How far pinned copies (of nodes pinned at `pinned`, by id) move so that, together, they land on free space: beside
+ * the originals when there is room, else the nearest free place (freePlace). Without the drawn nodes, a step down and
+ * right as before.
+ */
+function copyOffset(pinned: readonly { id: string; position: { x: number; y: number } }[], drawn: DrawnNodes | undefined, step: number, source: string) {
+  if (pinned.length === 0 || !drawn) return { x: 40 * step, y: 40 * step };
+  const byId = new Map(drawn.map((n) => [n.id, n]));
+  const boxes = pinned.map(({ id, position }) => ({ position, width: byId.get(id)?.width ?? COMPONENT.width, height: byId.get(id)?.height ?? COMPONENT.height }));
+  const left = Math.min(...boxes.map((b) => b.position.x));
+  const top = Math.min(...boxes.map((b) => b.position.y));
+  const group = { position: { x: left, y: top }, width: Math.max(...boxes.map((b) => b.position.x + b.width)) - left, height: Math.max(...boxes.map((b) => b.position.y + b.height)) - top };
+  const others = drawn
+    .filter((n) => !n.hidden && n.type !== 'groupNode')
+    .map((n) => ({ position: n.positionAbsolute ?? n.position, width: n.width ?? COMPONENT.width, height: n.height ?? COMPONENT.height }));
+  // What the text pins but the canvas hasn't drawn yet (a paste a moment ago) is in the way too.
+  for (const n of parse(source).diagram.nodes)
+    if (n.position && !n.parent && !byId.has(n.id)) others.push({ position: n.position, width: COMPONENT.width, height: COMPONENT.height });
+  const at = freePlace(group, others);
+  return { x: at.x - left, y: at.y - top };
+}
 
 /**
  * The text edits behind canvas gestures that both editable canvases share
@@ -52,29 +81,40 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     onNotice(`Copied ${count === 1 ? 'a component' : `${count} components`}; ${MOD_KEY}+V pastes.`);
   };
   /** Applies a paste in one edit and returns the new nodes' ids, so the canvas selects them. */
-  const addOnCanvas = (paste: (src: string, options: PasteOptions) => { source: string; ids: string[] }, step: number) => {
+  const addOnCanvas = (paste: (src: string, options: PasteOptions) => { source: string; ids: string[] }, pinned: readonly { id: string; position: { x: number; y: number } }[], step: number, drawn?: DrawnNodes) => {
     if (lockedIn) {
       onNotice(`This is the design in ${lockedIn}; add components there.`);
       return undefined;
     }
-    const options = { taken: [...imported.keys()], offset: { x: 40 * step, y: 40 * step } };
+    const options = { taken: [...imported.keys()], offset: copyOffset(pinned, drawn, step, source) };
     const { ids } = paste(source, options);
     if (ids.length > 0) apply((src) => paste(src, options).source);
     return ids;
   };
-  const paste = () => {
+  /** Pastes the copy; with the components `drawn` now, pinned ones land on free space. */
+  const paste = (drawn?: DrawnNodes) => {
     const clip = clipboard.current;
     if (!clip) return undefined;
     clip.pastes++;
-    const ids = addOnCanvas((src, options) => pasteNodes(src, clip.text, options), clip.pastes);
+    const pinned = parse(clip.text).diagram.nodes.flatMap((n) => (n.position ? [{ id: n.id, position: n.position }] : []));
+    const ids = addOnCanvas((src, options) => pasteNodes(src, clip.text, options), pinned, clip.pastes, drawn);
     // In place of "Copied…", which would stay up as if nothing happened.
     if (ids?.length) onNotice(`Pasted ${ids.length === 1 ? 'a component' : `${ids.length} components`}; ${MOD_KEY}+Z undoes.`);
     return ids;
   };
-  const duplicate = (ids: string[]) => {
+  /** Duplicates `ids`; with the components `drawn` now, pinned copies land on free space. */
+  const duplicate = (ids: string[], drawn?: DrawnNodes) => {
     const own = ids.filter((id) => !imported.has(id));
-    const added = addOnCanvas((src, options) => duplicateNodes(src, own, options), 1);
+    const pinned = diagram.nodes.flatMap((n) => (own.includes(n.id) && n.position ? [{ id: n.id, position: n.position }] : []));
+    const added = addOnCanvas((src, options) => duplicateNodes(src, own, options), pinned, 1, drawn);
     if (added?.length === 0) onNotice('Groups, systems and imported components are duplicated in the code.');
+    else if (added && own.length < ids.length) {
+      // Some were left out: say which, rather than leave the reader to count.
+      const left = ids.filter((id) => imported.has(id));
+      const what = left.length === 1 ? `“${diagram.nodes.find((n) => n.id === left[0])?.name ?? left[0]}” is` : `${left.length} components are`;
+      const file = imported.get(left[0]);
+      onNotice(fixedImports ? `Duplicated the rest; ${what} part of ${file}, so not copied.` : `Duplicated the rest; ${what} declared in ${file}: duplicate there.`);
+    }
     return added;
   };
   /** Moves an end of a connection to another node (an edge's end dragged onto it). */

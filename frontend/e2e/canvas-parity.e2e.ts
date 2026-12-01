@@ -127,6 +127,15 @@ test.describe('the practice canvas', () => {
     await expect(page.getByRole('dialog', { name: 'Find a component' })).toHaveCount(0);
   });
 
+  test('Ctrl+D with the problem’s own visitor duplicates the rest and says why the visitor stays', async ({ page }) => {
+    await openProblem(page);
+    await node(page, 'Visitor').click();
+    await node(page, 'Shortener API').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2"/m);
+    await expect(page.getByRole('status').filter({ hasText: /“Visitor” is part of .*, so not copied/ })).toBeVisible();
+  });
+
   test('has the minimap toggle', async ({ page }) => {
     await openProblem(page);
     await page.getByRole('button', { name: 'Minimap' }).click();

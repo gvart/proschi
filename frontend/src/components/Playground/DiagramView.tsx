@@ -20,6 +20,7 @@ import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
 import { addPickerTitle, canvasMenuSections, connectFinderLabel, selectionLabel, type CanvasMenuSections } from '../Diagram/canvasMenu';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
+import type { DrawnNodes } from '../Diagram/useCanvasEdits';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from '../Diagram/canvasEditState';
 import Inspector from '../Diagram/Inspector';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, useConnectDrop } from '../Diagram/connect';
@@ -91,8 +92,9 @@ export interface DiagramViewProps {
   /** Ctrl/Cmd+C: keeps the nodes and the connections between them for pasting. */
   onCopyNodes: (ids: string[]) => void;
   /** Ctrl/Cmd+V and Ctrl/Cmd+D: the new nodes' ids, to select them. */
-  onPasteNodes: () => string[] | undefined;
-  onDuplicateNodes: (ids: string[]) => string[] | undefined;
+  /** With the nodes drawn now, so pinned copies land on free space (useCanvasEdits). */
+  onPasteNodes: (drawn?: DrawnNodes) => string[] | undefined;
+  onDuplicateNodes: (ids: string[], drawn?: DrawnNodes) => string[] | undefined;
   /** An end of a connection was dragged to another node. */
   onReconnect: (edgeId: string, from: string, to: string) => void;
   /** Removes a node's `pos x,y` (right-click → Unpin position). */
@@ -466,7 +468,7 @@ export default function DiagramView({
   };
 
   const duplicate = (ids: string[]) => {
-    const added = onDuplicateNodes(ids);
+    const added = onDuplicateNodes(ids, getNodes());
     if (added?.length) setPendingSelect(added);
   };
   /** Opens the "+" type picker beside a node, to add one connected from it (C). */
@@ -487,7 +489,7 @@ export default function DiagramView({
         onCopyNodes(ids);
         return true;
       case 'paste': {
-        const added = onPasteNodes();
+        const added = onPasteNodes(getNodes());
         if (added?.length) setPendingSelect(added);
         return true;
       }
