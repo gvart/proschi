@@ -336,7 +336,8 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
       style={place}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 min-w-[13rem] rounded-sm border-bw-1 border-ink bg-surface py-1 text-ink shadow-brutal-md"
+      // On a touch screen (a long press opened it): rows a finger can hit, and no keyboard shortcuts.
+      className="fixed z-50 min-w-[13rem] rounded-sm border-bw-1 border-ink bg-surface py-1 text-ink shadow-brutal-md [@media(pointer:coarse)]:[&_[role=menuitem]]:min-h-11"
     >
       <p className="truncate px-3 pb-1 pt-0.5 text-xs font-semibold text-muted" aria-hidden="true">
         {menu.label}
@@ -356,7 +357,7 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
             >
               {item.label}
               {item.keys && (
-                <kbd aria-hidden="true" className="ml-auto pl-4 font-sans text-xs text-muted">
+                <kbd aria-hidden="true" className="ml-auto pl-4 font-sans text-xs text-muted [@media(pointer:coarse)]:hidden">
                   {item.keys}
                 </kbd>
               )}

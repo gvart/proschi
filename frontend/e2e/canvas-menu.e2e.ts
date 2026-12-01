@@ -524,6 +524,18 @@ test.describe('on a touch screen', () => {
     await expect(page.getByRole('menu', { name: 'Canvas actions' })).toBeVisible();
   });
 
+  test('the menu has finger-sized rows and leaves out the keyboard shortcuts', async ({ page }) => {
+    await open(page);
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const box = (await node(page, 'Orders API').boundingBox())!;
+    await longPress(page, box.x + box.width / 2, box.y + box.height / 2);
+    const menu = page.getByRole('menu', { name: 'Orders API actions' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('kbd:visible')).toHaveCount(0);
+    const heights = await menu.getByRole('menuitem').evaluateAll((items) => items.map((i) => i.getBoundingClientRect().height));
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  });
+
   test('a short tap only selects', async ({ page }) => {
     await open(page);
     const box = (await node(page, 'Orders API').boundingBox())!;
