@@ -165,10 +165,10 @@ export interface DiagramViewProps {
   viewOnly?: boolean;
 }
 
-/** Renders the parsed diagram. Canvas edits are written back to the text, which stays the source of truth. */
 /** The height kept clear for the canvas's hint line along the bottom (DiagramView's bottom-right panel). */
 const HINT_ROOM = 32;
 
+/** Renders the parsed diagram. Canvas edits are written back to the text, which stays the source of truth. */
 export default function DiagramView({
   nodes,
   edges,
@@ -854,9 +854,9 @@ export default function DiagramView({
   // Below the top bar's buttons, tools and folded legend too, so no node of the fit sits under them.
   const barInset = useTopBarInset(wrapperRef, `${nodes.length > 0}:${playing}:${crumbs.length}:${canOverlay}:${!!overlay}:${hasPinnedNodes}:${!!diagram.legend}`);
   const narrow = useNarrow(wrapperRef);
-  // Room along the bottom for the hint line (on wider screens, while not playing), kept whether it shows or not so
-  // that selecting, which hides it, doesn't re-fit.
-  const hintRoom = phone || playing ? 0 : HINT_ROOM;
+  // Room along the bottom for the hint line on wider screens, kept whether it shows or not (selecting or playing
+  // hides it) so that neither re-fits.
+  const hintRoom = phone ? 0 : HINT_ROOM;
   const fitInset = useMemo(() => {
     const top = Math.max(barInset, inset?.top ?? 0);
     const bottom = Math.max(hintRoom, inset?.bottom ?? 0);

@@ -216,6 +216,11 @@ test.describe('the view', () => {
     await layoutSettled(page);
     await expect.poll(zoom).toBeCloseTo(0.75, 2);
     expect((await offScreen(page)).some((text) => text.includes('Redis'))).toBe(false);
+    // The rest of the diagram is to the left: the view goes as far that way as keeps Redis in, rather than
+    // centring Redis alone.
+    const flow = (await page.locator('.react-flow').boundingBox())!;
+    const redis = (await canvasNodes(page).filter({ hasText: 'Redis' }).boundingBox())!;
+    expect(redis.x + redis.width).toBeGreaterThan(flow.x + flow.width - 64);
   });
 
   test('R with nothing pinned still fits the diagram, so it never does nothing', async ({ page }) => {

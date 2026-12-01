@@ -161,14 +161,18 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
             /** The offset centring the whole diagram on one axis, clamped so the added box (from `lo` to `hi`) stays `IN_VIEW_MARGIN` inside. */
             const place = (size: number, allStart: number, allSize: number, lo: number, hi: number) => {
               const centred = size / 2 - (allStart + allSize / 2) * zoom;
-              const min = size - IN_VIEW_MARGIN - hi * zoom;
-              const max = IN_VIEW_MARGIN - lo * zoom;
-              return min > max ? size / 2 - ((lo + hi) / 2) * zoom : Math.min(max, Math.max(min, centred));
+              // The offsets that keep the added box inside: from one with its near side at the near margin (lower), to
+              // one with its far side at the far margin (upper). Too big to fit, it is centred alone.
+              const lower = IN_VIEW_MARGIN - lo * zoom;
+              const upper = size - IN_VIEW_MARGIN - hi * zoom;
+              return lower > upper ? size / 2 - ((lo + hi) / 2) * zoom : Math.min(upper, Math.max(lower, centred));
             };
             return { x: place(freeWidth, all.x, all.width, box.x, box.x + box.width), y: place(freeHeight, all.y, all.height, box.y, box.y + box.height), zoom };
           })()
         : viewport;
-    followed.current = readable === viewport ? [] : newcomers.map((n) => n.id);
+    // What an addition (not the selection) took the view to, for a later re-fit of the window alone.
+    if (readable === viewport) followed.current = [];
+    else if (arrived.length > 0) followed.current = arrived.map((n) => n.id);
     const next = covered ? { ...readable, y: readable.y + top } : readable;
     target.current = { ...next, at: performance.now() + (ms ?? 0) };
     if (now) {

@@ -477,14 +477,25 @@ export function useKeepCanvasFocus(canvas: RefObject<HTMLElement | null>): void 
     const onFocus = (e: FocusEvent) => {
       last = e.target as Element;
     };
+    // The reader moved the focus out (to another control, or a click on the page): nothing to take back. Told apart
+    // from a removal by the element still being there a frame later.
+    const onBlur = (e: FocusEvent) => {
+      if (e.relatedTarget instanceof Node && root.contains(e.relatedTarget)) return;
+      const left = e.target;
+      requestAnimationFrame(() => {
+        if (last && last === left && last.isConnected) last = null;
+      });
+    };
     const observer = new MutationObserver(() => {
       if (last && !last.isConnected && (document.activeElement === document.body || !document.activeElement)) root.focus({ preventScroll: true });
       if (last && !last.isConnected) last = null;
     });
     root.addEventListener('focusin', onFocus);
+    root.addEventListener('focusout', onBlur);
     observer.observe(root, { childList: true, subtree: true });
     return () => {
       root.removeEventListener('focusin', onFocus);
+      root.removeEventListener('focusout', onBlur);
       observer.disconnect();
     };
   }, [canvas]);
