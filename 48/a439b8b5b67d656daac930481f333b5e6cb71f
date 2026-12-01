@@ -1,0 +1,28 @@
+frontend/e2e/canvas-overlap.e2e.ts
+  s_0526d2c5f3549d::t_b505685d653ec9 233-243
+frontend/e2e/canvas-editing.e2e.ts
+  s_0526d2c5f3549d::t_0c613c25fa7d2f 320-337
+frontend/src/components/Diagram/useFitOnChange.ts
+  s_0526d2c5f3549d::t_3928ffd5481067 46-50,68,94,147
+  s_0526d2c5f3549d::t_63e7e59d6b8505 95-97,146
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_63e7e59d6b8505 873
+  s_0526d2c5f3549d::t_c02c6d1075fc4b 169-171,857-864
+  s_0526d2c5f3549d::t_0214f38c436b47 322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "48a439b8b5b67d656daac930481f333b5e6cb71f",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
