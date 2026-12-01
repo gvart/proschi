@@ -599,6 +599,8 @@ export default function Playground() {
   const selectedIn = (items: readonly { id: string; selected?: boolean }[]) => new Set(items.filter((item) => item.selected).map((item) => item.id));
   /** The code editor's change: an undo or redo restores the selection its text had. */
   const onSourceChange = (next: string, history: boolean) => {
+    // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo, from the canvas or the code, makes it stale.
+    if (history) setNotice(null);
     const ids = history ? selectionAt.current.get(next) : undefined;
     pendingRestore.current = ids ? { text: next, ids, until: performance.now() + 15_000 } : null;
     typeSource(next);
@@ -1013,15 +1015,8 @@ export default function Playground() {
     // The code shown: a team file's when one is open (the root's editor is hidden then).
     focusCodeRef.current = () => (team ? teamEditorRef : editorRef).current?.focus();
   });
-  // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo makes it stale.
-  const undoCanvas = useCallback(() => {
-    setNotice(null);
-    editorRef.current?.undo();
-  }, [setNotice]);
-  const redoCanvas = useCallback(() => {
-    setNotice(null);
-    editorRef.current?.redo();
-  }, [setNotice]);
+  const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
+  const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
 
   const connectNodes = (from: string, to: string) => {
     if (systems.focusFile || importedNodes.has(from) || importedNodes.has(to)) return setNotice(`Declared in ${systems.focusFile ?? importedNodes.get(from) ?? importedNodes.get(to)}; connect it there.`);

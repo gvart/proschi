@@ -107,6 +107,17 @@ test.describe('the Flows view', () => {
     await expect(field).toHaveValue('Buyf');
   });
 
+  test('with no use case yet, opened by its button, a name can start with f', async ({ page }) => {
+    await page.goto(link('web "Web" [Web App]\napi "API" [REST API]\nweb -> api\n'));
+    await waitForCanvas(page, 2);
+    await switchTo(page, 'Flows').click();
+    const field = page.getByLabel('Name the first use case');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('fetch feed');
+    await expect(field).toHaveValue('fetch feed');
+    await expect(switchTo(page, 'Flows')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('takes the whole canvas column and draws the use case as lanes and numbered messages', async ({ page }) => {
     await openEditor(page);
     const canvas = (await page.locator('.react-flow').first().boundingBox())!;

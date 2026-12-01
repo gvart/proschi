@@ -1499,10 +1499,12 @@ const slotKeyOf = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : '
 
 /**
  * The view with no use case yet: one field to name the first, with the problem's own names as one-click chips.
- * Escape in the empty field goes back to the diagram, and so does F until a name is typed (Shift+F types a capital).
+ * Escape in the empty field goes back to the diagram, and so does F when the view was opened by F and nothing else
+ * happened in the field yet (then f is a letter of the name).
  */
 function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; onAdd: (name: string) => boolean; onLeave: () => void }) {
   const [value, setValue] = useState('');
+  const [armed, setArmed] = useState(true);
   const id = useId();
   return (
     <form
@@ -1521,8 +1523,11 @@ function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; 
         autoFocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onPointerDown={() => setArmed(false)}
         onKeyDown={(e) => {
-          const toggle = e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey;
+          const toggle =
+            armed && e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !!e.currentTarget.closest('[data-by-key]');
+          if (e.key !== 'Escape' && !toggle) setArmed(false);
           if ((e.key !== 'Escape' && !toggle) || value !== '') return;
           e.preventDefault();
           e.stopPropagation();
