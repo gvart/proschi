@@ -187,6 +187,12 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
       gone.current = lost;
       return;
     }
+    // A bar or card over the pane going as an edit's text comes (a delete takes the selection, and its tip, before its
+    // nodes go): while all of it is in sight, it waits for the edit's nodes, the fit above deciding then.
+    if (byEdit && sameIds && uncovered) {
+      gone.current = lost;
+      return;
+    }
     // Only taken away by an edit (a delete): the view stays while what is left is in sight (a fit would zoom it about).
     if (byEdit && ids.size < before.size && [...ids].every((id) => before.has(id)) && inSight(getNodesBounds(nodes, nodeOrigin), false)) {
       gone.current = new Set([...before].filter((id) => !ids.has(id)));
