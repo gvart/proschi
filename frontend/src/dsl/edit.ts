@@ -239,7 +239,9 @@ export function pasteNodes(source: string, snippet: string, options: PasteOption
   for (const node of diagram.nodes) {
     const id = renamed.get(node.id);
     if (!id || node.implicit || node.name === node.id || !names.has(node.name)) continue;
-    const stem = node.name.replace(/ \d+$/, '');
+    // A copy of a copy ("API 2", with "API" there) counts on from its stem; a name that only ends in a number ("Year 2024") is a stem itself.
+    const numbered = / (\d+)$/.exec(node.name);
+    const stem = numbered && Number(numbered[1]) >= 2 && names.has(node.name.slice(0, numbered.index)) ? node.name.slice(0, numbered.index) : node.name;
     let n = 2;
     while (names.has(`${stem} ${n}`)) n++;
     names.add(`${stem} ${n}`);

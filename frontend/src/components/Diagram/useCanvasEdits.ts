@@ -96,7 +96,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const clip = clipboard.current;
     if (!clip) return undefined;
     clip.pastes++;
-    const pinned = parse(clip.text).diagram.nodes.flatMap((n) => (n.position ? [{ id: n.id, position: n.position }] : []));
+    const pinned = parse(clip.text).diagram.nodes.flatMap((n) => (n.position && !n.parent ? [{ id: n.id, position: n.position }] : []));
     const ids = addOnCanvas((src, options) => pasteNodes(src, clip.text, options), pinned, clip.pastes, drawn);
     // In place of "Copied…", which would stay up as if nothing happened.
     if (ids?.length) onNotice(`Pasted ${ids.length === 1 ? 'a component' : `${ids.length} components`}; ${MOD_KEY}+Z undoes.`);
@@ -105,14 +105,16 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
   /** Duplicates `ids`; with the components `drawn` now, pinned copies land on free space. */
   const duplicate = (ids: string[], drawn?: DrawnNodes) => {
     const own = ids.filter((id) => !imported.has(id));
-    const pinned = diagram.nodes.flatMap((n) => (own.includes(n.id) && n.position ? [{ id: n.id, position: n.position }] : []));
+    // What is copied (not groups or systems), at the top level where its `pos` is the canvas's.
+    const pinned = parse(copyNodes(source, own)).diagram.nodes.flatMap((n) => (n.position && !n.parent ? [{ id: n.id, position: n.position }] : []));
     const added = addOnCanvas((src, options) => duplicateNodes(src, own, options), pinned, 1, drawn);
     if (added?.length === 0) onNotice('Groups, systems and imported components are duplicated in the code.');
     else if (added && own.length < ids.length) {
       // Some were left out: say which, rather than leave the reader to count.
       const left = ids.filter((id) => imported.has(id));
       const what = left.length === 1 ? `“${diagram.nodes.find((n) => n.id === left[0])?.name ?? left[0]}” is` : `${left.length} components are`;
-      const file = imported.get(left[0]);
+      const files = [...new Set(left.map((id) => imported.get(id)))];
+      const file = files.length === 1 ? files[0] : 'other files';
       onNotice(fixedImports ? `Duplicated the rest; ${what} part of ${file}, so not copied.` : `Duplicated the rest; ${what} declared in ${file}: duplicate there.`);
     }
     return added;
@@ -212,7 +214,8 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     }
     apply(() => next);
     const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
-    if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}`);
+    const keptNote = kept > 0 && keptFile ? ` ${kept === 1 ? 'One item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'} too.` : '';
+    if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}${keptNote}`);
     else if (kept > 0 && keptFile) onNotice(`Deleted; ${kept === 1 ? 'one item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
     return true;
   };

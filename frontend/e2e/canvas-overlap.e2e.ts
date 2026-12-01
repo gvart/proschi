@@ -82,6 +82,25 @@ test.describe('nothing lands on a pinned component', () => {
     await expect(canvasNodes(page)).toHaveCount(6);
     await expectNoOverlaps(page);
   });
+
+  test('Add component here keeps the new component off a connection', async ({ page }) => {
+    // Pinned far apart: a long line with free canvas on both sides of it.
+    await open(page, 'web "Web" [Web App] pos 0,0\ndb "Orders DB" [PostgreSQL] pos 0,600\nweb -> db\n', 2);
+    const line = page.locator('.react-flow__edge[aria-label="Edge from web to db"] .react-flow__edge-path');
+    const at = (await line.boundingBox())!;
+    // Left of the line, halfway down: a new component's box, starting there, would lie across it.
+    await page.mouse.click(at.x - 100, at.y + at.height / 2, { button: 'right' });
+    await page.getByRole('menuitem', { name: /Add component here/ }).click();
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await page.locator('.pc-node__name-field').press('Escape');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await layoutSettled(page);
+    const added = (await canvasNodes(page).filter({ hasText: 'Redis' }).boundingBox())!;
+    const now = (await line.boundingBox())!;
+    const crosses = added.x < now.x + now.width && now.x < added.x + added.width && added.y < now.y + now.height && now.y < added.y + added.height;
+    expect(crosses).toBe(false);
+  });
 });
 
 /** How far below the canvas's top bar (its tallest button) the highest component starts; negative when under it. */

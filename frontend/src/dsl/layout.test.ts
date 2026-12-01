@@ -53,6 +53,7 @@ describe('layoutDiagram', () => {
     // Moved sideways, in its layer: the same height as without the pin.
     const free = await layoutGraph(parse('a\nb\nc\nd\na -> b\nb -> d').diagram);
     const moved = nodes.filter((n) => n.id !== 'c' && overlaps({ x: 0, y: 0, w: pinned.width, h: pinned.height }, { x: free.nodes.find((f) => f.id === n.id)!.position.x, y: free.nodes.find((f) => f.id === n.id)!.position.y, w: n.width, h: n.height }));
+    expect(moved.length).toBeGreaterThan(0);
     for (const n of moved) expect(n.position.y).toBe(free.nodes.find((f) => f.id === n.id)!.position.y);
     const boxes = nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width, h: n.height }));
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
@@ -63,6 +64,19 @@ describe('layoutDiagram', () => {
     const box = { position: { x: 0, y: 0 }, width: 240, height: 60 };
     expect(freePlace(box, [pinned, box], 'DOWN')).toEqual({ x: 280, y: 0 });
     expect(freePlace(box, [pinned, box], 'RIGHT')).toEqual({ x: 0, y: 100 });
+  });
+
+  it('finds a free place quickly among hundreds of hand-placed components', () => {
+    // Off any grid, as dragged components are: every edge a different candidate.
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const others = Array.from({ length: 400 }, () => ({ position: { x: Math.round(next() * 6000), y: Math.round(next() * 4000) }, width: 240, height: 60 }));
+    const box = { position: { x: 3000, y: 2000 }, width: 240, height: 60 };
+    const start = performance.now();
+    const at = freePlace(box, others);
+    expect(performance.now() - start).toBeLessThan(150);
+    const clear = others.every((o) => at.x >= o.position.x + o.width + 40 || o.position.x >= at.x + box.width + 40 || at.y >= o.position.y + o.height + 40 || o.position.y >= at.y + box.height + 40);
+    expect(clear).toBe(true);
   });
 
   it('keeps a moved member inside its group', async () => {

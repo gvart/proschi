@@ -1159,6 +1159,8 @@ function clearPinned(boxes: LaidOutNode[], byId: ReadonlyMap<string, DiagramNode
 
 /** A box on the canvas: its top-left corner and size. */
 export type PlacedBox = Pick<LaidOutNode, 'position' | 'width' | 'height'>;
+/** Something in freePlace's way, with its own room to keep when it isn't freePlace's `gap` (a connection's line needs less than a node). */
+export type Obstacle = PlacedBox & { gap?: number };
 
 /** Whether `a`, at `at`, comes within `gap` of `b` (never of itself). */
 const near = (a: PlacedBox, at: Point, b: PlacedBox, gap: number) =>
@@ -1167,27 +1169,74 @@ const near = (a: PlacedBox, at: Point, b: PlacedBox, gap: number) =>
 /**
  * The free place nearest `box`, at least `gap` from each of `others` and not
  * above or left of `min`: where the layout moves a node off a pinned one, and
- * where the canvas puts a component asked for on top of others. The places
+ * where the canvas puts a component asked for on top of others (an obstacle
+ * may keep its own room: a connection's line). The places
  * tried are those just clear of an edge of each other box, sideways and along;
  * distance counts in the box's own size, a move along `flow` (out of its
  * layer) twice as far as one across it.
  */
-export function freePlace(box: PlacedBox, others: readonly PlacedBox[], flow: LayoutDirection = 'DOWN', gap = CLEAR_GAP, min?: Point): Point {
-  const blocked = (at: Point) => (min && (at.x < min.x || at.y < min.y)) || others.some((o) => near(box, at, o, gap));
+export function freePlace(box: PlacedBox, others: readonly Obstacle[], flow: LayoutDirection = 'DOWN', gap = CLEAR_GAP, min?: Point): Point {
+  const room = (o: Obstacle) => o.gap ?? gap;
+  const blocked = (at: Point) => (min && (at.x < min.x || at.y < min.y)) || others.some((o) => near(box, at, o, room(o)));
   if (!blocked(box.position)) return box.position;
   const { x, y } = box.position;
-  const xs = [...new Set([x, ...others.flatMap((o) => [o.position.x - gap - box.width, o.position.x + o.width + gap]), ...(min ? [min.x] : [])])];
-  const ys = [...new Set([y, ...others.flatMap((o) => [o.position.y - gap - box.height, o.position.y + o.height + gap]), ...(min ? [min.y] : [])])];
+  const xs = [...new Set([x, ...others.flatMap((o) => [o.position.x - room(o) - box.width, o.position.x + o.width + room(o)]), ...(min ? [min.x] : [])])];
+  const ys = [...new Set([y, ...others.flatMap((o) => [o.position.y - room(o) - box.height, o.position.y + o.height + room(o)]), ...(min ? [min.y] : [])])];
   const [along, across] = [2, 1];
   const [wx, wy] = vertical(flow) ? [across, along] : [along, across];
+  // Each axis's places, nearest first; a place's cost is its x's plus its y's.
+  const axis = (values: number[], from: number, weight: number, size: number) =>
+    values.map((v) => ({ v, cost: (weight * Math.abs(v - from)) / (size + gap) })).sort((a, b) => a.cost - b.cost || Number(a.v < from) - Number(b.v < from) || a.v - b.v);
+  const xc = axis(xs, x, wx, box.width);
+  const yc = axis(ys, y, wy, box.height);
+  const cost = ([i, j]: [number, number]) => xc[i].cost + yc[j].cost;
   // A tie goes right or down, the way a diagram reads, rather than left or up.
   const before = (p: Point) => Number(p.x < x) + Number(p.y < y);
-  const cost = (p: Point) => (wx * Math.abs(p.x - x)) / (box.width + gap) + (wy * Math.abs(p.y - y)) / (box.height + gap);
-  const places = xs.flatMap((px) => ys.map((py) => ({ x: px, y: py }))).sort((p, q) => cost(p) - cost(q) || before(p) - before(q) || p.y - q.y || p.x - q.x);
-  const free = places.find((p) => !blocked(p));
-  if (free) return free;
+  const at = ([i, j]: [number, number]): Point => ({ x: xc[i].v, y: yc[j].v });
+  const order = (p: Point, q: Point) => before(p) - before(q) || p.y - q.y || p.x - q.x;
+  // Best first over the pairs, cheapest first (a heap of the frontier, each pair once), stopping at the first free
+  // place: on a big diagram that is a few tries rather than every pair. Among equally cheap free places, `order` decides.
+  const heap: [number, number][] = [[0, 0]];
+  const less = (a: [number, number], b: [number, number]) => cost(a) - cost(b) || order(at(a), at(b));
+  const push = (item: [number, number]) => {
+    heap.push(item);
+    for (let k = heap.length - 1; k > 0; ) {
+      const parent = (k - 1) >> 1;
+      if (less(heap[k], heap[parent]) >= 0) break;
+      [heap[k], heap[parent]] = [heap[parent], heap[k]];
+      k = parent;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      for (let k = 0; ; ) {
+        const [l, r] = [2 * k + 1, 2 * k + 2];
+        let m = k;
+        if (l < heap.length && less(heap[l], heap[m]) < 0) m = l;
+        if (r < heap.length && less(heap[r], heap[m]) < 0) m = r;
+        if (m === k) break;
+        [heap[k], heap[m]] = [heap[m], heap[k]];
+        k = m;
+      }
+    }
+    return top;
+  };
+  let free: { place: Point; cost: number } | undefined;
+  while (heap.length > 0) {
+    const item = pop();
+    const [i, j] = item;
+    if (free && cost(item) > free.cost + 1e-9) break;
+    const place = at(item);
+    if (!blocked(place) && (!free || order(place, free.place) < 0)) free = { place, cost: free?.cost ?? cost(item) };
+    if (j + 1 < yc.length) push([i, j + 1]);
+    if (j === 0 && i + 1 < xc.length) push([i + 1, 0]);
+  }
+  if (free) return free.place;
   // Boxed in everywhere (it can't be, as the outermost edges are always clear): below them all.
-  return { x, y: Math.max(...others.map((o) => o.position.y + o.height)) + gap };
+  return { x, y: Math.max(...others.map((o) => o.position.y + o.height + room(o))) };
 }
 
 /**

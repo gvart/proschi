@@ -372,6 +372,11 @@ describe('copy, paste and duplicate', () => {
     expect(parse(source).diagram.nodes.map((n) => n.name)).toEqual(['Queue', 'Queue 2', 'Queue 3']);
   });
 
+  it('numbers a copy of a copy from the stem, but keeps a number that is part of the name', () => {
+    expect(parse(duplicateNodes('q "Queue"\nq2 "Queue 2"', ['q2']).source).diagram.nodes.map((n) => n.name)).toEqual(['Queue', 'Queue 2', 'Queue 3']);
+    expect(parse(duplicateNodes('y "Year 2024"', ['y']).source).diagram.nodes.map((n) => n.name)).toEqual(['Year 2024', 'Year 2024 2']);
+  });
+
   it('keeps the ids when pasting into a diagram that does not use them', () => {
     expect(pasteNodes('x', 'api\ndb\napi -> db\n', { offset: { x: 0, y: 0 } })).toEqual({ source: 'x\napi\ndb\napi -> db\n', ids: ['api', 'db'] });
   });

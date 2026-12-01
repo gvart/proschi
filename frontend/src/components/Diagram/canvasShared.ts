@@ -3,7 +3,7 @@ import { useReactFlow, useStore, useStoreApi, type Edge, type Node, type NodeDra
 import { loadJson, saveJson } from '../../services/storage';
 import { edgeOverlays, type SimOverlay } from '../../sim/overlay';
 import type { Diagram } from '../../dsl/types';
-import { freePlace } from '../../dsl/autoLayout';
+import { freePlace, type Obstacle } from '../../dsl/autoLayout';
 import type { FindItem } from './nodeSearch';
 
 /**
@@ -327,18 +327,56 @@ export function useKeepInView(id: string | undefined, railOpen: boolean) {
 /** A new component's size before the canvas measures it (autoLayout's COMPONENT_SIZE). */
 const NEW_COMPONENT = { width: 240, height: 60 };
 
+/** The room a placed component keeps from a connection's line, and how finely a line is followed. */
+const LINE_GAP = 16;
+const LINE_STEP = 24;
+
+/**
+ * The connections drawn in the canvas `root`, as thin boxes along their
+ * straight runs, in flow coordinates (an edge path's own): what clearSpot
+ * keeps a new component off, so it covers no line or label.
+ */
+export function connectionLines(root: ParentNode | null | undefined): Obstacle[] {
+  const lines: Obstacle[] = [];
+  for (const path of root ? Array.from(root.querySelectorAll<SVGPathElement>('.react-flow__edge-path')) : []) {
+    const length = typeof path.getTotalLength === 'function' ? path.getTotalLength() : 0;
+    if (!(length > 0)) continue;
+    const points: DOMPoint[] = [];
+    for (let d = 0; d < length; d += LINE_STEP) points.push(path.getPointAtLength(d));
+    points.push(path.getPointAtLength(length));
+    // One box per straight run: a segment going on along the same x (or y) as the run before grows it.
+    let run: { x0: number; y0: number; x1: number; y1: number } | null = null;
+    const flush = () => run && lines.push({ position: { x: run.x0, y: run.y0 }, width: run.x1 - run.x0, height: run.y1 - run.y0, gap: LINE_GAP });
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const seg = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+      const upright = (r: typeof seg) => r.x1 - r.x0 < 2;
+      const flat = (r: typeof seg) => r.y1 - r.y0 < 2;
+      if (run && ((upright(run) && upright(seg) && Math.abs(run.x0 - seg.x0) < 2) || (flat(run) && flat(seg) && Math.abs(run.y0 - seg.y0) < 2)))
+        run = { x0: Math.min(run.x0, seg.x0), y0: Math.min(run.y0, seg.y0), x1: Math.max(run.x1, seg.x1), y1: Math.max(run.y1, seg.y1) };
+      else {
+        flush();
+        run = seg;
+      }
+    }
+    flush();
+  }
+  return lines;
+}
+
 /**
  * Where a component asked for at `at` (its top-left corner: Add component
  * here, a palette drop) goes: there, or the nearest place clear of the
- * components drawn now (inside groups too), so it never lands on one. Groups
- * are not in the way: a component may go on one.
+ * components drawn now (inside groups too) and of the connections' `lines`
+ * (connectionLines), so it never lands on one. Groups are not in the way: a
+ * component may go on one.
  */
-export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[]): { x: number; y: number } {
+export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[], lines: readonly Obstacle[] = []): { x: number; y: number } {
   const others = nodes
     .filter((n) => !n.hidden && n.type !== 'groupNode')
     .map((n) => ({ position: n.positionAbsolute ?? n.position, width: n.width ?? NEW_COMPONENT.width, height: n.height ?? NEW_COMPONENT.height }));
   // The layout's own gap, so the layout never takes the new (pinned) component for one on its neighbours.
-  return freePlace({ position: at, ...NEW_COMPONENT }, others);
+  return freePlace({ position: at, ...NEW_COMPONENT }, [...others, ...lines]);
 }
 
 /**
@@ -352,22 +390,33 @@ export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[]):
  */
 export function useRelayoutFit(reset: () => void, busy: boolean, pinned: boolean, fitAll: () => void): () => void {
   const pending = useRef<{ stage: 'asked' | 'unpinned' | 'laying out'; until: number } | null>(null);
-  const latest = useRef({ reset, fitAll });
+  const latest = useRef({ reset, fitAll, pinned });
   useLayoutEffect(() => {
-    latest.current = { reset, fitAll };
+    latest.current = { reset, fitAll, pinned };
   });
   useEffect(() => {
     const wait = pending.current;
     if (!wait) return;
-    if (performance.now() > wait.until) pending.current = null;
-    else if (wait.stage === 'asked' && !pinned) wait.stage = 'unpinned';
-    else if (wait.stage === 'unpinned' && busy) wait.stage = 'laying out';
+    if (performance.now() > wait.until) {
+      pending.current = null;
+      return;
+    }
+    // Stages fall through: one render may unpin and start the layout at once (busy already true is the new layout,
+    // as the unpinned text cancelled the one before).
+    if (wait.stage === 'asked' && !pinned) wait.stage = 'unpinned';
+    if (wait.stage === 'unpinned' && busy) wait.stage = 'laying out';
     else if (wait.stage === 'laying out' && !busy) {
       pending.current = null;
       requestAnimationFrame(() => latest.current.fitAll());
     }
   }, [busy, pinned]);
   return useRef(() => {
+    // Nothing pinned: laying out again changes nothing, and no layout comes to wait for.
+    if (!latest.current.pinned) {
+      latest.current.reset();
+      latest.current.fitAll();
+      return;
+    }
     pending.current = { stage: 'asked', until: performance.now() + RELAYOUT_WAIT_MS };
     latest.current.reset();
   }).current;
