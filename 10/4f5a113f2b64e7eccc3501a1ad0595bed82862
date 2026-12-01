@@ -1,0 +1,39 @@
+frontend/src/onboarding/StarterCard.tsx
+  s_0526d2c5f3549d::t_95e2d1ee72ef8b 24
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_d4d4004e0bc418 815-817
+  s_0526d2c5f3549d::t_99298b7b1f4aaf 245,524,690,796-802,810-814,818
+  s_0526d2c5f3549d::t_4afb961f3055c4 19,26,28,125-127,244
+frontend/src/components/Diagram/canvasEditState.ts
+  s_0526d2c5f3549d::t_dbd0b7fd32b8fe 36,38-40,44,46,51-55
+  s_0526d2c5f3549d::t_2c78a71b34cb20 56
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_99298b7b1f4aaf 376,603,954,1081-1087,1107,1109-1110
+  s_0526d2c5f3549d::t_49a01f57450318 17,20,23,259-261,375
+frontend/src/components/Diagram/canvasShared.ts
+  s_0526d2c5f3549d::t_dbd0b7fd32b8fe 11,14-84
+  s_0526d2c5f3549d::t_26401e0a58fbf4 85
+frontend/src/components/Diagram/CanvasEditing.tsx
+  s_0526d2c5f3549d::t_14a68099b75640 400
+  s_0526d2c5f3549d::t_b8e9bb5ea24f0a 306,331-340
+  s_0526d2c5f3549d::t_dbd0b7fd32b8fe 303-304,307-310,318-330,341-343
+  s_0526d2c5f3549d::t_b64b77590ec083 223-228,230,232-235,344
+frontend/e2e/canvas-menu.e2e.ts
+  s_0526d2c5f3549d::t_94dbc17b83c460 221-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "104f5a113f2b64e7eccc3501a1ad0595bed82862",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
