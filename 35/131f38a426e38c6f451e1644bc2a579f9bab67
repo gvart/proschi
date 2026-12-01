@@ -1,0 +1,21 @@
+docs/VISUAL-EDITOR.md
+  s_0526d2c5f3549d::t_4c9d21e96c8a6f 2,41-44,57-60,74-78,85-86,92-109,270-271,275
+frontend/src/components/Playground/ShortcutsDialog.tsx
+  s_0526d2c5f3549d::t_eda4ede5f7ce01 43,47,50-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "35131f38a426e38c6f451e1644bc2a579f9bab67",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
