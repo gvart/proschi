@@ -1,5 +1,5 @@
 import { droneLink } from './drone';
-import { addFromPalette, canvasNodes, codeEditor, copiedText, editorText, expect, MODE_KEY, mockClipboard, setMode, test, waitForCanvas } from './fixtures';
+import { addFromPalette, canvasNodes, codeEditor, copiedText, editorText, expect, layoutSettled, MODE_KEY, mockClipboard, setMode, test, waitForCanvas } from './fixtures';
 
 /**
  * The editor's two exclusive modes (S10): Visual gives the canvas the page and
@@ -55,6 +55,15 @@ test.describe('editor modes', () => {
       await page.keyboard.press('ControlOrMeta+z');
       await expect.poll(() => editorText(page)).toBe(before);
       await expect(canvasNodes(page)).toHaveCount(count);
+    });
+
+    test('switching to Code puts the cursor on the selected component', async ({ page }) => {
+      await page.goto('app/');
+      await waitForCanvas(page);
+      await layoutSettled(page);
+      await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+      await setMode(page, 'code');
+      await expect(page.locator('.cm-activeLine')).toContainText('"Notes API"');
     });
 
     test('View code shows the source read-only, with no completion, and copies it', async ({ page }) => {

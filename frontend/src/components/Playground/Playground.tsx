@@ -631,6 +631,18 @@ export default function Playground() {
   // still shows it then: the new text's layout comes later.
   const canvasSelection = useRef<readonly string[]>([]);
   canvasSelection.current = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id);
+  // Switched to Code with one item selected on the canvas: the code's cursor goes to its text, so the panes agree.
+  const wasVisual = useRef(visual);
+  useEffect(() => {
+    const switched = wasVisual.current && !visual;
+    wasVisual.current = visual;
+    const only = canvasSelection.current.length === 1 ? canvasSelection.current[0] : undefined;
+    const loc = switched && only ? locOf(only) : undefined;
+    if (!loc || loc.file !== undefined) return;
+    const frame = requestAnimationFrame(() => editorRef.current?.select(loc.line, loc.col, loc.length, false));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the switch alone: locOf reads the text at that moment.
+  }, [visual]);
   const leftText = useRef(source);
   useEffect(() => {
     const saved = selectionAt.current;
