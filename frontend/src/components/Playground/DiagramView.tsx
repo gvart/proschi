@@ -284,6 +284,8 @@ export default function DiagramView({
   );
   /** The component whose name is typed on the canvas (ComponentNode's field). */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The component whose name an add opened (not a rename): Ctrl/Cmd+Z there, before typing, undoes the add. */
+  const [freshName, setFreshName] = useState<string | null>(null);
   /** The last id a name changed, so a click that comes before the layout catches up still means that node. */
   const renamed = useRef<{ from: string; to: string } | null>(null);
   /** The component added last on this canvas: the fit keeps it readable (useFitOnChange `added`). */
@@ -355,6 +357,7 @@ export default function DiagramView({
     if (!position) setClosedSettings(id);
     setEditing(id);
     setLastAdded(id);
+    setFreshName(id);
   };
   /** Selects only `ids` (nodes or a connection), as a click (or a box) would. */
   const selectOnly = useCallback(
@@ -451,13 +454,17 @@ export default function DiagramView({
   const promptRename = async (node: Node) => {
     // Ask the parent straight away, which explains why a node from an imported file cannot be renamed.
     if (importedNodes.has(node.id)) return void onRenameNode(node.id, '');
-    if (node.type === 'componentNode' && !node.data?.system) return setEditing(node.id);
+    if (node.type === 'componentNode' && !node.data?.system) {
+      setFreshName(null);
+      return setEditing(node.id);
+    }
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: node.data?.name ?? node.id, confirmLabel: 'Rename' });
     if (name !== null) onRenameNode(node.id, name);
   };
   /** The name typed on the canvas: written, and the selection follows the id when it changes. */
   const finishName = (id: string, name: string | null) => {
     setEditing(null);
+    setFreshName(null);
     // Enter or Escape: back to the canvas's keys (a click elsewhere keeps its own focus).
     if (document.activeElement?.classList.contains('pc-node__name-field')) wrapperRef.current?.focus({ preventScroll: true });
     else
@@ -479,8 +486,8 @@ export default function DiagramView({
   const readOnly = playing || viewOnly || crumbs.length > 1;
   const nodeActions = useMemo<NodeActions | null>(
     // While a Flows step is picked, a click on a node picks it: no "+" to land on instead.
-    () => (readOnly ? null : { editing, fresh: !!editing && editing === lastAdded, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
-    [readOnly, editing, lastAdded, canAdd],
+    () => (readOnly ? null : { editing, fresh: !!editing && editing === freshName, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
+    [readOnly, editing, freshName, canAdd],
   );
 
   const deleteSelection = () => {
@@ -1222,6 +1229,7 @@ export default function DiagramView({
               setClosedSettings(id);
               setEditing(id);
               setLastAdded(id);
+              setFreshName(id);
             } else addComponent(tech, addAfter.at, addAfter.from);
           }}
           onClose={closeAddAfter}

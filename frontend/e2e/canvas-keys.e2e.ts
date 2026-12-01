@@ -75,6 +75,28 @@ test.describe('the command bar', () => {
     expect(await editorText(page)).toBe(after);
   });
 
+  test('Ctrl/Cmd+Z while renaming a component added and named earlier leaves the diagram alone', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    await page.keyboard.type('kafka');
+    await page.keyboard.press('Enter');
+    const name = page.locator('.pc-node__name-field');
+    await name.fill('Events');
+    await name.press('Enter');
+    await expect(node(page, 'Events')).toBeVisible();
+    await node(page, 'Events').click();
+    await page.keyboard.press('+');
+    await expect.poll(() => editorText(page)).toMatch(/"Events" \[Kafka\] x2/);
+    const after = await editorText(page);
+    await page.keyboard.press('F2');
+    await expect(name).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(300);
+    expect(await editorText(page)).toBe(after);
+    await expect(name).toBeFocused();
+  });
+
   test('a pointer resting over the list doesn’t take the highlight from the first match as the list changes', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

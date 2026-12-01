@@ -150,6 +150,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const [pending, setPending] = useState<{ id: string; settings: boolean } | null>(null);
   /** The component whose name is typed on the canvas (ComponentNode's field). */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The component whose name an add opened (not a rename): Ctrl/Cmd+Z there, before typing, undoes the add. */
+  const [freshName, setFreshName] = useState<string | null>(null);
   /** The type picker of a node's "+", or of a connection let go on empty canvas. */
   const [addAfter, setAddAfter] = useState<AddAfterState | null>(null);
   const closeAddAfter = useCallback(() => {
@@ -291,10 +293,12 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     setPending({ id: result.id, settings: drop });
     setEditing(result.id);
     setLastAdded(result.id);
+    setFreshName(result.id);
   };
   /** The name typed on the canvas: written, and the id follows it while it is the generated one. */
   const finishName = (id: string, name: string | null) => {
     setEditing(null);
+    setFreshName(null);
     // Enter or Escape: back to the canvas's keys (a click elsewhere keeps its own focus).
     if (document.activeElement?.classList.contains('pc-node__name-field')) canvasRef.current?.focus({ preventScroll: true });
     else
@@ -400,7 +404,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (!target) return;
     const file = imported.get(id);
     if (file) return setNotice(`“${target.name}” comes with the problem, so its name stays.`);
-    if (target.kind === 'component' && nodes.find((n) => n.id === id)?.type === 'componentNode') return setEditing(id);
+    if (target.kind === 'component' && nodes.find((n) => n.id === id)?.type === 'componentNode') {
+      setFreshName(null);
+      return setEditing(id);
+    }
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: target.name, confirmLabel: 'Rename' });
     if (name !== null) onChange(renameNode(source, id, name));
   };
@@ -679,8 +686,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     finishNameRef.current = finishName;
   });
   const nodeActions = useMemo<NodeActions | null>(
-    () => (viewOnly ? null : { editing, fresh: !!editing && editing === lastAdded, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: (id, at) => setAddAfter({ from: id, ...at }) }),
-    [editing, lastAdded, viewOnly],
+    () => (viewOnly ? null : { editing, fresh: !!editing && editing === freshName, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: (id, at) => setAddAfter({ from: id, ...at }) }),
+    [editing, freshName, viewOnly],
   );
 
   return (
@@ -860,6 +867,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
               setPending({ id, settings: false });
               setEditing(id);
               setLastAdded(id);
+              setFreshName(id);
             }}
             onClose={closeAddAfter}
           />

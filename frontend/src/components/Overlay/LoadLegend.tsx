@@ -41,7 +41,10 @@ export default function LoadLegend({ critical, folded }: { critical?: CriticalPa
       onClick={(e) => {
         // The viewer's own open or fold (a click or Enter on the title), marked at once: a fit the opening causes may
         // come before the toggle event, and must not fold it again (useFitOnChange's uncover).
-        if ((e.target as Element).closest('summary')) e.currentTarget.setAttribute('data-keep-open', '');
+        if (!(e.target as Element).closest('summary')) return;
+        e.currentTarget.setAttribute('data-keep-open', '');
+        // A click is never a fit's fold: a mark one left (its toggle merged into this one) mustn't take it.
+        delete e.currentTarget.dataset.autoFold;
       }}
       onToggle={(e) => {
         const el = e.currentTarget;

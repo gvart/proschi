@@ -752,7 +752,7 @@ export default function Playground() {
           const active = document.activeElement;
           if (active && active !== document.body && active.closest('input, textarea, [contenteditable], [role="dialog"]')) return;
           if (!visual && !window.matchMedia('(pointer: coarse)').matches) return focusCodeRef.current();
-          [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
+          [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0 && !el.closest('[inert]'))?.focus({ preventScroll: true });
         }),
       );
     },
