@@ -24,8 +24,8 @@ import FlowsPanel, { type StepPick } from './FlowsPanel';
 import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
-import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from './CanvasTools';
-import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from './CanvasTools';
+import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -107,7 +107,7 @@ const NO_MOVES: ReadonlyMap<string, XY> = new Map();
 
 function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKey, layoutBusy, problemCapacity, paletteKey, phone, flows: offersFlows = false, simulate, overlayKey = 'proschi.practice.overlay', viewOnly = false }: EditableCanvasProps) {
   const flows = offersFlows && !viewOnly;
-  const { fitView, getNodes, screenToFlowPosition } = useReactFlow();
+  const { getNodes, screenToFlowPosition } = useReactFlow();
   const [sel, setSel] = useState<Selection>(NONE);
   /** Selects one node or connection, or (null) nothing. */
   const setSelected = useCallback((next: Selected) => setSel(next ? (next.kind === 'node' ? { nodes: [next.id], edges: [] } : { nodes: [], edges: [next.id] }) : NONE), []);
@@ -456,7 +456,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       case 'layout':
         // Laying out again only unpins: without a pinned node the layout is already the automatic one.
         if (!pinned) return false;
-        edits.resetLayout();
+        relayout();
         return true;
       case 'selectAll':
         if (nodes.length === 0) return false;
@@ -491,7 +491,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       } : undefined,
       rename: current?.kind === 'node' && selectedId ? () => void rename(selectedId) : undefined,
       remove: count > 0 ? remove : undefined,
-      fit: () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 }),
+      fit: () => fitAll(),
     });
   };
   const pickFound = (id: string) => {
@@ -505,7 +505,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       return setNotice(connectAllNotice(added, froms.length, nameOf(id)));
     }
     select({ kind: 'node', id });
-    void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.25, padding: 0.5 });
+    panTo(id);
   };
   const closeFinder = () => {
     setFinder(null);
@@ -538,7 +538,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
     openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
   };
-  const fit = () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 });
+  const fit = () => fitAll();
   const selectAll = () => setSel({ nodes: nodes.filter((n) => !n.hidden).map((n) => n.id), edges: [] });
   const openSettings = () => {
     setSettingsClosed(false);
@@ -569,7 +569,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         selectAll: some ? selectAll : undefined,
         find: some ? () => setFinder({}) : undefined,
         fit: some ? fit : undefined,
-        layout: pinned ? edits.resetLayout : undefined,
+        layout: pinned ? relayout : undefined,
       });
     }
     if (target.kind === 'selection') return selectionSections();
@@ -625,13 +625,15 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const barInset = useTopBarInset(canvasRef, `${nodes.length > 0}:${canOverlay}:${!!overlay}:${pinned}:${!!diagram.legend}`);
   // A phone's sheet takes half of the canvas at once: the diagram is fitted to what is left before it is drawn, not glided there.
   const railKey = `${paletteOpen}:${flowsOpen}:${railOpen}`;
-  useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
+  const { fitAll } = useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
     glide: phone ? '' : railKey,
     still: phone ? railKey : undefined,
     right: cover,
     inset: barInset ? { top: barInset } : undefined,
     added: lastAdded,
   });
+  const relayout = useRelayoutFit(edits.resetLayout, !!layoutBusy, fitAll);
+  const panTo = usePanTo(barInset);
   useKeepInView(current?.kind === 'node' ? current.id : undefined, railOpen);
   // A component just added keeps its settings closed (the palette stays for the next add), but where the Selection
   // tab is already showing, it shows them rather than "Nothing selected".
@@ -695,7 +697,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         ref={canvasRef}
         tabIndex={-1}
         data-canvas-focus
-        className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_input]:select-text ${viewOnly ? '' : 'pc-editable'}`}
+        className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_:is(input,textarea,[contenteditable])]:select-text ${viewOnly ? '' : 'pc-editable'}`}
         data-layout-busy={layoutBusy || undefined}
         onDragOver={(e) => {
           if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;
@@ -782,7 +784,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
           <ConnectAtAnyZoom />
           {overlay && <FlowParticles flows={overlay.flows} nodes={overlay.nodes} />}
-          <Controls showInteractive={false}>{!phone && <MiniMapButton shown={miniMap} onToggle={() => setMiniMap(!miniMap)} />}</Controls>
+          <Controls showInteractive={false} showFitView={false}>
+            <FitButton onFit={fitAll} />
+            {!phone && <MiniMapButton shown={miniMap} onToggle={() => setMiniMap(!miniMap)} />}
+          </Controls>
           {!phone && miniMap && <CanvasMiniMap />}
           <CanvasTopBar
             left={
@@ -804,7 +809,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
             right={
               nodes.length > 0 &&
               (canOverlay || pinned || diagram.legend) && (
-                <OverlayTools overlay={overlay} canOverlay={canOverlay} onToggleOverlay={toggleOverlay} pinned={pinned} onResetLayout={edits.resetLayout} phone={phone} narrow legend={diagram.legend} />
+                <OverlayTools overlay={overlay} canOverlay={canOverlay} onToggleOverlay={toggleOverlay} pinned={pinned} onResetLayout={relayout} phone={phone} narrow legend={diagram.legend} />
               )
             }
           />

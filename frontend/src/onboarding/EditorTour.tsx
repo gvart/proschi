@@ -93,44 +93,44 @@ export default function EditorTour(props: EditorTourProps) {
         ? []
         : [
             {
-                id: 'edit',
-                title: 'Change a line, watch the diagram',
-                target: q('[data-tour="code"] .cm-activeLine'),
-                clip: q('[data-tour="code"] .cm-scroller'),
-                sides: ['right', 'bottom'],
-                dock: 'bottom',
-                onEnter: () => {
-                  if (phone) setMobilePane('code');
-                  const found = nameTarget(source, nodes);
-                  setEditing({ baseline: diagramKey, target: found });
-                  if (found) selectInEditor(found.line, found.col, found.name.length, !phone);
-                },
-                body: target ? (
-                  <p>
-                    Line {target.line} declares <Code>{target.id}</Code>; the text in quotes is the name the diagram shows.
-                  </p>
-                ) : (
-                  <p>Each line declares a node, a connection or a step. Add one and the diagram redraws as you type.</p>
-                ),
-                task: target ? (
-                  <>Type a new name for “{target.name}”.</>
-                ) : (
-                  <>
-                    Add a line such as <Code>{'cache "Cache" [Redis]'}</Code>
-                  </>
-                ),
-                done: edited,
-                doneText: 'The diagram followed your text.',
-                auto: true,
-                settleKey: diagramKey,
-                settleMs: 1500,
-                action: edited
-                  ? undefined
-                  : {
-                      label: 'Show me',
-                      run: () => (target ? edit((s) => renameNode(s, target.id, `My ${target.name}`)) : edit((s) => `${s.trimEnd()}\ncache "Cache" [Redis]\n`)),
-                    },
-              } satisfies TourStep,
+              id: 'edit',
+              title: 'Change a line, watch the diagram',
+              target: q('[data-tour="code"] .cm-activeLine'),
+              clip: q('[data-tour="code"] .cm-scroller'),
+              sides: ['right', 'bottom'],
+              dock: 'bottom',
+              onEnter: () => {
+                if (phone) setMobilePane('code');
+                const found = nameTarget(source, nodes);
+                setEditing({ baseline: diagramKey, target: found });
+                if (found) selectInEditor(found.line, found.col, found.name.length, !phone);
+              },
+              body: target ? (
+                <p>
+                  Line {target.line} declares <Code>{target.id}</Code>; the text in quotes is the name the diagram shows.
+                </p>
+              ) : (
+                <p>Each line declares a node, a connection or a step. Add one and the diagram redraws as you type.</p>
+              ),
+              task: target ? (
+                <>Type a new name for “{target.name}”.</>
+              ) : (
+                <>
+                  Add a line such as <Code>{'cache "Cache" [Redis]'}</Code>
+                </>
+              ),
+              done: edited,
+              doneText: 'The diagram followed your text.',
+              auto: true,
+              settleKey: diagramKey,
+              settleMs: 1500,
+              action: edited
+                ? undefined
+                : {
+                    label: 'Show me',
+                    run: () => (target ? edit((s) => renameNode(s, target.id, `My ${target.name}`)) : edit((s) => `${s.trimEnd()}\ncache "Cache" [Redis]\n`)),
+                  },
+            } satisfies TourStep,
           ]),
       playing
         ? {

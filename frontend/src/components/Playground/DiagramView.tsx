@@ -13,8 +13,8 @@ import SystemNode from '../Canvas/SystemNode';
 import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
-import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePinDrag, useTopBarInset } from '../Diagram/canvasShared';
+import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
+import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
@@ -217,7 +217,7 @@ export default function DiagramView({
   viewOnly = false,
 }: DiagramViewProps) {
   const playing = playback.active;
-  const { getNode, getNodes, getViewport, screenToFlowPosition, fitView, setViewport } = useReactFlow();
+  const { getNode, getNodes, getViewport, screenToFlowPosition, setViewport } = useReactFlow();
   const flowStore = useStoreApi();
   const [selection, setSelection] = useState<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
   // Rename and Delete stay clear of the toasts.
@@ -531,7 +531,7 @@ export default function DiagramView({
       case 'layout':
         // Laying out again only unpins: without a pinned node the layout is already the automatic one.
         if (!hasPinnedNodes) return false;
-        onResetLayout();
+        relayout();
         return true;
       case 'selectAll':
         if (nodes.length === 0) return false;
@@ -566,7 +566,7 @@ export default function DiagramView({
       } : undefined,
       rename: singleNode && (() => void promptRename(singleNode)),
       remove: selectionCount > 0 ? deleteSelection : undefined,
-      fit: () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 }),
+      fit: () => fitAll(),
     });
   };
   /** The nodes the finder offers: those drawn, without groups and notes when connecting. */
@@ -591,7 +591,7 @@ export default function DiagramView({
     }
     selectOnly(id);
     setClosedSettings(null);
-    void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.25, padding: 0.5 });
+    panTo(id);
   };
   const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
   /** Opens the right-click menu at a screen point, for `target`. */
@@ -621,7 +621,7 @@ export default function DiagramView({
     if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
     if (crumbs.length === 1) openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
   };
-  const fit = () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 });
+  const fit = () => fitAll();
   const selectAll = () => selectOnly(...nodes.filter((n) => !n.hidden).map((n) => n.id));
   /** The right-click menu's items for what it was opened on. */
   /** What can be done to everything selected: its menu, and the Selection tab's actions. */
@@ -648,7 +648,7 @@ export default function DiagramView({
         selectAll: some ? selectAll : undefined,
         find: some ? () => setFinder({}) : undefined,
         fit: some ? fit : undefined,
-        layout: hasPinnedNodes && !viewOnly ? onResetLayout : undefined,
+        layout: hasPinnedNodes && !viewOnly ? relayout : undefined,
       });
     }
     // Code mode, playback and a system's own design (drilled into) only look.
@@ -833,13 +833,15 @@ export default function DiagramView({
   const fitInset = useMemo(() => (barInset > (inset?.top ?? 0) ? { top: barInset, bottom: inset?.bottom } : inset), [barInset, inset]);
   // A phone's sheet takes half of the canvas at once: the diagram is fitted to what is left before it is drawn, not glided there.
   const railKey = `${paletteOpen}:${flowsOpen}:${railOpen}`;
-  useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
+  const { fitAll } = useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
     wrapper: wrapperRef,
     inset: fitInset,
     glide: `${playing ? 'playing' : ''}:${glideKey}:${phone ? '' : railKey}`,
     still: phone ? railKey : undefined,
     added: lastAdded,
   });
+  const relayout = useRelayoutFit(onResetLayout, layoutBusy, fitAll);
+  const panTo = usePanTo(barInset);
   useKeepInView(playing ? undefined : singleNode?.id, railOpen);
 
   const handleEdgesChange = useCallback(
@@ -962,7 +964,7 @@ export default function DiagramView({
       tabIndex={-1}
       data-canvas-focus
       // While a Flows step is picked, a click on a node picks it: the dots, grips and resizer that edit it are put away.
-      className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_input]:select-text ${playing || viewOnly ? '' : 'pc-editable'}`}
+      className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_:is(input,textarea,[contenteditable])]:select-text ${playing || viewOnly ? '' : 'pc-editable'}`}
       data-layout-busy={layoutBusy || undefined}
       onDragOver={(e) => {
         if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;
@@ -1061,7 +1063,8 @@ export default function DiagramView({
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
         <ConnectAtAnyZoom />
         {overlay && !playing && <FlowParticles flows={overlay.flows} nodes={overlay.nodes} />}
-        <Controls showInteractive={false}>
+        <Controls showInteractive={false} showFitView={false}>
+          <FitButton onFit={fitAll} />
           {/* The minimap is for wide screens; on a phone it would cover the diagram. */}
           {!playing && !phone && <MiniMapButton shown={miniMap} onToggle={() => setMiniMap(!miniMap)} />}
         </Controls>
@@ -1098,7 +1101,7 @@ export default function DiagramView({
                 onToggleOverlay={onToggleOverlay}
                 whatIfControl={whatIfControl}
                 pinned={hasPinnedNodes && !viewOnly}
-                onResetLayout={onResetLayout}
+                onResetLayout={relayout}
                 hideTools={playing}
                 phone={phone}
                 narrow={narrow}

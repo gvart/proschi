@@ -339,3 +339,46 @@ export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[]):
     .map((n) => ({ position: n.positionAbsolute ?? n.position, width: n.width ?? NEW_COMPONENT.width, height: n.height ?? NEW_COMPONENT.height }));
   return freePlace({ position: at, ...NEW_COMPONENT }, others, 'DOWN', 24);
 }
+
+/**
+ * Laying out again (R, Auto-layout, the menu) moves everything, and the view
+ * would keep looking where nothing is now: once that layout has landed (`busy`
+ * went on and off again), it fits it. Returns `reset` doing so.
+ */
+export function useRelayoutFit(reset: () => void, busy: boolean, fitAll: () => void): () => void {
+  const pending = useRef<'asked' | 'busy' | null>(null);
+  const latest = useRef({ reset, fitAll });
+  useLayoutEffect(() => {
+    latest.current = { reset, fitAll };
+  });
+  useEffect(() => {
+    if (!pending.current) return;
+    if (busy) pending.current = 'busy';
+    else if (pending.current === 'busy') {
+      pending.current = null;
+      requestAnimationFrame(() => latest.current.fitAll());
+    }
+  }, [busy]);
+  return useRef(() => {
+    pending.current = 'asked';
+    latest.current.reset();
+  }).current;
+}
+
+/** The zoom Find brings a node to when the view is smaller than that: readable, as after an addition. */
+const FIND_MIN_ZOOM = 0.75;
+
+/**
+ * Find: the view pans to the node, in the middle of the part of the pane below
+ * the top bar (`top`), keeping the reader's zoom unless it is too small to read.
+ */
+export function usePanTo(top: number): (id: string) => void {
+  const { getNode, getZoom, setCenter } = useReactFlow();
+  return (id: string) => {
+    const node = getNode(id);
+    if (!node) return;
+    const at = node.positionAbsolute ?? node.position;
+    const zoom = Math.max(getZoom(), FIND_MIN_ZOOM);
+    void setCenter(at.x + (node.width ?? 0) / 2, at.y + (node.height ?? 0) / 2 - top / 2 / zoom, { zoom, duration: 300 });
+  };
+}

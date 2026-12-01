@@ -18,8 +18,8 @@ interface QuickAddProps {
 /**
  * The canvas's command bar (A, or Ctrl/Cmd+K): plain words find a component to
  * add, connected from the selection as a palette click adds it, or an action
- * (New use case, Rename, Fit view…). Enter does the first match, once something is typed (or an arrow
- * picks one): with nothing typed it does nothing.
+ * (New use case, Rename, Fit view…). Enter runs the highlighted one: the first match once something is typed,
+ * or the one an arrow picked; with nothing typed or picked it does nothing.
  */
 export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }: QuickAddProps) {
   const [query, setQuery] = useState('');
@@ -123,7 +123,7 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
           {items.length === 0 && <li className="px-3 py-2 text-sm text-muted">Nothing matches “{query.trim()}”.</li>}
         </ul>
         <p className="border-t border-ink/15 px-3 py-2 text-xs text-muted">
-          Type a component, like redis or queue, or an action; <kbd className="font-sans font-semibold text-ink">Enter</kbd> does the first match.
+          Type a component, like redis or queue, or an action; <kbd className="font-sans font-semibold text-ink">Enter</kbd> runs the highlighted one.
           {connectFrom && ` A component is added connected from ${connectFrom}.`}
         </p>
       </div>

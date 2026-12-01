@@ -158,6 +158,20 @@ test.describe('selecting several', () => {
     await expect(selected(page)).toContainText('Shop');
   });
 
+  test('undo selects again the components and the connection that were selected', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await edgeLabel(page, 'HTTP').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await expect(selected(page)).toHaveCount(2);
+    await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1);
+  });
+
   test('Ctrl/Cmd+A selects every component', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

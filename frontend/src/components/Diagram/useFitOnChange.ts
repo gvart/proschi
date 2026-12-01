@@ -59,7 +59,7 @@ const MIN_FIT_WIDTH = 160;
  * and when the pane is shown again its resize observer corrects that a moment
  * later; fitting in between would centre the diagram in the wrong box.
  */
-export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '' }: FitOptions = {}) {
+export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '' }: FitOptions = {}): { fitAll: () => void } {
   const { setViewport } = useReactFlow();
   const store = useStoreApi();
   const measured = useNodesInitialized();
@@ -144,6 +144,19 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
       d3Zoom!.translateTo(d3Selection!, -next.x / next.zoom, -next.y / next.zoom, [0, 0]);
     } else setViewport(next, { duration: ms });
   };
+  /** Fit to screen, asked for (the button, the menu, R): every node, in the part of the pane nothing covers, gliding there. */
+  const fitAll = () => {
+    const { getNodes, minZoom, maxZoom, nodeOrigin, width, height } = store.getState();
+    const nodes = getNodes().filter((n) => !n.hidden);
+    if (nodes.length === 0 || !width || !height) return;
+    const free = height - top - bottom;
+    const covered = (top || bottom) && free > height / 4;
+    const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
+    const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
+    const next = covered ? { ...viewport, y: viewport.y + top } : viewport;
+    target.current = { ...next, at: performance.now() + GLIDE_MS };
+    setViewport(next, { duration: GLIDE_MS });
+  };
   const fitRef = useRef(fit);
   useLayoutEffect(() => {
     fitRef.current = fit;
@@ -160,6 +173,7 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const frame = requestAnimationFrame(() => fitRef.current(false));
     return () => cancelAnimationFrame(frame);
   }, [fitKey, measured, sized, paneSize]);
+  return { fitAll };
 }
 
 /** Whether the view is not where the last fit left it (after its glide): the reader zoomed or panned since. */
