@@ -334,5 +334,10 @@ test.describe('canvas editing on a phone', () => {
     const box = (await canvasNodes(page).filter({ hasText: 'Notes API' }).boundingBox())!;
     expect(box.y + box.height / 2).toBeGreaterThan(pane.y);
     expect(box.y + box.height / 2).toBeLessThan(pane.y + pane.height);
+    // The tip about press and hold is in the sheet, not over the component in the little canvas left.
+    const tip = page.getByRole('note').filter({ hasText: 'Press and hold' });
+    await expect(tip).toBeVisible();
+    const tipBox = (await tip.boundingBox())!;
+    expect(tipBox.y).toBeGreaterThanOrEqual(pane.y + pane.height);
   });
 });

@@ -395,6 +395,16 @@ export default function DiagramView({
   useLongPress(wrapperRef, !playing);
   // From the selection a render behind, as the toolbar (barSelection): the top bar it grows is observed too.
   const menuHint = canAdd && !menuHintSeen && !!barSingle && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
+  /** On a phone, the menu hint goes at the top of the selection sheet: over the canvas it would cover the component. */
+  const withHint = (content: ReactNode) =>
+    phone && menuHint ? (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 px-3 pt-2">{menuHint}</div>
+        {content}
+      </div>
+    ) : (
+      content
+    );
   // The selection, shown in the code pane. Playback selects nothing, so it is left out.
   const selectionKey = [...selection.nodes, ...selection.edges].map((item) => item.id).join('\n');
   useEffect(() => {
@@ -977,12 +987,14 @@ export default function DiagramView({
       onTab={showTab}
       selection={
         selectionShown
-          ? inspector ||
-            (selectionCount > 1 ? (
-              <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
-            ) : (
-              <SelectionEmpty onClose={() => setSelectionTab(false)} />
-            ))
+          ? withHint(
+              inspector ||
+                (selectionCount > 1 ? (
+                  <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+                ) : (
+                  <SelectionEmpty onClose={() => setSelectionTab(false)} />
+                )),
+            )
           : undefined
       }
       phone={phone}
@@ -1149,10 +1161,8 @@ export default function DiagramView({
           }
         />
         {/* With the settings open, Delete is in their header; this bar covers several items or closed settings. */}
-        {(notice || barShown || (phone && menuHint)) && (
+        {(notice || barShown) && (
           <Panel position="bottom-center" className="flex flex-col items-center gap-2">
-            {/* On a phone the top bar has no room to spare: the hint would push the diagram under it. */}
-            {phone && menuHint}
             {notice && (
               <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
                 {notice}

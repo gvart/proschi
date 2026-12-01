@@ -201,7 +201,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     // removeNode only sees this document's use cases.
     for (const id of nodes) {
       const usedElsewhere = diagram.useCases.find((u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((st) => st.fromServiceId === id || st.toServiceId === id)));
-      if (usedElsewhere) blocked.push({ id, why: `Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.` });
+      if (usedElsewhere) blocked.push({ id, why: `Used in the use case “${usedElsewhere.name}” in ${usedElsewhere.loc.file}; remove those steps first.` });
     }
     // Edge ids count duplicates across every file; the text edit needs this document's own ids.
     const rootEdges = parse(source).diagram.edges;
@@ -224,6 +224,18 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const keptNote = kept > 0 && keptFile ? ` ${keptWhat(true)} ${kept === 1 ? 'stays' : 'stay'} too.` : '';
     if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}${keptNote}`);
     else if (kept > 0 && keptFile) onNotice(`Deleted; ${keptWhat(false)} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
+    else {
+      // Said as duplicate and paste say theirs, with the way back.
+      const what =
+        nodes.length + edges.length > 1
+          ? edges.length === 0
+            ? `${nodes.length} components`
+            : `${nodes.length + edges.length} items`
+          : nodes.length === 1
+            ? `“${nameOf(nodes[0])}”`
+            : 'a connection';
+      onNotice(`Deleted ${what}; ${MOD_KEY}+Z undoes.`);
+    }
     return true;
   };
   /** Whether there is a copy to paste. */
