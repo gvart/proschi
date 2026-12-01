@@ -89,6 +89,8 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   /** The nodes of the last fit, to tell an addition; and the node it followed (see `added`). */
   const fittedIds = useRef<ReadonlySet<string>>(new Set());
   const added = useRef<string | undefined>(undefined);
+  /** The nodes the last fit saw taken away (a delete): back again (its undo), in sight, they leave the view too. */
+  const gone = useRef<ReadonlySet<string>>(new Set());
   /** The nodes the last fit went to rather than fitting all (an addition, see ADD_MIN_ZOOM): a resize keeps to them. */
   const followed = useRef<readonly string[]>([]);
   const focusRef = useRef(focus);
@@ -133,6 +135,13 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const follow = !!addedId && ids.has(addedId) && kept && (!before.has(addedId) || added.current === addedId);
     added.current = follow ? addedId : undefined;
     fittedIds.current = ids;
+    // Only taken away (a delete): what is left stays where it was, and so does the view (a fit would zoom it about).
+    const lost = gone.current;
+    gone.current = new Set();
+    if (ids.size < before.size && [...ids].every((id) => before.has(id))) {
+      gone.current = new Set([...before].filter((id) => !ids.has(id)));
+      return;
+    }
     const free = height - top - bottom;
     const covered = (top || bottom) && free > height / 4;
     // Beside a floating panel only while that leaves a usable strip; past that the panel is the reader's focus.
@@ -142,6 +151,13 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
+    // What a delete took, back (its undo) where the reader can see it: the view stays as it is.
+    if (arrived.length > 0 && arrived.every((n) => lost.has(n.id))) {
+      const box = getNodesBounds(arrived, nodeOrigin);
+      const [tx, ty, zoom] = state.transform;
+      const offsetY = covered ? top : 0;
+      if (box.x * zoom + tx >= 0 && (box.x + box.width) * zoom + tx <= freeWidth && box.y * zoom + ty >= offsetY && (box.y + box.height) * zoom + ty <= offsetY + freeHeight) return;
+    }
     // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.
     const stay = focusRef.current?.length ? focusRef.current : followed.current;
     const newcomers = arrived.length > 0 ? arrived : glideOnly ? nodes.filter((n) => stay.includes(n.id)) : [];

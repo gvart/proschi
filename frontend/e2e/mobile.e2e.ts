@@ -381,6 +381,27 @@ test.describe('editor diagram on a phone', () => {
     await expect(notice).toHaveCount(0);
   });
 
+  test('a delete, and its undo, leave the view where it was', async ({ page }) => {
+    await page.goto(`app/#code=${lz.compressToEncodedURIComponent('web "Web" [Web App]\napi "API" [REST API]\ndb "DB" [PostgreSQL]\nq "Queue" [Kafka]\nc "Cache" [Redis]\nweb -> api\napi -> db\napi -> q\napi -> c\n')}`);
+    await waitForCanvas(page, 5);
+    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: 'Zoom In' }).click();
+    await page.waitForTimeout(500);
+    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    const before = await zoom();
+    await page.locator('.react-flow__node').filter({ hasText: 'Cache' }).last().click();
+    const settings = page.getByTestId('palette-dock').getByRole('region', { name: /settings$/ });
+    await settings.getByRole('button', { name: /^Delete / }).click();
+    await expect(page.locator('.react-flow__node')).toHaveCount(4);
+    await page.waitForTimeout(800);
+    expect(await zoom()).toBeCloseTo(before, 2);
+    // Its undo too, the component back where it was.
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.locator('.react-flow__node')).toHaveCount(5);
+    await page.waitForTimeout(800);
+    expect(await zoom()).toBeCloseTo(before, 2);
+  });
+
   test('a settings field stays above the on-screen keyboard', async ({ page }) => {
     // Chromium has no keyboard here; stand in for iOS Safari, whose visual viewport shrinks while the layout one does not.
     await page.addInitScript(() => {
