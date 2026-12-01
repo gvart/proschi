@@ -230,6 +230,17 @@ test.describe('the view', () => {
     await expect.poll(zoom).toBeCloseTo(fitted, 2);
   });
 
+  test('at 1024 wide, the fitted diagram stays clear of the hint line along the bottom', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, CHAIN, 5);
+    await page.waitForTimeout(500);
+    const hint = page.getByText('Drag to pin · select to edit');
+    await expect(hint).toBeVisible();
+    const line = (await hint.boundingBox())!;
+    const lowest = await canvasNodes(page).evaluateAll((nodes) => Math.max(...nodes.map((n) => n.getBoundingClientRect().bottom)));
+    expect(lowest).toBeLessThanOrEqual(line.y);
+  });
+
   test('a resized window fits the diagram again', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, CHAIN.replace('worker -> db', 'worker -> db\ndb2 "Archive" [S3]\nworker -> db2\ncache "Cache" [Redis]\napi -> cache'), 7);

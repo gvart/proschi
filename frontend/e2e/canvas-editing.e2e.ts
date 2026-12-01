@@ -317,4 +317,22 @@ test.describe('canvas editing on a phone', () => {
     await expect(page.getByRole('button', { name: 'Minimap' })).toHaveCount(0);
     await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
   });
+
+  test('a tap opens the selection sheet and keeps the component readable, rather than fitting the diagram into what is left', async ({ page }) => {
+    await page.goto('app/');
+    await waitForCanvas(page, 2);
+    await layoutSettled(page);
+    const tour = page.getByRole('dialog').getByRole('button', { name: /close/i });
+    if (await tour.count()) await tour.first().tap();
+    await canvasNodes(page).filter({ hasText: 'Notes API' }).tap();
+    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(800);
+    const width = await canvasNodes(page).filter({ hasText: 'Notes API' }).evaluate((el) => el.getBoundingClientRect().width);
+    // A component is 240 wide: at 0.75 or more it reads; a fit of the whole diagram into the strip left made it about 35.
+    expect(width).toBeGreaterThanOrEqual(170);
+    const pane = (await page.locator('.react-flow').boundingBox())!;
+    const box = (await canvasNodes(page).filter({ hasText: 'Notes API' }).boundingBox())!;
+    expect(box.y + box.height / 2).toBeGreaterThan(pane.y);
+    expect(box.y + box.height / 2).toBeLessThan(pane.y + pane.height);
+  });
 });

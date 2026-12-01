@@ -166,6 +166,9 @@ export interface DiagramViewProps {
 }
 
 /** Renders the parsed diagram. Canvas edits are written back to the text, which stays the source of truth. */
+/** The height kept clear for the canvas's hint line along the bottom (DiagramView's bottom-right panel). */
+const HINT_ROOM = 32;
+
 export default function DiagramView({
   nodes,
   edges,
@@ -316,6 +319,7 @@ export default function DiagramView({
   const selectionOpens = useLateOpen(selectionShown && !paletteOpen);
   const railOpen = paletteOpen || selectionOpens;
   const selectionCount = selection.nodes.length + selection.edges.length;
+  const selectedNodeIds = useMemo(() => selection.nodes.map((n) => n.id), [selection.nodes]);
   const hasSelection = !playing && !viewOnly && selectionCount > 0;
   const singleNode = selection.nodes.length === 1 && selection.edges.length === 0 ? selection.nodes[0] : undefined;
   /**
@@ -850,7 +854,14 @@ export default function DiagramView({
   // Below the top bar's buttons, tools and folded legend too, so no node of the fit sits under them.
   const barInset = useTopBarInset(wrapperRef, `${nodes.length > 0}:${playing}:${crumbs.length}:${canOverlay}:${!!overlay}:${hasPinnedNodes}:${!!diagram.legend}`);
   const narrow = useNarrow(wrapperRef);
-  const fitInset = useMemo(() => (barInset > (inset?.top ?? 0) ? { top: barInset, bottom: inset?.bottom } : inset), [barInset, inset]);
+  // Room along the bottom for the hint line (on wider screens, while not playing), kept whether it shows or not so
+  // that selecting, which hides it, doesn't re-fit.
+  const hintRoom = phone || playing ? 0 : HINT_ROOM;
+  const fitInset = useMemo(() => {
+    const top = Math.max(barInset, inset?.top ?? 0);
+    const bottom = Math.max(hintRoom, inset?.bottom ?? 0);
+    return top || bottom ? { top, bottom } : inset;
+  }, [barInset, inset, hintRoom]);
   // A phone's sheet takes half of the canvas at once: the diagram is fitted to what is left before it is drawn, not glided there.
   const railKey = `${paletteOpen}:${flowsOpen}:${railOpen}`;
   const { fitAll } = useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
@@ -859,6 +870,7 @@ export default function DiagramView({
     glide: `${playing ? 'playing' : ''}:${glideKey}:${phone ? '' : railKey}`,
     still: phone ? railKey : undefined,
     added: lastAdded,
+    focus: selectedNodeIds,
   });
   const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);

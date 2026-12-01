@@ -43,6 +43,11 @@ interface FitOptions {
    * nodes before it are all still there, the fit keeps a readable zoom (ADD_MIN_ZOOM) and pans to it.
    */
   added?: string;
+  /**
+   * The components selected: a re-fit for the pane alone (a sheet or panel opening, a resized window) treats them as
+   * it treats an addition, so a fit too small to read keeps them in view at a readable zoom instead.
+   */
+  focus?: readonly string[];
 }
 
 const GLIDE_MS = 300;
@@ -60,7 +65,7 @@ const MIN_FIT_WIDTH = 160;
  * and when the pane is shown again its resize observer corrects that a moment
  * later; fitting in between would centre the diagram in the wrong box.
  */
-export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '' }: FitOptions = {}): { fitAll: () => void } {
+export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '', focus }: FitOptions = {}): { fitAll: () => void } {
   const { setViewport } = useReactFlow();
   const store = useStoreApi();
   const measured = useNodesInitialized();
@@ -86,6 +91,10 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   const added = useRef<string | undefined>(undefined);
   /** The nodes the last fit went to rather than fitting all (an addition, see ADD_MIN_ZOOM): a resize keeps to them. */
   const followed = useRef<readonly string[]>([]);
+  const focusRef = useRef(focus);
+  useLayoutEffect(() => {
+    focusRef.current = focus;
+  });
   /** The `still` of the last fit, to tell a change of it, which is fitted before paint. */
   const fittedStill = useRef(still);
 
@@ -134,7 +143,8 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
     // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.
-    const newcomers = arrived.length > 0 ? arrived : glideOnly ? nodes.filter((n) => followed.current.includes(n.id)) : [];
+    const stay = focusRef.current?.length ? focusRef.current : followed.current;
+    const newcomers = arrived.length > 0 ? arrived : glideOnly ? nodes.filter((n) => stay.includes(n.id)) : [];
     // Too small to read after an addition: the view stays as it is when what was added is in sight; else it goes to
     // ADD_MIN_ZOOM around the whole diagram, moved only as far as keeps what was added in view.
     const readable =
