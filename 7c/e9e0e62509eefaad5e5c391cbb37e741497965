@@ -1,0 +1,48 @@
+frontend/e2e/canvas-menu.e2e.ts
+  s_0526d2c5f3549d::t_f31c6dadb012b9 26-27,63-70,84,90,95-97,159,164,172,179,225-235,239-241,247,252-253
+  s_0526d2c5f3549d::t_052b4b88e3767e 3,238,242-246,248-251
+  s_0526d2c5f3549d::t_cd9970077bcff4 85-89,91-94
+  s_0526d2c5f3549d::t_24d1219a570db2 236
+frontend/src/components/Diagram/canvasShared.ts
+  s_0526d2c5f3549d::t_d4edd1ce4604ff 14-41
+frontend/src/components/Playground/Playground.tsx
+  s_0526d2c5f3549d::t_de1537aeab6c0f 1515
+frontend/src/components/Diagram/connect.ts
+  s_0526d2c5f3549d::t_e640110f9f5cb4 20-33
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_de1537aeab6c0f 585,820
+  s_0526d2c5f3549d::t_e640110f9f5cb4 30,502-505
+  s_0526d2c5f3549d::t_d4edd1ce4604ff 28,700
+  s_0526d2c5f3549d::t_f9f2ebd2a637fa 163,313
+  s_0526d2c5f3549d::t_bc0b28e36a7963 530,532-535,708
+  s_0526d2c5f3549d::t_ee974ee7626e86 575-576
+frontend/src/components/Diagram/CanvasEditing.tsx
+  s_0526d2c5f3549d::t_de1537aeab6c0f 206-209,257,356-357
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_e640110f9f5cb4 25,584-585,587-589
+  s_0526d2c5f3549d::t_d4edd1ce4604ff 17,968
+  s_0526d2c5f3549d::t_de1537aeab6c0f 100-101,195,634,663,666-667,1156
+  s_0526d2c5f3549d::t_bc0b28e36a7963 611-612,614-615,617,621-622,979,1011
+  s_0526d2c5f3549d::t_ee974ee7626e86 641-642,644,649,651,657-658,682
+frontend/src/components/Diagram/canvasMenu.tsx
+  s_0526d2c5f3549d::t_de1537aeab6c0f 124
+frontend/src/components/Diagram/useCanvasEdits.ts
+  s_0526d2c5f3549d::t_f9f2ebd2a637fa 27-28,31-33,96,132-148,151,153-156,161,163-166,171
+  s_0526d2c5f3549d::t_64ff6c08aa3494 170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7ce9e0e62509eefaad5e5c391cbb37e741497965",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
