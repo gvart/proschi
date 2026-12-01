@@ -32,7 +32,8 @@ export interface CodeEditorHandle {
 
 interface CodeEditorProps {
   value: string;
-  onChange: (value: string) => void;
+  /** `history`: the change is an undo or redo. */
+  onChange: (value: string, history: boolean) => void;
   diagnostics: Diagnostic[];
   nodeIds: string[];
   /** The page's parse of `value`, the one behind `diagnostics`, imports resolved: completion offers its types and nodes. */
@@ -142,7 +143,10 @@ export default function CodeEditor({ value, onChange, diagnostics, nodeIds, diag
           linkedLines,
           linkedLineTheme,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) {
+              const history = update.transactions.some((tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo'));
+              onChangeRef.current(update.state.doc.toString(), history);
+            }
             // Only the reader's own cursor: a selection made from the canvas lands while the canvas has the focus.
             if (update.view.hasFocus && (update.selectionSet || update.docChanged || update.focusChanged)) {
               onCursorRef.current?.(update.state.doc.lineAt(update.state.selection.main.head).number);

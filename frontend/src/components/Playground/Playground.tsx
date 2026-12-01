@@ -565,23 +565,27 @@ export default function Playground() {
 
   /**
    * The canvas selection each text had, so an undo or redo selects again what was selected at that point (Undo of a
-   * duplicate: the originals), rather than nothing. Kept for the last 100 texts.
+   * duplicate: the originals), rather than nothing. Saved as the user leaves each text; kept for the last 100.
    */
   const selectionAt = useRef(new Map<string, ReadonlySet<string>>());
-  /** When the canvas last asked for an undo or redo: the next layout restores that text's selection. */
-  const restoreAt = useRef(0);
+  /** Set by an undo or redo (from the canvas or the code): the text it returned to and the selection that text had. */
+  const pendingRestore = useRef<{ text: string; ids: ReadonlySet<string> } | null>(null);
   const sourceRef = useRef(source);
   sourceRef.current = source;
-  /** The selection to show for `previous` items once the text changed: that text's own after an undo or redo. */
-  const selectionAfter = (previous: readonly { id: string; selected?: boolean }[]): ReadonlySet<string> => {
-    const saved = Date.now() - restoreAt.current < 2000 ? selectionAt.current.get(sourceRef.current) : undefined;
-    return saved ?? new Set(previous.filter((item) => item.selected).map((item) => item.id));
+  /** What an undo or redo to `source` brings back, if anything. */
+  const restoring = (): ReadonlySet<string> | undefined => (pendingRestore.current?.text === sourceRef.current ? pendingRestore.current.ids : undefined);
+  const selectedIn = (items: readonly { id: string; selected?: boolean }[]) => new Set(items.filter((item) => item.selected).map((item) => item.id));
+  /** The code editor's change: an undo or redo restores the selection its text had. */
+  const onSourceChange = (next: string, history: boolean) => {
+    const ids = history ? selectionAt.current.get(next) : undefined;
+    pendingRestore.current = ids ? { text: next, ids } : null;
+    typeSource(next);
   };
 
   // Edges are local state so selection works; keep it across re-parses.
   useEffect(() => {
     setEdges((previous) => {
-      const selected = selectionAfter(previous);
+      const selected = restoring() ?? selectedIn(previous);
       return withEdgeStyles(shown, toFlowEdges(shown)).map((e) => (selected.has(e.id) ? { ...e, selected: true } : e));
     });
   }, [shown]);
@@ -589,10 +593,11 @@ export default function Playground() {
   // Keep what the user had selected across re-layouts, and the size React Flow measured: a node
   // without one is hidden until measured again, and a re-measure can be lost while the layout glides.
   const showLaidOut = useCallback((laidOut: Node[]) => {
+    const restored = restoring();
+    pendingRestore.current = null;
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
-      const selected = selectionAfter(previous);
-      restoreAt.current = 0;
+      const selected = restored ?? selectedIn(previous);
       return laidOut.map((n) => {
         const p = before.get(n.id);
         const pick = selected.has(n.id) ? { selected: true } : {};
@@ -603,14 +608,18 @@ export default function Playground() {
     });
   }, []);
   const { settled: layoutSettled, busy: layoutBusy } = useAutoLayout(shown, showLaidOut, { overlay: canOverlay });
-  // What is selected now belongs to the text now (selectionAt), recorded when the selection changes.
-  const canvasSelection = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id).join('\n');
+  // When the text changes, the selection the user had is the one of the text they left (selectionAt). The canvas
+  // still shows it then: the new text's layout comes later.
+  const canvasSelection = useRef<readonly string[]>([]);
+  canvasSelection.current = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id);
+  const leftText = useRef(source);
   useEffect(() => {
     const saved = selectionAt.current;
-    saved.delete(sourceRef.current);
-    saved.set(sourceRef.current, new Set(canvasSelection ? canvasSelection.split('\n') : []));
+    saved.delete(leftText.current);
+    saved.set(leftText.current, new Set(canvasSelection.current));
     if (saved.size > 100) saved.delete(saved.keys().next().value!);
-  }, [canvasSelection]);
+    leftText.current = source;
+  }, [source]);
 
   const stopPlaying = () => {
     setPlaying(false);
@@ -934,14 +943,8 @@ export default function Playground() {
     editor.linkLines(locs.map((l) => l.line));
     if (ids.length === 1 && locs.length === 1) editor.select(locs[0].line, locs[0].col, locs[0].length, false);
   };
-  const undoCanvas = useCallback(() => {
-    restoreAt.current = Date.now();
-    editorRef.current?.undo();
-  }, []);
-  const redoCanvas = useCallback(() => {
-    restoreAt.current = Date.now();
-    editorRef.current?.redo();
-  }, []);
+  const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
+  const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
 
   const connectNodes = (from: string, to: string) => {
     if (systems.focusFile || importedNodes.has(from) || importedNodes.has(to)) return setNotice(`Declared in ${systems.focusFile ?? importedNodes.get(from) ?? importedNodes.get(to)}; connect it there.`);
@@ -1424,7 +1427,7 @@ export default function Playground() {
             {team && <TeamFileBar team={team} up={systems.crumbs[systems.crumbs.length - 2]} onBack={systems.goTo} />}
             {/* Hidden, not unmounted, while a team file is shown, so the document keeps its cursor and undo history. */}
             <div className="flex-1 min-h-0" hidden={!!team}>
-              <CodeEditor ref={editorRef} value={source} onChange={typeSource} diagnostics={rootDiagnostics} nodeIds={nodeIds} diagram={diagram} extensions={codeHints} onCursor={(line) => followCursor(undefined, line)} />
+              <CodeEditor ref={editorRef} value={source} onChange={onSourceChange} diagnostics={rootDiagnostics} nodeIds={nodeIds} diagram={diagram} extensions={codeHints} onCursor={(line) => followCursor(undefined, line)} />
             </div>
             {team && (
               <div className="flex-1 min-h-0">

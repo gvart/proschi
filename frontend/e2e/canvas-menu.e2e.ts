@@ -126,6 +126,25 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
   });
 
+  test('undo selects again after an edit that kept the selection (a drag that pins)', async ({ page }) => {
+    await open(page);
+    const shop = node(page, 'Shop');
+    await shop.click();
+    const box = (await shop.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2 + 10, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => editorText(page)).toMatch(/"Shop" \[Browser\] pos /);
+    await expect(selected(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(4);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await expect(selected(page)).toHaveCount(1);
+    await expect(selected(page)).toContainText('Shop');
+  });
+
   test('Ctrl/Cmd+A selects every component', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();
