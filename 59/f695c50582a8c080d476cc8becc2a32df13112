@@ -1,0 +1,45 @@
+frontend/e2e/canvas-overlap.e2e.ts
+  s_0526d2c5f3549d::t_1b3f09abd43ebf 3,294-325
+  s_0526d2c5f3549d::t_a9a815ea2284ed 271-274,277-293,326-327
+  s_0526d2c5f3549d::t_a1f1bdade4aec4 275-276
+frontend/src/components/Playground/useZenMode.ts
+  s_0526d2c5f3549d::t_e8c8c8db9a7317 52-60
+frontend/e2e/canvas-keys.e2e.ts
+  s_0526d2c5f3549d::t_7c72b01ae6a186 50-64
+frontend/e2e/canvas-menu.e2e.ts
+  s_0526d2c5f3549d::t_ef45c138fe24ac 126-143
+frontend/src/components/Diagram/useFitOnChange.ts
+  s_0526d2c5f3549d::t_2fa7b5366d5dd0 179-181,201-202,234-235,238,258-260,263
+  s_0526d2c5f3549d::t_01f42a70cf1e16 176-178,199-200,233,248-253
+  s_0526d2c5f3549d::t_a9520856982c1f 254-257
+  s_0526d2c5f3549d::t_26848d8b88091b 236,261-262
+frontend/src/components/Diagram/Inspector.tsx
+  s_0526d2c5f3549d::t_632ef3d9b19fbd 366-367,371,390-394,403
+  s_0526d2c5f3549d::t_9379cc5ab75e16 401-402
+  s_0526d2c5f3549d::t_aedf8b864b88ea 404
+frontend/src/components/Canvas/ComponentNode.tsx
+  s_0526d2c5f3549d::t_5cbfa124aee238 1
+  s_0526d2c5f3549d::t_7f501050def0fa 97-98,121-122,124-125
+frontend/e2e/editor-modes.e2e.ts
+  s_0526d2c5f3549d::t_ad181c12dc4e40 89-92,94-96
+  s_0526d2c5f3549d::t_1dde3b1a6b78b5 93
+frontend/src/components/Playground/Playground.tsx
+  s_0526d2c5f3549d::t_e8c8c8db9a7317 1620
+  s_0526d2c5f3549d::t_ad181c12dc4e40 647-649,651
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "59f695c50582a8c080d476cc8becc2a32df13112",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
