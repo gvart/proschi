@@ -239,7 +239,14 @@ export default function DiagramView({
   // The Flows builder is a view of its own over the canvas (FlowsView.tsx), behind the `Architecture | Flows` switch,
   // on phones too. As on the practice canvas.
   const [flowsShown, setFlowsShown] = usePaletteOpen('proschi.canvas.flows');
-  const flowsOpen = canAdd && !!flows && flowsShown;
+  // An empty diagram opens on its starter: its Flows would have nothing to show (a new diagram after one left in Flows).
+  const noComponents = !!flows && flows.diagram.nodes.length === 0;
+  const flowsOpen = canAdd && !!flows && flowsShown && !noComponents;
+  useEffect(() => {
+    if (noComponents && flowsShown) setFlowsShown(false);
+    // setFlowsShown is new each render (it saves the choice too).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noComponents, flowsShown]);
   const onFlowsShown = flows?.onShown;
   // A phone's Flows list has no tabs of its own: the page's scenario bar stays there.
   useEffect(() => onFlowsShown?.(flowsOpen && !phone), [flowsOpen, phone, onFlowsShown]);

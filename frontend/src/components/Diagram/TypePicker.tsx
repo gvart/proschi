@@ -24,6 +24,21 @@ interface TypePickerProps {
  * with its doc line. A name nothing matches is taken as typed, as the text
  * would take it.
  */
+/**
+ * The choice the highlight starts on as a name is typed (the list stays grouped): the name typed, else the first that
+ * starts with it, else the first with a word that does, else the first.
+ */
+function bestMatch(choices: readonly TypeChoice[], query: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const names = choices.map((c) => c.name.toLowerCase());
+  for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => n.split(/[\s/-]+/).some((w) => w.startsWith(q))]) {
+    const i = names.findIndex(fits);
+    if (i >= 0) return i;
+  }
+  return 0;
+}
+
 export default function TypePicker({ types, current, onPick, onClose }: TypePickerProps) {
   const id = useId();
   const [query, setQuery] = useState('');
@@ -61,7 +76,7 @@ export default function TypePicker({ types, current, onPick, onClose }: TypePick
           placeholder="Search types, Enter picks"
           onChange={(e) => {
             setQuery(e.target.value);
-            setActive(0);
+            setActive(bestMatch(typeChoices(types, e.target.value).flatMap((g) => g.choices), e.target.value));
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {

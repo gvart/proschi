@@ -5,6 +5,7 @@ import { edgeOverlays, type SimOverlay } from '../../sim/overlay';
 import type { Diagram } from '../../dsl/types';
 import { freePlace, type Obstacle } from '../../dsl/autoLayout';
 import type { FindItem } from './nodeSearch';
+import { MOD_KEY } from '../Playground/modKey';
 
 /**
  * The canvas behaviour both editable canvases share (the editor's DiagramView
@@ -516,3 +517,9 @@ export function usePointerMoved() {
     return before !== null && (before.x !== e.clientX || before.y !== e.clientY);
   }, []);
 }
+
+/** The end of a notice about an edit that can be undone ("Deleted …; ⌘+Z undoes."): CanvasNotice adds an Undo button. */
+export const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
+
+/** How long a canvas notice stays: one with an Undo longer, time to read it and reach the button (on a phone too). */
+export const noticeTime = (text: string) => (text.endsWith(UNDO_HINT) ? 8000 : 4000);

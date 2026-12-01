@@ -1,6 +1,4 @@
-import { MOD_KEY } from '../Playground/modKey';
-
-const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
+import { UNDO_HINT } from './canvasShared';
 
 /**
  * A canvas notice ("Deleted …; ⌘+Z undoes."). One about an edit that can be undone has an Undo button beside it: on a

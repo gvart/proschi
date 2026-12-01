@@ -171,6 +171,16 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
   });
 
+  test('a notice with an Undo stays long enough to reach it', async ({ page }) => {
+    await open(page);
+    const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });
+    await node(page, 'Shop').click();
+    await page.keyboard.press('Delete');
+    await expect(notice).toBeVisible();
+    await page.waitForTimeout(6000);
+    await expect(notice).toBeVisible();
+  });
+
   test('the delete notice goes once Ctrl/Cmd+Z undoes the delete', async ({ page }) => {
     await open(page);
     const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });
@@ -267,6 +277,17 @@ test.describe('selecting several', () => {
     await page.getByRole('button', { name: 'File' }).click();
     await page.getByRole('menuitem', { name: 'New diagram' }).click();
     await expect(canvasNodes(page)).toHaveCount(0);
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
+  test('a new diagram opens on its starter, even when the last was left in Flows', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Flows', exact: true }).click();
+    await expect(page.getByTestId('flows-view')).toBeVisible();
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'New diagram' }).click();
+    await expect(page.getByTestId('flows-view')).toHaveCount(0);
     await page.keyboard.press('a');
     await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
   });

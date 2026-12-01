@@ -241,7 +241,10 @@ export function SelectionEmpty({ onClose }: { onClose: () => void }) {
       <div className="flex flex-1 flex-col items-center px-4 pt-8 text-center text-sm text-muted">
         <MousePointerClick size={20} aria-hidden="true" />
         <p className="mt-2 font-semibold text-ink">Nothing selected</p>
-        <p className="mt-1">Click a component or a connection to change its name, type and settings.</p>
+        <p className="mt-1">
+          <span className="[@media(pointer:coarse)]:hidden">Click</span>
+          <span className="hidden [@media(pointer:coarse)]:inline">Tap</span> a component or a connection to change its name, type and settings.
+        </p>
       </div>
     </div>
   );

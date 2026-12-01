@@ -118,6 +118,7 @@ import { addDocIn, brokenImports, docsInFolder, duplicateDoc, folderOf, moveDoc,
 import { useCloudSync } from './useCloudSync';
 import { useCloudFiles } from './useCloudFiles';
 import { withCloudErrors } from '../../playground/cloudRefs';
+import { noticeTime } from '../Diagram/canvasShared';
 import type { VersionInfo } from '../../playground/versions';
 import type { VersionMode } from './VersionViewer';
 import { eyebrow, iconButton, outlineButton, primaryButton, subBar, toolButton } from './ui';
@@ -392,7 +393,7 @@ export default function Playground() {
   );
   useEffect(() => {
     if (!said) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
+    const timer = setTimeout(() => setNotice(null), noticeTime(said.text));
     return () => clearTimeout(timer);
   }, [said, setNotice]);
   const nodeIds = useMemo(() => diagram.nodes.map((n) => n.id), [diagram]);

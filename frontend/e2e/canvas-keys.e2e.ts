@@ -209,6 +209,21 @@ test.describe('canvas keys', () => {
     await expect.poll(() => editorText(page)).toMatch(/^api -> redis : RESP$/m);
   });
 
+  test('T then a name picks the type of that name, not the first in the list', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    const search = page.getByRole('combobox', { name: 'Search types' });
+    await search.fill('redis');
+    await search.press('Enter');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[Redis\]$/m);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await search.fill('cache');
+    await search.press('Enter');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[Cache\]$/m);
+  });
+
   test('on the practice canvas too: A adds connected from the selection, + raises replicas', async ({ page }) => {
     await page.goto('practice/#/url-shortener');
     await waitForCanvas(page, 2);
