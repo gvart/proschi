@@ -1,0 +1,40 @@
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_9165efdb1e7f10 953
+frontend/src/components/Playground/Playground.tsx
+  s_0526d2c5f3549d::t_219bbdd0dd8137 566-580,584,594-595,598-599,601,606-613,937-944
+frontend/src/components/Diagram/Inspector.tsx
+  s_0526d2c5f3549d::t_007234161a497e 72-73
+frontend/src/components/Diagram/QuickAdd.tsx
+  s_0526d2c5f3549d::t_34515d58fa63f1 21-22,126-127
+  s_0526d2c5f3549d::t_cfed63fb590547 26-27,30,33,60,66,74,77
+frontend/src/components/Diagram/CanvasEditing.tsx
+  s_0526d2c5f3549d::t_770d433bd6ba10 224-235
+frontend/src/components/Diagram/TypePicker.tsx
+  s_0526d2c5f3549d::t_228df4e7deb5b3 31-32
+frontend/e2e/canvas-menu.e2e.ts
+  s_0526d2c5f3549d::t_08551284b507f2 192-193
+  s_0526d2c5f3549d::t_384d4ab4397c6e 259-262,265-275
+  s_0526d2c5f3549d::t_d2a20c942c935b 156-168
+  s_0526d2c5f3549d::t_e73fce5faf7ab4 263-264
+  s_0526d2c5f3549d::t_eaba27e6315127 110-128
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_9165efdb1e7f10 685
+frontend/e2e/canvas-editing.e2e.ts
+  s_0526d2c5f3549d::t_11004cd21b9863 296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "504aa30618ae8b0ffeabdb70386ad47f46c1c450",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
