@@ -30,8 +30,10 @@ Branch `feat/visual-editor-ux`. Loop prompt: `/loop /smart-build Improve the UXâ
 - [x] Connection menu (Edit label, Reverse, Insert component between)
 - [x] Multi-selection menu (Copy, Duplicate, Delete, Connect all toâ€¦)
 - [x] Practice canvas multi-select parity
-- [ ] Long-press on touch
-- [ ] Contextual hints
+- [x] Long-press on touch
+- [x] Contextual hints (menu hint; the editor tour's Visual canvas step dropped, PO: "Replace it with hints")
+- [x] R1 fixes: undo/redo keep the selection, T opens on the current type, connection settings show names,
+      command bar runs nothing until typed, click-away from the menu keeps the selection, no text selection on drag
 - [ ] Review rounds until 10/10
 - [ ] Docs sections 1â€“4, 6, 7 + `updated:`; ShortcutsDialog; full checks; PR, merge, deploy
 
@@ -42,3 +44,5 @@ Branch `feat/visual-editor-ux`. Loop prompt: `/loop /smart-build Improve the UXâ
 - R1 (commit 1): fixed dead zone, Escape focus, menu keyboard + Shift+F10, 4 menus, shift-click, partial box,
   Ctrl+A, practice multi-select. Behaviour changes to tell the PO: Ctrl+A on the canvas selects all
   components; dragging a practice node selects it (as in the editor); "Add component here" pins (`pos`).
+- R1 (commits 2â€“3): 5/10. Code review fixed (Escape bubble phase, import rules, partial delete). Behaviour change to
+  tell the PO: deleting a selection that includes imported items deletes the document's own and keeps the rest.

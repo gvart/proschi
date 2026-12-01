@@ -39,7 +39,7 @@ const q = (selector: string) => () => {
 
 const Code = ({ children }: { children: string }) => <code className="rounded-sm bg-ink/5 px-1 py-0.5 font-mono text-[0.8125rem] text-ink">{children}</code>;
 
-/** The editor's first-run tour: text → diagram, edit, play, results, share. */
+/** The editor's first-run tour: text → diagram, edit (Code only; the canvas has its own hints), play, results, share. */
 export default function EditorTour(props: EditorTourProps) {
   const { source, nodes, diagramKey, canPlay, playing, view, mode, hasTraffic, copied, setMobilePane, stopPlaying, edit, selectInEditor, openHldExample, onClose, onCover } = props;
   const visual = mode === 'visual';
@@ -88,73 +88,50 @@ export default function EditorTour(props: EditorTourProps) {
               </p>
             ),
           },
-      visual
-        ? {
-            id: 'edit',
-            title: 'Name a component',
-            target: target ? q(`.react-flow__node[data-id="${target.id}"]`) : q('#pane-panel-diagram'),
-            sides: ['right', 'bottom'],
-            dock: 'bottom',
-            onEnter: () => setEditing({ baseline: diagramKey, target: nameTarget(source, nodes) }),
-            body: target ? (
-              <p>
-                Every box is a line of the text: “{target.name}” is <Code>{target.id}</Code>. Its name is what the diagram shows.
-              </p>
-            ) : (
-              <p>Add a component from Add component, top left, and the text follows.</p>
-            ),
-            task: target ? <>Double-click “{target.name}” and type a new name.</> : <>Add a component.</>,
-            done: edited,
-            doneText: 'The text followed your change: View code shows it.',
-            auto: true,
-            settleKey: diagramKey,
-            settleMs: 1500,
-            action: edited
-              ? undefined
-              : {
-                  label: 'Show me',
-                  run: () => (target ? edit((s) => renameNode(s, target.id, `My ${target.name}`)) : edit((s) => `${s.trimEnd()}\ncache "Cache" [Redis]\n`)),
+      // In Visual mode the canvas teaches itself with its own hints (CanvasEditing.tsx): this step is Code's only.
+      ...(visual
+        ? []
+        : [
+            {
+                id: 'edit',
+                title: 'Change a line, watch the diagram',
+                target: q('[data-tour="code"] .cm-activeLine'),
+                clip: q('[data-tour="code"] .cm-scroller'),
+                sides: ['right', 'bottom'],
+                dock: 'bottom',
+                onEnter: () => {
+                  if (phone) setMobilePane('code');
+                  const found = nameTarget(source, nodes);
+                  setEditing({ baseline: diagramKey, target: found });
+                  if (found) selectInEditor(found.line, found.col, found.name.length, !phone);
                 },
-          }
-        : {
-            id: 'edit',
-            title: 'Change a line, watch the diagram',
-            target: q('[data-tour="code"] .cm-activeLine'),
-            clip: q('[data-tour="code"] .cm-scroller'),
-            sides: ['right', 'bottom'],
-            dock: 'bottom',
-            onEnter: () => {
-              if (phone) setMobilePane('code');
-              const found = nameTarget(source, nodes);
-              setEditing({ baseline: diagramKey, target: found });
-              if (found) selectInEditor(found.line, found.col, found.name.length, !phone);
-            },
-            body: target ? (
-              <p>
-                Line {target.line} declares <Code>{target.id}</Code>; the text in quotes is the name the diagram shows.
-              </p>
-            ) : (
-              <p>Each line declares a node, a connection or a step. Add one and the diagram redraws as you type.</p>
-            ),
-            task: target ? (
-              <>Type a new name for “{target.name}”.</>
-            ) : (
-              <>
-                Add a line such as <Code>{'cache "Cache" [Redis]'}</Code>
-              </>
-            ),
-            done: edited,
-            doneText: 'The diagram followed your text.',
-            auto: true,
-            settleKey: diagramKey,
-            settleMs: 1500,
-            action: edited
-              ? undefined
-              : {
-                  label: 'Show me',
-                  run: () => (target ? edit((s) => renameNode(s, target.id, `My ${target.name}`)) : edit((s) => `${s.trimEnd()}\ncache "Cache" [Redis]\n`)),
-                },
-          },
+                body: target ? (
+                  <p>
+                    Line {target.line} declares <Code>{target.id}</Code>; the text in quotes is the name the diagram shows.
+                  </p>
+                ) : (
+                  <p>Each line declares a node, a connection or a step. Add one and the diagram redraws as you type.</p>
+                ),
+                task: target ? (
+                  <>Type a new name for “{target.name}”.</>
+                ) : (
+                  <>
+                    Add a line such as <Code>{'cache "Cache" [Redis]'}</Code>
+                  </>
+                ),
+                done: edited,
+                doneText: 'The diagram followed your text.',
+                auto: true,
+                settleKey: diagramKey,
+                settleMs: 1500,
+                action: edited
+                  ? undefined
+                  : {
+                      label: 'Show me',
+                      run: () => (target ? edit((s) => renameNode(s, target.id, `My ${target.name}`)) : edit((s) => `${s.trimEnd()}\ncache "Cache" [Redis]\n`)),
+                    },
+              } satisfies TourStep,
+          ]),
       playing
         ? {
             id: 'play',
