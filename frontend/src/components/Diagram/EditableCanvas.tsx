@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Background, BackgroundVariant, Controls, Panel, ReactFlowProvider, useReactFlow } from 'reactflow';
-import type { Edge, EdgeTypes, Node, NodeChange } from 'reactflow';
+import ReactFlow, { Background, BackgroundVariant, Controls, Panel, ReactFlowProvider, SelectionMode, useReactFlow } from 'reactflow';
+import type { Edge, EdgeChange, EdgeTypes, Node, NodeChange } from 'reactflow';
 import 'reactflow/dist/style.css';
 import ComponentNode from '../Canvas/ComponentNode';
 import GroupNode from '../Canvas/GroupNode';
@@ -8,15 +8,16 @@ import SystemNode from '../Canvas/SystemNode';
 import TextNode from '../Canvas/TextNode';
 import RoutedEdge from '../Canvas/RoutedEdge';
 import FlowParticles from '../Overlay/FlowParticles';
-import { parse, type Diagram } from '../../dsl';
-import { addConnection, removeConnections, removeNode, renameNode } from '../../dsl/edit';
+import type { Diagram } from '../../dsl';
+import { addConnection, renameNode } from '../../dsl/edit';
 import { analysisOverlay } from '../../sim/overlay';
 import type { Analysis } from '../../sim';
 import { prompt } from '../../design/dialogs';
 import { FIT_VIEW_OPTIONS, useFitOnChange } from './useFitOnChange';
 import Inspector from './Inspector';
 import { TECH_DRAG_TYPE } from './Palette';
-import { AddAfterPicker, CanvasMenu, ConnectHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuActions, type CanvasMenuState, type RailTab } from './CanvasEditing';
+import { AddAfterPicker, CanvasMenu, ConnectHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from './CanvasEditing';
+import { addPickerTitle, canvasMenuSections, connectFinderLabel, type CanvasMenuSections } from './canvasMenu';
 import { addComponent, nameNode, namedElsewhere } from './addFlow';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
 import FlowsPanel, { type StepPick } from './FlowsPanel';
@@ -26,7 +27,7 @@ import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMiniMap
 import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from './CanvasTools';
 import { finderItemsOf, useKeepInView, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
-import { ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
+import { connectAll, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
 import QuickAdd from './QuickAdd';
 import { canvasActions, promptUseCase } from './quickItems';
@@ -83,6 +84,22 @@ interface EditableCanvasProps {
 }
 
 type Selected = { kind: 'node' | 'edge'; id: string } | null;
+/** What is selected: one node or connection, or several (Shift- or Cmd/Ctrl-click, or a Shift-drag box). */
+type Selection = { nodes: string[]; edges: string[] };
+const NONE: Selection = { nodes: [], edges: [] };
+/** The keys a click adds to the selection with. */
+const MULTI_SELECT_KEYS = ['Meta', 'Control', 'Shift'];
+
+/** `sel` with React Flow's select changes (a click, a box) applied to its `part`. */
+function applySelect(sel: Selection, part: keyof Selection, changes: readonly { id: string; selected: boolean }[]): Selection {
+  const ids = new Set(sel[part]);
+  for (const c of changes) {
+    if (c.selected) ids.add(c.id);
+    else ids.delete(c.id);
+  }
+  const next = [...ids];
+  return next.length === sel[part].length && next.every((id, i) => id === sel[part][i]) ? sel : { ...sel, [part]: next };
+}
 
 /** How much of the canvas's right side the rail covers when it floats (a narrow pane), with its margin (w-72). */
 const FLOATING_RAIL = 288 + 8;
@@ -92,12 +109,18 @@ const NO_MOVES: ReadonlyMap<string, XY> = new Map();
 
 function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKey, layoutBusy, problemCapacity, paletteKey, phone, flows: offersFlows = false, simulate, overlayKey = 'proschi.practice.overlay', viewOnly = false }: EditableCanvasProps) {
   const flows = offersFlows && !viewOnly;
-  const { fitView, getNodes } = useReactFlow();
-  const [selected, setSelected] = useState<Selected>(null);
+  const { fitView, getNodes, screenToFlowPosition } = useReactFlow();
+  const [sel, setSel] = useState<Selection>(NONE);
+  /** Selects one node or connection, or (null) nothing. */
+  const setSelected = useCallback((next: Selected) => setSel(next ? (next.kind === 'node' ? { nodes: [next.id], edges: [] } : { nodes: [], edges: [next.id] }) : NONE), []);
   const [settingsClosed, setSettingsClosed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<CanvasMenuState | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  /** Closes the right-click menu; Escape, Tab or an item run give the canvas its keys back. */
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenu(null);
+    if (refocus) canvasRef.current?.focus({ preventScroll: true });
+  }, []);
   const [hintSeen, dismissHint] = useConnectHint();
   const [docked, setDocked] = usePaletteOpen(paletteKey);
   const [sheet, setSheet] = useState(false);
@@ -117,7 +140,13 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const [editing, setEditing] = useState<string | null>(null);
   /** The type picker of a node's "+", or of a connection let go on empty canvas. */
   const [addAfter, setAddAfter] = useState<AddAfterState | null>(null);
-  const closeAddAfter = useCallback(() => setAddAfter(null), []);
+  const closeAddAfter = useCallback(() => {
+    setAddAfter(null);
+    // The picker's search had the focus: back to the canvas's keys.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) canvasRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
   /** The last id a name changed, so a click that comes before the layout catches up still means that node. */
   const renamed = useRef<{ from: string; to: string } | null>(null);
   /** The component added last on this canvas: the fit keeps it readable (useFitOnChange `added`). */
@@ -133,7 +162,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const edits = useCanvasEdits({ source, diagram, apply: (edit) => onChange(edit(source)), imported, onNotice: setNotice });
   const [miniMap, setMiniMap] = useMiniMap();
   /** The node finder: to jump to a node, or to pick the one to connect `from` to. */
-  const [finder, setFinder] = useState<{ connectFrom?: string } | null>(null);
+  const [finder, setFinder] = useState<{ connectFrom?: string[] } | null>(null);
 
   // The load overlay, as on the editor's canvas: on by default once the design (with the problem's file) has traffic.
   const [overlayOn, toggleOverlay] = useOverlayOn(overlayKey);
@@ -154,10 +183,13 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     (changes: NodeChange[]) => {
       const at = new Map<string, XY>();
       const measured = new Map<string, { width: number; height: number }>();
+      const selects: { id: string; selected: boolean }[] = [];
       for (const c of changes) {
         if (c.type === 'position' && c.position) at.set(c.id, c.position);
         if (c.type === 'dimensions' && c.dimensions) measured.set(c.id, c.dimensions);
+        if (c.type === 'select') selects.push(c);
       }
+      if (selects.length > 0) setSel((s) => applySelect(s, 'nodes', selects));
       if (at.size > 0) setDrag((d) => ({ of: nodes, at: new Map([...(d.of === nodes ? d.at : NO_MOVES), ...at]) }));
       if (measured.size > 0) {
         const types = new Map(nodes.map((n) => [n.id, n.type]));
@@ -166,6 +198,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     },
     [nodes],
   );
+  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+    const selects = changes.flatMap((c) => (c.type === 'select' ? [c] : []));
+    if (selects.length > 0) setSel((s) => applySelect(s, 'edges', selects));
+  }, []);
   const pinDrag = usePinDrag({
     imported,
     onMove: edits.move,
@@ -173,10 +209,15 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     onNotice: setNotice,
     lockedNotice: (id, file) => `"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" is part of ${file}; it stays where the layout puts it.`,
   });
-  const node = selected?.kind === 'node' ? diagram.nodes.find((n) => n.id === selected.id) : undefined;
-  const edge = selected?.kind === 'edge' ? diagram.edges.find((e) => e.id === selected.id) : undefined;
   // A selection the text no longer has (deleted, or renamed in the code) is dropped.
-  const current: Selected = node || edge ? selected : null;
+  const live = useMemo<Selection>(
+    () => ({ nodes: sel.nodes.filter((id) => diagram.nodes.some((n) => n.id === id)), edges: sel.edges.filter((id) => diagram.edges.some((e) => e.id === id)) }),
+    [sel, diagram],
+  );
+  const count = live.nodes.length + live.edges.length;
+  const node = count === 1 && live.nodes.length === 1 ? diagram.nodes.find((n) => n.id === live.nodes[0]) : undefined;
+  const edge = count === 1 && live.edges.length === 1 ? diagram.edges.find((e) => e.id === live.edges[0]) : undefined;
+  const current: Selected = node ? { kind: 'node', id: node.id } : edge ? { kind: 'edge', id: edge.id } : null;
   const showSettings = !!current && !settingsClosed && !viewOnly;
   /**
    * The rail stays on the Selection tab once a selection opened it, with nothing selected too, so selecting and
@@ -217,7 +258,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     setSelected({ kind: 'node', id: pending.id });
     setSettingsClosed(!pending.settings);
     setPending(null);
-  }, [nodes, pending]);
+  }, [nodes, pending, setSelected]);
 
   /** The component a new one is connected from: the one just added, else the selected component or system. */
   const chainFrom = (() => {
@@ -228,8 +269,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
    * Adds a component where the layout puts it, connected from `from` (a palette click: the selection), selected,
    * with its name ready to type. A dropped one opens its settings; one clicked leaves the palette for the next.
    */
-  const add = (tech: string, { from, drop = false }: { from?: string; drop?: boolean } = {}) => {
-    const result = addComponent(source, tech, { from, taken: imported.keys() });
+  const add = (tech: string, { from, drop = false, at }: { from?: string; drop?: boolean; at?: { x: number; y: number } } = {}) => {
+    const result = addComponent(source, tech, { from, taken: imported.keys(), position: at });
     onChange(result.source);
     if (from) dismissHint();
     setPending({ id: result.id, settings: drop });
@@ -264,25 +305,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   };
   const connectDrop = useConnectDrop(diagram, connect, setNotice, (from, at) => setAddAfter({ from, ...at }));
 
+  /** Deletes what is selected, in one edit. */
   const remove = () => {
-    if (node) {
-      const file = imported.get(node.id);
-      if (file) return setNotice(`"${node.name}" is part of ${file}; it stays.`);
-      const result = removeNode(source, node.id);
-      if (result.error !== undefined) return setNotice(result.error);
-      onChange(result.source);
-    } else if (edge) {
-      if (edge.loc.file) return setNotice(`That connection is part of ${edge.loc.file}; it stays.`);
-      // Edge ids count duplicates across every file; the text edit needs this document's own ids.
-      const own = parse(source).diagram.edges.filter((e) => e.loc.line === edge.loc.line).map((e) => e.id);
-      onChange(removeConnections(source, own));
-    }
-    setSelected(null);
+    if (count === 0) return;
+    edits.remove(live.nodes, live.edges);
+    setSel(NONE);
     keepFocus();
   };
 
   const shownNodes = useMemo(() => {
-    const marked = current?.kind === 'node' ? [current.id] : [];
+    const marked = live.nodes;
     const drawn = nodes.map((n) => {
       const at = moves.get(n.id);
       const size = sizes.get(n.id);
@@ -290,7 +322,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       return marked.includes(n.id) || at || measured.width ? { ...n, ...measured, ...(at ? { position: at } : {}), ...(marked.includes(n.id) ? { selected: true } : {}) } : n;
     });
     return withNodeLoads(drawn, overlay);
-  }, [nodes, current, moves, sizes, overlay]);
+  }, [nodes, live, moves, sizes, overlay]);
   const toggleFlows = () => {
     setPick(null);
     setFlowsShown(!flowsOpen);
@@ -340,8 +372,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     />
   );
   const shownEdges = useMemo(
-    () => withEdgeLoads(edges.map((e) => (current?.kind === 'edge' && e.id === current.id ? { ...e, selected: true } : e)), overlay),
-    [edges, current, overlay],
+    () => withEdgeLoads(edges.map((e) => (live.edges.includes(e.id) ? { ...e, selected: true } : e)), overlay),
+    [edges, live, overlay],
   );
 
   /** Selects a node once the layout draws it (a paste or a duplicate: the first of its new nodes). */
@@ -373,7 +405,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   };
   /** The canvas's keys (canvasEditState.ts); false when the key is left to the browser (Ctrl+C or Tab with nothing selected). */
   const runCanvasKey = (key: CanvasKey): boolean => {
-    const ids = current?.kind === 'node' ? [current.id] : [];
+    const ids = live.nodes;
     switch (key) {
       case 'copy':
         if (ids.length === 0) return false;
@@ -424,6 +456,13 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         if (!pinned) return false;
         edits.resetLayout();
         return true;
+      case 'selectAll':
+        if (nodes.length === 0) return false;
+        selectAll();
+        return true;
+      case 'menu':
+        openMenuByKey();
+        return true;
     }
   };
   const closeQuick = () => {
@@ -449,12 +488,21 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         setPick({ from });
       } : undefined,
       rename: current?.kind === 'node' && selectedId ? () => void rename(selectedId) : undefined,
-      remove: current ? remove : undefined,
+      remove: count > 0 ? remove : undefined,
       fit: () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 }),
     });
   };
   const pickFound = (id: string) => {
-    if (finder?.connectFrom) return connect(finder.connectFrom, id);
+    const froms = finder?.connectFrom;
+    if (froms?.length === 1) return connect(froms[0], id);
+    if (froms) {
+      dismissHint();
+      const own = froms.filter((from) => !imported.has(from));
+      const added = connectAll('', diagram, own, id).added.length;
+      if (added > 0) onChange(connectAll(source, diagram, own, id).source);
+      const skipped = froms.length - added;
+      return setNotice(`Connected ${added} to ${nameOf(id)}${skipped > 0 ? `; ${skipped} already ${skipped === 1 ? 'was' : 'were'}, or can't be` : ''}.`);
+    }
     select({ kind: 'node', id });
     void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.25, padding: 0.5 });
   };
@@ -463,18 +511,106 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     // Back on the canvas, so its keys work again.
     canvasRef.current?.focus({ preventScroll: true });
   };
-  /** The right-click menu's actions for the node it was opened on (a connection has Settings and Delete). */
-  const menuActions = (): CanvasMenuActions => {
-    const target = menu?.id ? diagram.nodes.find((n) => n.id === menu.id) : undefined;
-    if (!target) return {};
-    const own = !imported.has(target.id);
-    const plain = target.kind === 'component' || target.kind === 'text';
-    return {
-      onRename: () => void rename(target.id),
-      onDuplicate: own && plain ? () => selectNew(edits.duplicate([target.id])) : undefined,
-      onConnect: target.kind === 'component' || target.kind === 'system' ? () => setFinder({ connectFrom: target.id }) : undefined,
-      onUnpin: own && target.position ? () => edits.unpin(target.id) : undefined,
-    };
+  const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
+  const edgeName = (e: { source: string; target: string }) => `${nameOf(e.source)} → ${nameOf(e.target)}`;
+  /** Opens the right-click menu at a screen point, for `target`. */
+  const openMenu = (x: number, y: number, target: CanvasMenuState['target'], label: string) => {
+    setAddAfter(null);
+    setMenu({ x, y, target, label });
+  };
+  /** The right-click menu of a node or connection: of the whole selection when it is part of several selected, else of it alone. */
+  const openItemMenu = (x: number, y: number, kind: 'node' | 'edge', id: string, label: string) => {
+    const ids = [...live.nodes, ...live.edges];
+    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, `${ids.length} selected`);
+    select({ kind, id });
+    openMenu(x, y, { kind, id }, label);
+  };
+  /** The menu key or Shift+F10: the menu of the selection, at its middle, or of the canvas, at its middle. */
+  const openMenuByKey = () => {
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const id = current?.id;
+    const el = id ? canvasRef.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"], .react-flow__edge[data-testid="rf__edge-${CSS.escape(id)}"]`) : null;
+    const at = el?.getBoundingClientRect();
+    const x = at ? at.left + at.width / 2 : box.left + box.width / 2;
+    const y = at ? at.top + at.height / 2 : box.top + box.height / 2;
+    if (count > 1) return openMenu(x, y, { kind: 'selection' }, `${count} selected`);
+    if (node) return openMenu(x, y, { kind: 'node', id: node.id }, node.name);
+    if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
+    openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
+  };
+  const fit = () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 });
+  const selectAll = () => setSel({ nodes: nodes.filter((n) => !n.hidden).map((n) => n.id), edges: [] });
+  const openSettings = () => {
+    setSettingsClosed(false);
+    setSelectionTab(true);
+  };
+  /** The right-click menu's items for what it was opened on. */
+  const menuSections = (): CanvasMenuSections => {
+    if (!menu) return [];
+    const target = menu.target;
+    if (target.kind === 'pane') {
+      const some = nodes.length > 0;
+      return canvasMenuSections('pane', {
+        addHere: viewOnly ? undefined : () => setAddAfter({ x: menu.x, y: menu.y, at: target.at }),
+        paste: !viewOnly && edits.canPaste() ? () => runCanvasKey('paste') : undefined,
+        selectAll: some ? selectAll : undefined,
+        find: some ? () => setFinder({}) : undefined,
+        fit: some ? fit : undefined,
+        layout: pinned ? edits.resetLayout : undefined,
+      });
+    }
+    if (target.kind === 'selection') {
+      const ids = live.nodes;
+      const connectable = ids.filter((id) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === id)?.kind ?? ''));
+      return canvasMenuSections('selection', {
+        copy: ids.length > 0 ? () => edits.copy(ids) : undefined,
+        duplicate: ids.length > 0 ? () => selectNew(edits.duplicate(ids)) : undefined,
+        connectTo: connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
+        remove,
+      });
+    }
+    if (target.kind === 'edge') {
+      const target_ = diagram.edges.find((e) => e.id === target.id);
+      if (!target_) return [];
+      return canvasMenuSections('edge', {
+        settings: openSettings,
+        editLabel: async () => {
+          const label = await prompt({ title: 'Connection label', label: 'Label (empty for none)', defaultValue: target_.label ?? '', confirmLabel: 'Save' });
+          if (label !== null) edits.relabel(target_.id, label);
+          canvasRef.current?.focus({ preventScroll: true });
+        },
+        reverse: () => edits.reverse(target_.id),
+        insertBetween: () => setAddAfter({ x: menu.x, y: menu.y, between: target_.id }),
+        remove,
+      });
+    }
+    const target_ = diagram.nodes.find((n) => n.id === target.id);
+    if (!target_) return [];
+    const own = !imported.has(target_.id);
+    const plain = target_.kind === 'component' || target_.kind === 'text';
+    const linkable = target_.kind === 'component' || target_.kind === 'system';
+    const replicas = own && scalable(target_);
+    return canvasMenuSections('node', {
+      settings: openSettings,
+      rename: () => void rename(target_.id),
+      changeType: own && target_.kind === 'component' ? () => runCanvasKey('type') : undefined,
+      addConnected: linkable ? () => addAfterNode(target_.id) : undefined,
+      connectTo: linkable ? () => setFinder({ connectFrom: [target_.id] }) : undefined,
+      addStep:
+        flows && target_.kind === 'component' && diagram.useCases.some((u) => u.loc.file === undefined)
+          ? () => {
+              if (!flowsOpen) toggleFlows();
+              setPick({ from: target_.id });
+            }
+          : undefined,
+      copy: own && plain ? () => edits.copy([target_.id]) : undefined,
+      duplicate: own && plain ? () => selectNew(edits.duplicate([target_.id])) : undefined,
+      moreReplicas: replicas ? () => onChange(stepReplicas(source, target_.id, 1)) : undefined,
+      fewerReplicas: replicas && (target_.replicas ?? 1) > 1 ? () => onChange(stepReplicas(source, target_.id, -1)) : undefined,
+      unpin: own && target_.position ? () => edits.unpin(target_.id) : undefined,
+      remove,
+    });
   };
 
   // Showing or hiding the rail glides the diagram to a new fit (unless the reader zoomed or panned): the docked rail
@@ -559,8 +695,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           e.currentTarget.focus();
           add(tech, { drop: true });
         }}
+        onKeyDownCapture={(e) => {
+          // Escape clears the selection and keeps the keys on the canvas. React Flow's own (on a focused node)
+          // would blur the node, leaving the focus on the page, where no canvas key works.
+          if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')) return;
+          e.stopPropagation();
+          setSel(NONE);
+          canvasRef.current?.focus({ preventScroll: true });
+        }}
         onKeyDown={(e) => {
-          if ((e.key === 'Delete' || e.key === 'Backspace') && current && !viewOnly && !(e.target as Element).closest('input, textarea, select, [contenteditable]')) {
+          if ((e.key === 'Delete' || e.key === 'Backspace') && count > 0 && !viewOnly && !(e.target as Element).closest('input, textarea, select, [contenteditable]')) {
             e.preventDefault();
             remove();
             return;
@@ -579,6 +723,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           // Dragging a node pins it where it is dropped (`pos x,y`); Auto-layout unpins them all.
           nodesDraggable={!viewOnly}
           onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
           onNodeDragStart={pinDrag.onNodeDragStart}
           onNodeDragStop={pinDrag.onNodeDragStop}
           nodesConnectable={!viewOnly}
@@ -588,9 +733,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           onReconnect={(ed, c) => c.source && c.target && edits.reconnect(ed.id, c.source, c.target)}
           onReconnectStart={connectDrop.onReconnectStart}
           onReconnectEnd={connectDrop.onReconnectEnd}
-          onNodeClick={(_e, n) => select({ kind: 'node', id: n.id })}
+          // A click with Shift or Cmd/Ctrl adds to the selection (React Flow's select changes); a plain one selects it alone.
+          onNodeClick={(e, n) => !(e.shiftKey || e.metaKey || e.ctrlKey) && select({ kind: 'node', id: n.id })}
           onNodeDoubleClick={(_e, n) => !viewOnly && void rename(n.id)}
-          onEdgeClick={(_e, ed) => select({ kind: 'edge', id: ed.id })}
+          onEdgeClick={(e, ed) => !(e.shiftKey || e.metaKey || e.ctrlKey) && select({ kind: 'edge', id: ed.id })}
           onPaneClick={() => setSelected(null)}
           // A connection drops anywhere on a node's body; one it can't take is refused, saying why.
           isValidConnection={connectDrop.isValidConnection}
@@ -601,15 +747,24 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
             e.preventDefault();
             // Its every item edits.
             if (viewOnly) return;
-            select({ kind: 'node', id: n.id });
-            setMenu({ x: e.clientX, y: e.clientY, label: n.data?.name ?? n.id, id: n.id });
+            openItemMenu(e.clientX, e.clientY, 'node', n.id, n.data?.name ?? n.id);
           }}
           onEdgeContextMenu={(e, ed) => {
             e.preventDefault();
             if (viewOnly) return;
-            select({ kind: 'edge', id: ed.id });
-            setMenu({ x: e.clientX, y: e.clientY, label: `${ed.source} → ${ed.target}`, id: ed.id });
+            openItemMenu(e.clientX, e.clientY, 'edge', ed.id, edgeName(ed));
           }}
+          onSelectionContextMenu={(e) => {
+            e.preventDefault();
+            if (!viewOnly) openMenu(e.clientX, e.clientY, { kind: 'selection' }, `${count} selected`);
+          }}
+          onPaneContextMenu={(e) => {
+            e.preventDefault();
+            openMenu(e.clientX, e.clientY, { kind: 'pane', at: screenToFlowPosition({ x: e.clientX, y: e.clientY }) }, 'Canvas');
+          }}
+          // Shift-click (or Cmd/Ctrl-click) adds to the selection; a box (Shift-drag) takes what it touches.
+          multiSelectionKeyCode={MULTI_SELECT_KEYS}
+          selectionMode={SelectionMode.Partial}
           deleteKeyCode={null}
           zoomOnDoubleClick={false}
           fitView
@@ -653,15 +808,21 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         {addAfter && (
           <AddAfterPicker
             at={addAfter}
-            fromName={diagram.nodes.find((n) => n.id === addAfter.from)?.name ?? addAfter.from}
+            title={addPickerTitle(addAfter, nameOf)}
+            fromName={addAfter.from && nameOf(addAfter.from)}
             onAdd={(tech) => {
               setAddAfter(null);
-              add(tech, { from: addAfter.from });
+              if (!addAfter.between) return add(tech, { from: addAfter.from, at: addAfter.at });
+              const id = edits.insert(addAfter.between, tech);
+              if (!id) return;
+              setPending({ id, settings: false });
+              setEditing(id);
+              setLastAdded(id);
             }}
             onClose={closeAddAfter}
           />
         )}
-        {menu && <CanvasMenu menu={menu} onSettings={() => setSettingsClosed(false)} onDelete={remove} onClose={closeMenu} actions={menuActions()} />}
+        {menu && <CanvasMenu menu={menu} sections={menuSections()} onClose={closeMenu} />}
         {quick && (
           <QuickAdd
             types={diagram.types ?? []}
@@ -674,7 +835,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         {finder && (
           <NodeFinder
             items={finderItemsOf(diagram, nodes, finder.connectFrom)}
-            label={finder.connectFrom ? `Connect ${diagram.nodes.find((n) => n.id === finder.connectFrom)?.name ?? finder.connectFrom} to` : 'Find a component'}
+            label={finder.connectFrom ? connectFinderLabel(finder.connectFrom, nameOf) : 'Find a component'}
             placeholder={finder.connectFrom ? 'Connect to…' : 'Find a component…'}
             onPick={pickFound}
             onClose={closeFinder}

@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Blocks, Boxes, Cable, Code2, Copy, MousePointerClick, Pencil, PinOff, Power, PowerOff, Settings2, Trash2, Workflow, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Blocks, Boxes, Cable, MousePointerClick, Workflow, X } from 'lucide-react';
 import { MenuItem } from '../Playground/Menu';
-import { MOD_KEY } from '../Playground/modKey';
 import { iconButton, toolButton } from '../Playground/ui';
 import Palette from './Palette';
+import type { CanvasMenuItem, CanvasMenuSections } from './canvasMenu';
 
 /**
  * The pieces of visual editing both editable canvases share (the editor's and
@@ -198,85 +198,94 @@ export interface CanvasMenuState {
   y: number;
   /** What was right-clicked, for the menu's label. */
   label: string;
-  /** The id of the node or connection right-clicked. */
-  id?: string;
+  /** What the menu is for: a node, a connection, several selected items, or the empty canvas (`at`, flow position). */
+  target: { kind: 'node' | 'edge'; id: string } | { kind: 'selection' } | { kind: 'pane'; at: { x: number; y: number } };
 }
 
-/** The right-click menu's actions beyond Settings and Delete; each one is offered when given. */
-export interface CanvasMenuActions {
-  onRename?: () => void;
-  onDuplicate?: () => void;
-  onConnect?: () => void;
-  onUnpin?: () => void;
-  onJumpToCode?: () => void;
-  /** Takes the node down in the live what-if, or brings it back up (`down`). */
-  onSimulateDown?: () => void;
-  down?: boolean;
+/** A key as the menu shows it (`⌘+C`, `Del`) in aria-keyshortcuts' words (`Meta+C`, `Delete`). */
+function ariaKeys(keys: string): string {
+  return keys.replace('⌘', 'Meta').replace('Ctrl', 'Control').replace('Del', 'Delete').replace('−', '-');
 }
 
-/** The right-click menu of a node or connection: its settings, the actions given, and Delete (each when given; a view-only canvas has neither). */
-export function CanvasMenu({
-  menu,
-  onSettings,
-  onDelete,
-  onClose,
-  actions = {},
-}: {
-  menu: CanvasMenuState;
-  onSettings?: () => void;
-  onDelete?: () => void;
-  onClose: () => void;
-  actions?: CanvasMenuActions;
-}) {
+/**
+ * The right-click menu of a node, a connection, a selection or the empty canvas. The keyboard works as in any
+ * menu: the arrows, Home and End move, Enter runs, Escape and Tab close. `onClose(refocus)` is told whether the
+ * canvas should take the focus back (Escape, Tab or an item run), rather than a click elsewhere keeping it.
+ */
+export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState; sections: CanvasMenuSections; onClose: (refocus: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: menu.x, top: menu.y });
+  const groups = sections.map((group) => group.filter((item): item is CanvasMenuItem => !!item)).filter((group) => group.length > 0);
+  const empty = groups.length === 0;
   useEffect(() => {
-    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
+    if (empty) return onClose(true);
+    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose(false);
+    document.addEventListener('pointerdown', onPointer, true);
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    return () => document.removeEventListener('pointerdown', onPointer, true);
+  }, [onClose, empty]);
   // Kept on screen near the right and bottom edges, measured before paint.
   useLayoutEffect(() => {
     const box = ref.current?.getBoundingClientRect();
     if (!box) return;
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, window.innerHeight - box.height - 8)) });
   }, [menu.x, menu.y]);
-  const item = (icon: ReactNode, label: ReactNode, run: (() => void) | undefined) =>
-    run && (
-      <MenuItem
-        icon={icon}
-        onSelect={() => {
-          onClose();
-          run();
-        }}
-      >
-        {label}
-      </MenuItem>
-    );
-  const hint = (keys: string) => <span className="ml-auto pl-4 text-xs text-muted">{keys}</span>;
+  if (empty) return null;
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (to: number) => items[(to + items.length) % items.length]?.focus({ preventScroll: true });
+    // The canvas's own keys stay out of the menu.
+    e.stopPropagation();
+    if (e.key === 'ArrowDown') move(at + 1);
+    else if (e.key === 'ArrowUp') move(at < 0 ? -1 : at - 1);
+    else if (e.key === 'Home') move(0);
+    else if (e.key === 'End') move(-1);
+    else if (e.key === 'Escape' || e.key === 'Tab') onClose(true);
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // A letter goes to the next item starting with it.
+      const letter = e.key.toLowerCase();
+      const next = [...items.slice(at + 1), ...items.slice(0, at + 1)].find((b) => b.textContent?.trim().toLowerCase().startsWith(letter));
+      next?.focus({ preventScroll: true });
+    } else return;
+    e.preventDefault();
+  };
   return (
     <div
       ref={ref}
       role="menu"
       aria-label={`${menu.label} actions`}
       style={place}
-      className="fixed z-50 min-w-[12rem] rounded-sm border-bw-1 border-ink bg-surface py-1 text-ink shadow-brutal-md"
+      onKeyDown={onKeyDown}
+      onContextMenu={(e) => e.preventDefault()}
+      className="fixed z-50 min-w-[13rem] rounded-sm border-bw-1 border-ink bg-surface py-1 text-ink shadow-brutal-md"
     >
-      {item(<Settings2 size={14} />, 'Settings', onSettings)}
-      {item(<Pencil size={14} />, 'Rename…', actions.onRename)}
-      {item(<Copy size={14} />, <>Duplicate {hint(`${MOD_KEY}+D`)}</>, actions.onDuplicate)}
-      {item(<Cable size={14} />, 'Connect to…', actions.onConnect)}
-      {item(<PinOff size={14} />, 'Unpin position', actions.onUnpin)}
-      {item(<Code2 size={14} />, 'Jump to code', actions.onJumpToCode)}
-      {item(actions.down ? <Power size={14} /> : <PowerOff size={14} />, actions.down ? 'Bring back up' : 'Simulate down', actions.onSimulateDown)}
-      {onDelete && <div className="my-1 border-t border-ink/10" />}
-      {item(<Trash2 size={14} />, <>Delete {hint('Del')}</>, onDelete)}
+      <p className="truncate px-3 pb-1 pt-0.5 text-xs font-semibold text-muted" aria-hidden="true">
+        {menu.label}
+      </p>
+      {groups.map((group, g) => (
+        <div key={g} role="group" className={g > 0 ? 'mt-1 border-t border-ink/10 pt-1' : ''}>
+          {group.map((item) => (
+            <MenuItem
+              key={item.label}
+              icon={item.icon}
+              danger={item.danger}
+              keyShortcuts={item.keys && ariaKeys(item.keys)}
+              onSelect={() => {
+                onClose(true);
+                item.run();
+              }}
+            >
+              {item.label}
+              {item.keys && (
+                <kbd aria-hidden="true" className="ml-auto pl-4 font-sans text-xs text-muted">
+                  {item.keys}
+                </kbd>
+              )}
+            </MenuItem>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -296,18 +305,24 @@ export function ConnectHint({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
-/** Where the type picker opens (screen pixels), and the component the new one is connected from. */
+/**
+ * Where the type picker opens (screen pixels), and the component the new one is connected from; without one, it
+ * adds a component where the canvas was right-clicked (`at`, flow position), or into connection `between`.
+ */
 export interface AddAfterState {
-  from: string;
+  from?: string;
   x: number;
   y: number;
+  at?: { x: number; y: number };
+  /** A connection the new component goes in the middle of. */
+  between?: string;
 }
 
 /**
  * The type picker that a node's "+" (or a connection dropped on empty canvas) opens in place: the
  * palette's search and catalog in a small card. Choosing a type adds it, connected from `fromName`.
  */
-export function AddAfterPicker({ at, fromName, onAdd, onClose }: { at: AddAfterState; fromName: string; onAdd: (tech: string) => void; onClose: () => void }) {
+export function AddAfterPicker({ at, title, fromName, onAdd, onClose }: { at: AddAfterState; title: string; fromName?: string; onAdd: (tech: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x + 12, top: at.y - 24 });
   useEffect(() => {
@@ -327,11 +342,11 @@ export function AddAfterPicker({ at, fromName, onAdd, onClose }: { at: AddAfterS
     <div
       ref={ref}
       role="dialog"
-      aria-label={`Add after ${fromName}`}
+      aria-label={title}
       style={place}
       className="fixed z-50 flex h-80 w-64 flex-col overflow-hidden rounded-sm border-bw-1 border-ink bg-surface shadow-brutal-md"
     >
-      <p className="border-b border-ink/15 px-3 pb-1.5 pt-2 text-xs font-semibold text-ink">Add after {fromName}</p>
+      <p className="border-b border-ink/15 px-3 pb-1.5 pt-2 text-xs font-semibold text-ink">{title}</p>
       <div className="min-h-0 flex-1">
         <Palette variant="picker" autoFocus onAdd={onAdd} onClose={onClose} connectFrom={fromName} />
       </div>

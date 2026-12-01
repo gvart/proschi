@@ -66,7 +66,7 @@ import { filesResolver, importableFiles, teamFileOf, usedImports, type TeamFile 
 import { LONG_LINK_MESSAGE, LONG_LINK_SHORTEN_MESSAGE, decodeShareLink, encodeShareHash, isLongLink, readShareLink, shareUrl, type PlaybackTarget } from '../../playground/share';
 import { applyMerge, backupFileName, buildBackup, mergeSummary, planMerge, readBackup } from '../../playground/backup';
 import { loadProgress, mergeProgress, saveProgress } from '../../practice/progress';
-import { addConnection, addWhatIf, removeConnections, removeNode, scaleTraffic } from '../../dsl/edit';
+import { addConnection, addWhatIf, scaleTraffic } from '../../dsl/edit';
 import { useCanvasEdits } from '../Diagram/useCanvasEdits';
 import { newConnection } from '../Diagram/connect';
 import { addComponent, addStarter, nameNode, namedElsewhere } from '../Diagram/addFlow';
@@ -810,41 +810,6 @@ export default function Playground() {
     }
   };
 
-  const deleteFromCanvas = (nodeIds: string[], edgeIds: string[]) => {
-    if (systems.focusFile) {
-      setNotice(`This is the design in ${systems.focusFile}; delete it there.`);
-      return;
-    }
-    const selectedEdges = shown.edges.filter((e) => edgeIds.includes(e.id));
-    const importedNode = nodeIds.find((id) => importedNodes.has(id));
-    const importedEdge = selectedEdges.find((e) => e.loc.file);
-    if (importedNode || importedEdge) {
-      setNotice(`Declared in ${importedNode ? importedNodes.get(importedNode) : importedEdge!.loc.file}; delete it there.`);
-      return;
-    }
-    // removeNode only sees this document's use cases.
-    const usedElsewhere = diagram.useCases.find(
-      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodeIds.includes(s.fromServiceId) || nodeIds.includes(s.toServiceId))),
-    );
-    if (usedElsewhere) {
-      setNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
-      return;
-    }
-    // Edge ids count duplicates across every file; the text edit needs this document's own ids.
-    const rootEdges = parse(source).diagram.edges;
-    const rootIds = selectedEdges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
-    let next = removeConnections(source, rootIds);
-    for (const id of nodeIds) {
-      const result = removeNode(next, id);
-      if (result.error !== undefined) {
-        setNotice(result.error);
-        return;
-      }
-      next = result.source;
-    }
-    setSource(next);
-  };
-
   const startPlaying = () => {
     setPlaying(true);
     setView('diagram');
@@ -1541,12 +1506,13 @@ export default function Playground() {
                           onCrumb={systems.goTo}
                           onOpenSystem={(id) => (summaries.get(id)?.linked ? systems.open(id) : setNotice(`'${id}' is declared without a design; add from "file" to its block to open it.`))}
                           onResetLayout={canvasEdits.resetLayout}
-                          onDelete={deleteFromCanvas}
+                          onDelete={canvasEdits.remove}
                           onCopyNodes={canvasEdits.copy}
                           onPasteNodes={canvasEdits.paste}
                           onDuplicateNodes={canvasEdits.duplicate}
                           onReconnect={canvasEdits.reconnect}
                           onUnpinNode={canvasEdits.unpin}
+                          edgeEdits={canvasEdits}
                           flows={systems.focusFile ? undefined : { source, diagram, onChange: (next) => editSource(() => next), useCase: useCase?.id, onUseCase: chooseUseCase, scenario: scenario?.id, onScenario: showScenario, onShown: setFlowsShown }}
                           viewOnly={!visual}
                           onJumpToCode={jumpToCode}

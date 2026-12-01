@@ -1,6 +1,6 @@
 import { parse } from '../../dsl';
 import type { Diagram } from '../../dsl/types';
-import { addConnection, addNode, renameId, renameNode, uniqueId } from '../../dsl/edit';
+import { addConnection, addNode, renameId, renameNode, retargetConnection, uniqueId } from '../../dsl/edit';
 
 /**
  * Adding and naming components on either editable canvas (the editor's
@@ -66,6 +66,22 @@ export function addComponent(source: string, tech: string, { from, taken, positi
   if (!from) return { source: added, id };
   const protocol = parse(added).diagram.nodes.find((n) => n.id === id)?.resolvedType?.protocol;
   return { source: addConnection(added, from, id, protocol), id };
+}
+
+/**
+ * Puts a new catalog component in the middle of connection `edgeId`: `a -> b : L` becomes `a -> x` (labelled with
+ * x's protocol) and `x -> b : L`. One edit; the new component's id comes back.
+ */
+export function insertBetween(source: string, edgeId: string, tech: string, taken?: Iterable<string>): { source: string; id: string } | { error: string } {
+  const edge = parse(source).diagram.edges.find((e) => e.id === edgeId && e.loc.file === undefined);
+  if (!edge) return { error: 'That connection is not in this design.' };
+  const id = uniqueId(source, tech, taken);
+  const added = addNode(source, { id, name: tech, tech }).source;
+  // Ids name their ends (`a->b`), so adding a declaration keeps this one's.
+  const moved = retargetConnection(added, edgeId, id, edge.target);
+  if (moved.error !== undefined) return { error: moved.error };
+  const protocol = parse(moved.source).diagram.nodes.find((n) => n.id === id)?.resolvedType?.protocol;
+  return { source: addConnection(moved.source, edge.source, id, protocol), id };
 }
 
 export interface Starter {

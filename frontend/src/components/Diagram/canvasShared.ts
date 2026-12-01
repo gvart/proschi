@@ -76,10 +76,10 @@ export function usePinDrag({
 }
 
 /** The nodes the finder offers: those drawn, without groups and notes (and the node itself) when connecting `connectFrom`. */
-export function finderItemsOf(diagram: Diagram, drawn: readonly Node[], connectFrom?: string): FindItem[] {
+export function finderItemsOf(diagram: Diagram, drawn: readonly Node[], connectFrom?: readonly string[]): FindItem[] {
   const ids = new Set(drawn.map((n) => n.id));
   return diagram.nodes
-    .filter((n) => ids.has(n.id) && (!connectFrom || (n.id !== connectFrom && n.kind !== 'group' && n.kind !== 'text')))
+    .filter((n) => ids.has(n.id) && (!connectFrom || (!connectFrom.includes(n.id) && n.kind !== 'group' && n.kind !== 'text')))
     .map((n) => ({ id: n.id, name: n.name, tech: n.techStack || undefined }));
 }
 

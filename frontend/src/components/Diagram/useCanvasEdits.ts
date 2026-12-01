@@ -1,14 +1,15 @@
 import { useRef } from 'react';
 import { parse } from '../../dsl';
 import type { Diagram } from '../../dsl/types';
-import { clearPosition, clearPositions, copyNodes, duplicateNodes, pasteNodes, retargetConnection, setNodePosition, type PasteOptions } from '../../dsl/edit';
+import { clearPosition, clearPositions, copyNodes, removeConnections, removeNode, duplicateNodes, pasteNodes, retargetConnection, setEdgeLabel, setNodePosition, type PasteOptions } from '../../dsl/edit';
+import { insertBetween } from './addFlow';
 import { MOD_KEY } from '../Playground/modKey';
 
 /**
  * The text edits behind canvas gestures that both editable canvases share
  * (the editor's DiagramView and practice's EditableCanvas): dragging to pin,
- * Auto-layout, copy, paste and duplicate, reconnecting an edge's end, and
- * unpinning. Every one is a dsl/edit.ts edit of `source`; nodes and edges from
+ * Auto-layout, deleting, copy, paste and duplicate, reconnecting an edge's end,
+ * reversing, relabelling or splitting a connection, and unpinning. Every one is a dsl/edit.ts edit of `source`; nodes and edges from
  * an imported file stay as they are, with a notice saying why.
  */
 interface CanvasEditsOptions {
@@ -83,9 +84,71 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     if (result.error !== undefined) return onNotice(result.error);
     apply((src) => retargetConnection(src, rootId, from, to).source ?? src);
   };
+  /** This document's own id of connection `edgeId`, or why it can't be changed here. */
+  const ownEdge = (edgeId: string): string | undefined => {
+    const edge = diagram.edges.find((e) => e.id === edgeId);
+    if (!edge) return undefined;
+    if (lockedIn || edge.loc.file) {
+      onNotice(`Declared in ${lockedIn ?? edge.loc.file}; change it there.`);
+      return undefined;
+    }
+    // Edge ids count duplicates across every file; the text edit needs this document's own id.
+    return parse(source).diagram.edges.find((r) => r.loc.line === edge.loc.line)?.id;
+  };
+  /** Turns a connection around: `a -> b` becomes `b -> a`. */
+  const reverse = (edgeId: string) => {
+    const id = ownEdge(edgeId);
+    const edge = id && parse(source).diagram.edges.find((e) => e.id === id);
+    if (!id || !edge) return;
+    const result = retargetConnection(source, id, edge.target, edge.source);
+    if (result.error !== undefined) return onNotice(result.error);
+    apply((src) => retargetConnection(src, id, edge.target, edge.source).source ?? src);
+  };
+  /** Sets a connection's label; an empty one clears it. */
+  const relabel = (edgeId: string, label: string) => {
+    const id = ownEdge(edgeId);
+    if (id) apply((src) => setEdgeLabel(src, id, label.trim() || null));
+  };
+  /** Adds a component of `tech` in the middle of a connection; returns its id. */
+  const insert = (edgeId: string, tech: string): string | undefined => {
+    const id = ownEdge(edgeId);
+    if (!id) return undefined;
+    const result = insertBetween(source, id, tech, imported.keys());
+    if ('error' in result) {
+      onNotice(result.error);
+      return undefined;
+    }
+    apply(() => result.source);
+    return result.id;
+  };
   const unpin = (id: string) => {
     if (imported.has(id)) return onNotice(`'${id}' is declared in ${imported.get(id)}; unpin it there.`);
     apply((src) => clearPosition(src, id));
   };
-  return { move, resetLayout, copy, paste, duplicate, reconnect, unpin };
+  /** Deletes nodes and connections in one edit; nothing, with a notice saying why, when one of them is another file's. */
+  const remove = (nodeIds: string[], edgeIds: string[]) => {
+    if (lockedIn) return onNotice(`This is the design in ${lockedIn}; delete it there.`);
+    const edges = diagram.edges.filter((e) => edgeIds.includes(e.id));
+    const importedNode = nodeIds.find((id) => imported.has(id));
+    const importedEdge = edges.find((e) => e.loc.file);
+    if (importedNode || importedEdge) return onNotice(`Declared in ${importedNode ? imported.get(importedNode) : importedEdge!.loc.file}; delete it there.`);
+    // removeNode only sees this document's use cases.
+    const usedElsewhere = diagram.useCases.find(
+      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodeIds.includes(s.fromServiceId) || nodeIds.includes(s.toServiceId))),
+    );
+    if (usedElsewhere) return onNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
+    // Edge ids count duplicates across every file; the text edit needs this document's own ids.
+    const rootEdges = parse(source).diagram.edges;
+    const rootIds = edges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
+    let next = removeConnections(source, rootIds);
+    for (const id of nodeIds) {
+      const result = removeNode(next, id);
+      if (result.error !== undefined) return onNotice(result.error);
+      next = result.source;
+    }
+    apply(() => next);
+  };
+  /** Whether there is a copy to paste. */
+  const canPaste = () => clipboard.current !== null;
+  return { move, resetLayout, remove, copy, paste, canPaste, duplicate, reconnect, unpin, reverse, relabel, insert };
 }

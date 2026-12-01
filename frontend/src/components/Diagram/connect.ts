@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore, useStoreApi, type Connection } from 'reactflow';
 import type { Diagram, DiagramEdge } from '../../dsl/types';
+import { addConnection } from '../../dsl/edit';
 
 /**
  * Connecting two components on either editable canvas (the editor's
@@ -14,6 +15,15 @@ export function newConnection(diagram: Diagram, from: string, to: string): { err
   if (from === to) return { error: `"${name(from)}" can't connect to itself.` };
   if (diagram.edges.some((e) => e.source === from && e.target === to)) return { error: `"${name(from)}" already connects to "${name(to)}".` };
   return { label: diagram.nodes.find((n) => n.id === to)?.resolvedType?.protocol };
+}
+
+/**
+ * `source` with each of `froms` connected to `to`, in one edit (right-click → Connect all to…); those that can't be
+ * (`to` itself, already connected) are left out: `added` lists those that are.
+ */
+export function connectAll(source: string, diagram: Diagram, froms: readonly string[], to: string): { source: string; added: string[] } {
+  const added = froms.filter((from) => newConnection(diagram, from, to).error === undefined);
+  return { source: added.reduce((next, from) => addConnection(next, from, to, newConnection(diagram, from, to).label), source), added };
 }
 
 /**

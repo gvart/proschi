@@ -76,10 +76,12 @@ test.describe('the practice canvas', () => {
     await layoutSettled(page);
 
     // The visitor is the problem's: it goes back, and the code is left alone.
-    const before = (await node(page, 'Visitor').boundingBox())!;
+    // Its place on the canvas (the node's transform): dragging selects it, which draws its box a little larger.
+    const at = () => node(page, 'Visitor').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
+    const before = await at();
     await drag(page, 'Visitor', -150, 0);
     await expect(page.getByRole('status').filter({ hasText: '"Visitor" is part of problem.proschi' })).toBeVisible();
-    await expect.poll(async () => Math.abs((await node(page, 'Visitor').boundingBox())!.x - before.x)).toBeLessThan(3);
+    await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(3);
     expect(await editorText(page)).not.toMatch(/^visitor .*pos/m);
 
     await page.getByRole('button', { name: 'Auto-layout' }).click();

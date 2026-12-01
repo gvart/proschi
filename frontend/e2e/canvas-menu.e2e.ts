@@ -1,0 +1,220 @@
+import type { Page } from '@playwright/test';
+import lz from 'lz-string';
+import { answerDialog, canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
+
+// The right-click menus edit, so the tests run in Visual mode and read the code from the hidden editor's document.
+test.use({ mode: 'visual', userAgent: multiSelectSetup().userAgent });
+
+/**
+ * The right-click menu on both editable canvases: on a component, a
+ * connection, several selected and the empty canvas, each item with its key.
+ * It works from the keyboard (the arrows, Home and End; Shift+F10 opens it)
+ * and gives the canvas its keys back when it closes. Also the selection
+ * (Shift-click adds to it) and Escape, which clears it and keeps the keys.
+ */
+
+const SOURCE = `client "Shop" [Browser]
+api "Orders API" [REST API]
+db "Orders" [PostgreSQL]
+client -> api : HTTP
+api -> db : SQL
+`;
+
+const node = (page: Page, name: string) => canvasNodes(page).filter({ hasText: name });
+const selected = (page: Page) => page.locator('.react-flow__node.selected');
+const commandBar = (page: Page) => page.getByRole('dialog', { name: 'Command bar' });
+
+async function open(page: Page, source = SOURCE) {
+  await mockClipboard(page);
+  await page.goto(`app/#code=${lz.compressToEncodedURIComponent(source)}`);
+  await waitForCanvas(page, 3);
+  await layoutSettled(page);
+}
+
+/** A point on the empty canvas, clear of the nodes, the top bar and the controls. */
+async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
+  const spot = await page.locator('.react-flow__pane:visible').first().evaluate((pane) => {
+    const box = pane.getBoundingClientRect();
+    for (let fy = 0.9; fy >= 0.3; fy -= 0.1)
+      for (let fx = 0.9; fx >= 0.1; fx -= 0.1) {
+        const x = box.left + box.width * fx;
+        const y = box.top + box.height * fy;
+        if (document.elementFromPoint(x, y) === pane) return { x, y };
+      }
+    return null;
+  });
+  if (!spot) throw new Error('no empty spot on the canvas');
+  return spot;
+}
+
+/** Whether the canvas has the keys: A opens the command bar (then closed again). */
+async function expectCanvasKeys(page: Page) {
+  await page.keyboard.press('a');
+  await expect(commandBar(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(commandBar(page)).toHaveCount(0);
+}
+
+test.describe('the canvas keeps its keys', () => {
+  test('the top bar takes the pointer only on its buttons, not across the canvas', async ({ page }) => {
+    await open(page);
+    const bar = page.locator('[data-canvas-topbar]:visible').first();
+    const box = (await bar.boundingBox())!;
+    const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-canvas-topbar]'), { x: box.x + box.width - 40, y: box.y + box.height / 2 });
+    expect(hit).toBe(false);
+  });
+
+  test('Escape clears the selection and the canvas keys still work', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await expect(selected(page)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(selected(page)).toHaveCount(0);
+    await expectCanvasKeys(page);
+  });
+});
+
+test.describe('selecting several', () => {
+  test('Shift-click adds to the selection; Delete removes them all, and one undo brings them back', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await node(page, 'Orders').filter({ hasNotText: 'API' }).click({ modifiers: ['Shift'] });
+    await expect(selected(page)).toHaveCount(2);
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+  });
+
+  test('Ctrl/Cmd+A selects every component', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect(selected(page)).toHaveCount(3);
+  });
+});
+
+test.describe('the right-click menu', () => {
+  test('works from the keyboard and gives the canvas its keys back', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Orders API actions' });
+    const items = menu.getByRole('menuitem');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(items.last()).toHaveText(/Delete/);
+    await expect(items.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expectCanvasKeys(page);
+  });
+
+  test('Shift+F10 opens the selection’s menu, or the canvas’s with nothing selected', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu', { name: 'Orders API actions' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu', { name: 'Canvas actions' })).toBeVisible();
+  });
+
+  test('a component’s menu shows its keys, adds a replica and changes its type', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Orders API actions' });
+    for (const [item, key] of [['Rename', 'F2'], ['Change type…', 'T'], ['Add connected component…', 'C'], ['Copy', /C$/], ['Add a replica', '+']] as const) {
+      await expect(menu.getByRole('menuitem', { name: item, exact: false })).toContainText(key);
+    }
+    await menu.getByRole('menuitem', { name: /Add a replica/ }).click();
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[REST API\] x2$/m);
+    await node(page, 'Orders API').click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: /Change type/ }).click();
+    await expect(page.getByRole('dialog', { name: /type/i }).or(page.getByRole('listbox', { name: /type/i })).first()).toBeVisible();
+  });
+
+  test('a connection’s menu reverses it, labels it, and puts a component in its middle', async ({ page }) => {
+    await open(page);
+    const edge = page.locator('.react-flow__edge').filter({ has: page.locator('text=SQL') }).first();
+    await edge.click({ button: 'right', force: true });
+    const menu = page.getByRole('menu', { name: 'Orders API → Orders actions' });
+    await menu.getByRole('menuitem', { name: 'Reverse direction' }).click();
+    await expect.poll(() => editorText(page)).toMatch(/^db -> api : SQL$/m);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => editorText(page)).toMatch(/^api -> db : SQL$/m);
+
+    await layoutSettled(page);
+    await page.locator('.react-flow__edge').filter({ has: page.locator('text=SQL') }).first().click({ button: 'right', force: true });
+    await menu.getByRole('menuitem', { name: 'Edit label…' }).click();
+    await page.locator('.ps-dialog input').fill('JDBC');
+    await answerDialog(page, 'Save');
+    await expect.poll(() => editorText(page)).toMatch(/^api -> db : JDBC$/m);
+
+    await layoutSettled(page);
+    await page.locator('.react-flow__edge').filter({ has: page.locator('text=JDBC') }).first().click({ button: 'right', force: true });
+    await menu.getByRole('menuitem', { name: 'Insert component between…' }).click();
+    const picker = page.getByRole('dialog', { name: 'Insert between Orders API and Orders' });
+    await expect(picker).toBeVisible();
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await page.locator('.pc-node__name-field').press('Escape');
+    await expect.poll(() => editorText(page)).toMatch(/^api -> redis : RESP$/m);
+    expect(await editorText(page)).toMatch(/^redis -> db : JDBC$/m);
+  });
+
+  test('the empty canvas’s menu adds a component where it was opened, and pastes', async ({ page }) => {
+    await open(page);
+    const at = await emptySpot(page);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Canvas actions' });
+    await expect(menu.getByRole('menuitem')).toHaveText([/Add component here/, /Select all/, /Find a component/, /Fit to screen/]);
+    await menu.getByRole('menuitem', { name: /Add component here/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a component here' })).toBeVisible();
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await page.locator('.pc-node__name-field').press('Escape');
+    // Placed where the menu was opened: pinned there.
+    await expect.poll(() => editorText(page)).toMatch(/^redis "Redis" \[Redis\] pos -?\d+,-?\d+$/m);
+
+    await layoutSettled(page);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('ControlOrMeta+c');
+    const spot = await emptySpot(page);
+    await page.mouse.click(spot.x, spot.y, { button: 'right' });
+    await menu.getByRole('menuitem', { name: /Paste/ }).click();
+    await expect(canvasNodes(page)).toHaveCount(5);
+  });
+
+  test('several selected share one menu: Delete removes them all', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await node(page, 'Orders API').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: '2 selected actions' });
+    await expect(menu.getByRole('menuitem')).toHaveText([/Copy/, /Duplicate/, /Connect all to/, /Delete/]);
+    await menu.getByRole('menuitem', { name: /Delete/ }).click();
+    await expect(canvasNodes(page)).toHaveCount(1);
+  });
+});
+
+test.describe('the practice canvas', () => {
+  test('selects several with Shift-click and has the empty canvas’s menu', async ({ page }) => {
+    await page.goto('practice/#/url-shortener');
+    await waitForCanvas(page, 2);
+    await layoutSettled(page);
+    const nodes = canvasNodes(page);
+    await nodes.nth(0).click();
+    await nodes.nth(1).click({ modifiers: ['Shift'] });
+    await expect(selected(page)).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(selected(page)).toHaveCount(0);
+    const at = await emptySpot(page);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Canvas actions' }).getByRole('menuitem', { name: /Add component here/ })).toBeVisible();
+  });
+});

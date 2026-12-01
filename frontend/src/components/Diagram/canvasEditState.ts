@@ -75,7 +75,7 @@ export function typingIn(target: EventTarget | null): boolean {
   return !!(target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
 }
 
-export type CanvasKey = 'copy' | 'paste' | 'duplicate' | 'find' | 'rename' | 'quick' | 'next' | 'previous' | 'connect' | 'type' | 'more' | 'fewer' | 'layout';
+export type CanvasKey = 'copy' | 'paste' | 'duplicate' | 'find' | 'rename' | 'quick' | 'next' | 'previous' | 'connect' | 'type' | 'more' | 'fewer' | 'layout' | 'selectAll' | 'menu';
 
 /** Keys without Ctrl/Cmd: one key each, so Cmd+R, Cmd+T and Cmd+± stay the browser's. */
 const PLAIN_KEYS: Record<string, CanvasKey> = { '/': 'find', a: 'quick', c: 'connect', t: 'type', r: 'layout', '+': 'more', '=': 'more', '-': 'fewer' };
@@ -89,11 +89,13 @@ export function canvasKey(e: KeyEvent): CanvasKey | null {
   if (e.altKey || typingIn(e.target)) return null;
   if (!(e.ctrlKey || e.metaKey)) {
     if (e.key === 'Tab') return e.shiftKey ? 'previous' : 'next';
+    // The menu key, or Shift+F10: the right-click menu of the selection, or of the canvas.
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) return 'menu';
     if (e.key === 'F2') return e.shiftKey ? null : 'rename';
     return PLAIN_KEYS[e.key.length === 1 ? e.key.toLowerCase() : ''] ?? null;
   }
   if (e.shiftKey) return null;
-  const actions: Record<string, CanvasKey> = { c: 'copy', v: 'paste', d: 'duplicate', f: 'find', k: 'quick' };
+  const actions: Record<string, CanvasKey> = { c: 'copy', v: 'paste', d: 'duplicate', f: 'find', k: 'quick', a: 'selectAll' };
   return actions[e.key.toLowerCase()] ?? null;
 }
 

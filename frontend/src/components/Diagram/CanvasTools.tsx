@@ -92,7 +92,8 @@ export function CanvasMiniMap() {
 export function CanvasTopBar({ left, right, hint }: { left?: ReactNode; right?: ReactNode; hint?: ReactNode }) {
   if (!left && !right && !hint) return null;
   return (
-    <Panel position="top-left" style={{ right: 0 }} data-canvas-topbar className="pointer-events-none flex flex-wrap items-start gap-2">
+    // React Flow gives a panel `pointer-events: all` inline; the bar spans the canvas's width, so only its buttons take the pointer.
+    <Panel position="top-left" style={{ right: 0 }} data-canvas-topbar className="pointer-events-none! flex flex-wrap items-start gap-2">
       {left && <div className="pointer-events-auto flex flex-wrap gap-2">{left}</div>}
       {/* After the buttons, wrapping below them in a narrow pane rather than covering them; it does not move the fit (useTopBarInset). */}
       {hint && (
