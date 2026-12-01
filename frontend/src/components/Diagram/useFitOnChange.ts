@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { getNodesBounds, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, useStoreApi, type Rect, type Viewport } from 'reactflow';
+import { getNodesBounds, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, useStoreApi, type Node, type Rect, type Viewport } from 'reactflow';
 
 const PADDING = 0.15;
 /** Fitting never zooms in past this, so a diagram of two nodes is not blown up to fill the pane. */
@@ -247,7 +247,7 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const shownNodes = readable === viewport ? nodes : newcomers;
     // The whole diagram, too wide to move clear, may fit (still readable) into the part beside the card instead.
     const beside = readable === viewport ? (w: number) => getViewportForBounds(getNodesBounds(nodes, nodeOrigin), w, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING) : undefined;
-    const shown = uncover(readable, shownNodes.map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(shownNodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, freeHeight, beside);
+    const shown = uncover(readable, shownNodes.filter(boxed).map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(shownNodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, freeHeight, beside);
     const next = covered ? { ...shown, y: shown.y + top } : shown;
     target.current = { ...next, at: performance.now() + (ms ?? 0) };
     if (now) {
@@ -268,7 +268,7 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const fitted = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
     const { domNode } = store.getState();
     const beside = (w: number) => getViewportForBounds(getNodesBounds(nodes, nodeOrigin), w, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
-    const viewport = domNode ? uncover(fitted, nodes.map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(nodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, covered ? free : height, beside) : fitted;
+    const viewport = domNode ? uncover(fitted, nodes.filter(boxed).map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(nodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, covered ? free : height, beside) : fitted;
     const next = covered ? { ...viewport, y: viewport.y + top } : viewport;
     target.current = { ...next, at: performance.now() + GLIDE_MS };
     setViewport(next, { duration: GLIDE_MS });
@@ -291,6 +291,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   }, [fitKey, measured, sized, paneSize]);
   return { fitAll };
 }
+
+/** What a card over the pane must not cover: a component, not a group's frame around some (its members count). */
+const boxed = (n: Node) => n.type !== 'groupNode';
 
 /** How far inside the view's edge an addition is kept when the view goes to it (screen pixels). */
 const IN_VIEW_MARGIN = 32;
