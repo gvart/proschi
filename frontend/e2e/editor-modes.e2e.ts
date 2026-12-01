@@ -64,6 +64,16 @@ test.describe('editor modes', () => {
       await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
       await setMode(page, 'code');
       await expect(page.locator('.cm-activeLine')).toContainText('"Notes API"');
+      // The mark of the line the code's cursor was on (from a click in the code) goes to the selection, not stays.
+      await codeEditor(page).getByText('"Notes DB"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes DB');
+      await setMode(page, 'visual');
+      await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+      await setMode(page, 'code');
+      await expect(page.locator('.cm-activeLine')).toContainText('"Notes API"');
+      await expect(page.locator('.react-flow__node.pc-linked').filter({ hasText: 'Notes DB' })).toHaveCount(0);
+      // Code mode is for typing: the code has the keys after the switch, at the selected declaration.
+      await expect(codeEditor(page)).toBeFocused();
     });
 
     test('View code shows the source read-only, with no completion, and copies it', async ({ page }) => {

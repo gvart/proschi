@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ReactFlowProvider } from 'reactflow';
 import type { Edge, Node } from 'reactflow';
 import 'reactflow/dist/style.css';
@@ -631,17 +631,21 @@ export default function Playground() {
   // still shows it then: the new text's layout comes later.
   const canvasSelection = useRef<readonly string[]>([]);
   canvasSelection.current = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id);
-  // Switched to Code with one item selected on the canvas: the code's cursor goes to its text, so the panes agree.
+  // Switched to Code with a selection on the canvas: the code shows it as a selection made in Code mode does (its
+  // text selected, or the lines shaded), and the mark of where the code's cursor was goes, so the panes agree. Then
+  // the code takes the keys, Code mode being for typing (not on a touch screen, where that opens the keyboard).
   const wasVisual = useRef(visual);
+  const linkSelectionRef = useRef<(ids: string[]) => void>(() => {});
   useEffect(() => {
     const switched = wasVisual.current && !visual;
     wasVisual.current = visual;
-    const only = canvasSelection.current.length === 1 ? canvasSelection.current[0] : undefined;
-    const loc = switched && only ? locOf(only) : undefined;
-    if (!loc || loc.file !== undefined) return;
-    const frame = requestAnimationFrame(() => editorRef.current?.select(loc.line, loc.col, loc.length, false));
+    const ids = [...canvasSelection.current];
+    if (!switched) return;
+    const frame = requestAnimationFrame(() => {
+      if (ids.length > 0) linkSelectionRef.current(ids);
+      if (!window.matchMedia('(pointer: coarse)').matches) editorRef.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the switch alone: locOf reads the text at that moment.
   }, [visual]);
   const leftText = useRef(source);
   useEffect(() => {
@@ -975,6 +979,9 @@ export default function Playground() {
     editor.linkLines(locs.map((l) => l.line));
     if (ids.length === 1 && locs.length === 1) editor.select(locs[0].line, locs[0].col, locs[0].length, false);
   };
+  useLayoutEffect(() => {
+    linkSelectionRef.current = linkSelection;
+  });
   const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
   const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
 

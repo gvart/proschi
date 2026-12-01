@@ -28,6 +28,8 @@ export interface CodeEditorHandle {
   linkLines: (lines: number[]) => void;
   /** The editor has the keyboard focus. */
   hasFocus: () => boolean;
+  /** Gives the editor the keyboard focus, its cursor where it is. */
+  focus: () => void;
 }
 
 interface CodeEditorProps {
@@ -187,6 +189,9 @@ export default function CodeEditor({ value, onChange, diagnostics, nodeIds, diag
   }, [diagnostics]);
 
   useImperativeHandle(ref, () => ({
+    focus() {
+      viewRef.current?.focus();
+    },
     goTo(line, col) {
       const view = viewRef.current;
       if (!view || line > view.state.doc.lines) return;
