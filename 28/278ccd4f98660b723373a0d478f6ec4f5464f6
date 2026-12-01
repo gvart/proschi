@@ -1,0 +1,21 @@
+frontend/e2e/canvas-menu.e2e.ts
+  s_0526d2c5f3549d::t_a25c5b4480857d 140-156
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_f09529f8a73b75 1044-1048
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "28278ccd4f98660b723373a0d478f6ec4f5464f6",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
