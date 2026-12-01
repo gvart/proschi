@@ -82,19 +82,26 @@ export function MenuItem({
   children,
   icon,
   disabled,
+  danger,
+  keyShortcuts,
 }: {
   onSelect: () => void;
   children: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Deletes: red until hovered or focused. */
+  danger?: boolean;
+  /** The key that does the same (aria-keyshortcuts), when the item shows one. */
+  keyShortcuts?: string;
 }) {
   return (
     <button
       type="button"
       role="menuitem"
+      aria-keyshortcuts={keyShortcuts}
       onClick={onSelect}
       disabled={disabled}
-      className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm font-medium text-ink hover:bg-pop-yellow hover:text-on-accent focus-visible:bg-pop-yellow focus-visible:text-on-accent focus-visible:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink"
+      className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm font-medium ${danger ? 'text-red-700 dark:text-red-300' : 'text-ink'} hover:bg-pop-yellow hover:text-on-accent focus-visible:bg-pop-yellow focus-visible:text-on-accent focus-visible:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink`}
     >
       {icon}
       {children}

@@ -47,6 +47,77 @@ test.describe('the command bar', () => {
     expect(await editorText(page)).toMatch(/^api -> redis : RESP$/m);
   });
 
+  test('Ctrl/Cmd+Z straight after an add, in its name not yet typed in, undoes the add', async ({ page }) => {
+    await open(page);
+    const before = await editorText(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.pc-node__name-field')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => editorText(page)).toBe(before);
+    await expect(canvasNodes(page)).toHaveCount(count);
+    await expect(page.locator('.pc-node__name-field')).toHaveCount(0);
+  });
+
+  test('Ctrl/Cmd+Z while renaming a component already there leaves the diagram alone', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('+');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[REST API\] x2$/m);
+    const after = await editorText(page);
+    await page.keyboard.press('F2');
+    await expect(page.locator('.pc-node__name-field')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(300);
+    expect(await editorText(page)).toBe(after);
+  });
+
+  test('Ctrl/Cmd+Z while renaming a component added and named earlier leaves the diagram alone', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    await page.keyboard.type('kafka');
+    await page.keyboard.press('Enter');
+    const name = page.locator('.pc-node__name-field');
+    await name.fill('Events');
+    await name.press('Enter');
+    await expect(node(page, 'Events')).toBeVisible();
+    await node(page, 'Events').click();
+    await page.keyboard.press('+');
+    await expect.poll(() => editorText(page)).toMatch(/"Events" \[Kafka\] x2/);
+    const after = await editorText(page);
+    await page.keyboard.press('F2');
+    await expect(name).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(300);
+    expect(await editorText(page)).toBe(after);
+    await expect(name).toBeFocused();
+  });
+
+  test('a pointer resting over the list doesn’t take the highlight from the first match as the list changes', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    const bar = page.getByRole('dialog', { name: 'Command bar' });
+    await expect(bar).toBeVisible();
+    // The pointer stops over the fourth row; then only the keys are used.
+    const row = (await bar.getByRole('option').nth(3).boundingBox())!;
+    await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+    await page.keyboard.type('redis');
+    await expect(bar.getByRole('option').first()).toContainText('Add Redis');
+    // Safari tells the row now under the resting pointer it was entered (Chromium waits for a move): stand in for it.
+    const x = row.x + row.width / 2;
+    const y = row.y + row.height / 2;
+    await page.evaluate(([x, y]) => {
+      const under = document.elementFromPoint(x, y)!;
+      for (const type of ['mouseover', 'mousemove']) under.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    }, [x, y]);
+    await expect(bar.getByRole('option', { selected: true })).toContainText('Add Redis');
+  });
+
   test('the Selection tab, already open, shows the component the bar added, not "Nothing selected"', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();
@@ -136,6 +207,66 @@ test.describe('canvas keys', () => {
     await picker.getByRole('button', { name: 'Redis', exact: true }).click();
     await page.locator('.pc-node__name-field').press('Escape');
     await expect.poll(() => editorText(page)).toMatch(/^api -> redis : RESP$/m);
+  });
+
+  test('the first T after a load keeps every key typed straight after it', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redis', { delay: 40 });
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toHaveValue('redis');
+  });
+
+  test('T again with the type search open takes the keys typed after it', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    const search = page.getByRole('combobox', { name: 'Search types' });
+    await expect(search).toBeFocused();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redis', { delay: 40 });
+    await expect(search).toHaveValue('redis');
+  });
+
+  test('Backspace among the first keys after T takes back a letter, not the component', async ({ page }) => {
+    await open(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redx', { delay: 20 });
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('is', { delay: 20 });
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toHaveValue('redis');
+    await expect(canvasNodes(page)).toHaveCount(count);
+  });
+
+  test('one Backspace too many among the first keys after T leaves the component', async ({ page }) => {
+    await open(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('r');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(canvasNodes(page)).toHaveCount(count);
+  });
+
+  test('T then a name picks the type of that name, not the first in the list', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    const search = page.getByRole('combobox', { name: 'Search types' });
+    await search.fill('redis');
+    await search.press('Enter');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[Redis\]$/m);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await search.fill('cache');
+    await search.press('Enter');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[Cache\]$/m);
   });
 
   test('on the practice canvas too: A adds connected from the selection, + raises replicas', async ({ page }) => {

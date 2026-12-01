@@ -28,11 +28,14 @@ export interface CodeEditorHandle {
   linkLines: (lines: number[]) => void;
   /** The editor has the keyboard focus. */
   hasFocus: () => boolean;
+  /** Gives the editor the keyboard focus, its cursor where it is. */
+  focus: () => void;
 }
 
 interface CodeEditorProps {
   value: string;
-  onChange: (value: string) => void;
+  /** `history`: the change is an undo or redo. */
+  onChange: (value: string, history: boolean) => void;
   diagnostics: Diagnostic[];
   nodeIds: string[];
   /** The page's parse of `value`, the one behind `diagnostics`, imports resolved: completion offers its types and nodes. */
@@ -142,7 +145,10 @@ export default function CodeEditor({ value, onChange, diagnostics, nodeIds, diag
           linkedLines,
           linkedLineTheme,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) {
+              const history = update.transactions.some((tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo'));
+              onChangeRef.current(update.state.doc.toString(), history);
+            }
             // Only the reader's own cursor: a selection made from the canvas lands while the canvas has the focus.
             if (update.view.hasFocus && (update.selectionSet || update.docChanged || update.focusChanged)) {
               onCursorRef.current?.(update.state.doc.lineAt(update.state.selection.main.head).number);
@@ -183,6 +189,9 @@ export default function CodeEditor({ value, onChange, diagnostics, nodeIds, diag
   }, [diagnostics]);
 
   useImperativeHandle(ref, () => ({
+    focus() {
+      viewRef.current?.focus();
+    },
     goTo(line, col) {
       const view = viewRef.current;
       if (!view || line > view.state.doc.lines) return;

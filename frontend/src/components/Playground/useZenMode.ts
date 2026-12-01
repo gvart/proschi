@@ -49,6 +49,17 @@ export function useZenMode(): ZenMode {
     setZen(on);
     writeZen(on);
     setAnnouncement(on ? 'Zen mode on. Press Escape or Ctrl+. to show the menus again.' : 'Zen mode off.');
+    // The button that entered it folds away with the header: the keys go to the work (the code, else the canvas)
+    // rather than staying on the page, where Escape and the canvas's keys would do nothing.
+    if (on)
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && !active.closest('[inert]')) return;
+        // Not the code on a touch screen, where that opens the on-screen keyboard.
+        const coarse = window.matchMedia('(pointer: coarse)').matches;
+        const work = [...document.querySelectorAll<HTMLElement>(coarse ? '[data-canvas-focus]' : '.cm-content, [data-canvas-focus]')].find((el) => el.getClientRects().length > 0 && !el.closest('[inert]'));
+        work?.focus({ preventScroll: true });
+      });
   }, []);
   const toggle = useCallback(() => set(!zenRef.current), [set]);
   const exit = useCallback(() => set(false), [set]);

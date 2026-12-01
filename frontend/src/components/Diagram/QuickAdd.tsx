@@ -3,6 +3,7 @@ import { CornerDownLeft, Zap } from 'lucide-react';
 import { findTech } from '../../catalog/componentCatalog';
 import type { ResolvedType } from '../../dsl';
 import { getTechStackIcon } from '../../utils/iconMapping';
+import { usePointerMoved } from './canvasShared';
 import { quickItems, type QuickAction, type QuickItem } from './quickItems';
 
 interface QuickAddProps {
@@ -18,17 +19,20 @@ interface QuickAddProps {
 /**
  * The canvas's command bar (A, or Ctrl/Cmd+K): plain words find a component to
  * add, connected from the selection as a palette click adds it, or an action
- * (New use case, Rename, Fit view…). Enter does the first.
+ * (New use case, Rename, Fit view…). Enter runs the highlighted one: the first match once something is typed,
+ * or the one an arrow picked; with nothing typed or picked it does nothing.
  */
 export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }: QuickAddProps) {
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  /** The item Enter runs; none (-1) until something is typed or an arrow moves, so A then Enter does nothing by surprise. */
+  const [active, setActive] = useState(-1);
   const listRef = useRef<HTMLUListElement>(null);
+  const moved = usePointerMoved();
   const items = useMemo(() => quickItems(query, types, actions), [query, types, actions]);
-  const index = Math.min(active, Math.max(items.length - 1, 0));
+  const index = Math.min(active, items.length - 1);
 
   useEffect(() => {
-    listRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+    if (index >= 0) listRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
   }, [index]);
 
   const run = (item: QuickItem | undefined) => {
@@ -55,13 +59,13 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
             role="combobox"
             aria-expanded="true"
             aria-controls="quick-add-list"
-            aria-activedescendant={items[index] ? domId(items[index]) : undefined}
+            aria-activedescendant={index >= 0 && items[index] ? domId(items[index]) : undefined}
             aria-label="Add a component or run an action"
             placeholder="A component or an action: redis, rename…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setActive(0);
+              setActive(e.target.value.trim() ? 0 : -1);
             }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
@@ -69,10 +73,10 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
                 setActive(Math.min(index + 1, items.length - 1));
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                setActive(Math.max(index - 1, 0));
+                setActive(index < 0 ? items.length - 1 : Math.max(index - 1, 0));
               } else if (e.key === 'Enter') {
                 e.preventDefault();
-                run(items[index]);
+                if (index >= 0) run(items[index]);
               } else if (e.key === 'Escape') {
                 e.preventDefault();
                 // The canvas's own Escape handlers (its menu) must not see it.
@@ -92,7 +96,7 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
                 id={domId(item)}
                 role="option"
                 aria-selected={on}
-                onMouseEnter={() => setActive(i)}
+                onMouseMove={(e) => moved(e) && setActive(i)}
                 onClick={() => run(item)}
                 className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${on ? 'bg-pop-yellow text-on-accent' : ''}`}
               >
@@ -121,7 +125,8 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
           {items.length === 0 && <li className="px-3 py-2 text-sm text-muted">Nothing matches “{query.trim()}”.</li>}
         </ul>
         <p className="border-t border-ink/15 px-3 py-2 text-xs text-muted">
-          {connectFrom ? `A component is added connected from ${connectFrom}.` : 'Type a component, like redis or queue, or an action.'} <kbd className="font-sans font-semibold text-ink">Enter</kbd> does the first.
+          Type a component, like redis or queue, or an action; <kbd className="font-sans font-semibold text-ink">Enter</kbd> runs the highlighted one.
+          {connectFrom && ` A component is added connected from ${connectFrom}.`}
         </p>
       </div>
     </div>

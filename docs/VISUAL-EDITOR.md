@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Build a diagram without code
@@ -38,6 +38,10 @@ mock interview use the same switch.
 - **Code** puts the text editor beside the diagram. The diagram only looks:
   select, pan, zoom and play, but edit in the text.
 
+Switching keeps your place. A component selected on the canvas puts the
+code's cursor on its line, and the line the cursor is on selects its
+component on the canvas.
+
 ## 2. Add components
 
 On an empty canvas, a starter such as **Client → API → Database** adds three
@@ -50,6 +54,10 @@ left) for the **Components** tab:
 - Drag one onto the canvas to place it.
 - Hover a component and click its **+**, or let go of a new connection on
   empty canvas. A small picker adds the next component, connected.
+- Right-click the empty canvas and pick **Add component here…** to place
+  it at that spot.
+- Press **A** and type what you want, such as `redis`. **Enter** adds the
+  top match.
 
 A new component starts with its name ready to type. Double-click it or
 press **F2** to rename it later. While the id is still the generated one
@@ -63,17 +71,41 @@ connection is labelled with the protocol of the type it reaches: `SQL` for
 PostgreSQL, `RESP` for Redis, `HTTP` for a REST API. A type without a
 protocol, such as a message queue, gets a bare arrow.
 
+From the keyboard, select a component, press **C** and pick the other one.
+Right-click a component for **Connect to…**, or several selected for
+**Connect all to…**. Right-click a connection to edit its label, reverse
+it, or insert a component in the middle of it.
+
 ## 4. Change a type and its settings
 
 Select a component and the **Selection** tab shows its settings: name,
 type, replicas, owner, description and [capacity](HLD.md#capacity). Click
 the **Type** field, or press **T**, for a type picker that lists the
 design's own [types](TYPES.md) first, under "In this design", then the
-catalog.
+catalog. Start typing straight after **T**: the top row is the best match,
+and **Enter** takes it.
 
 The type card below lists its protocol, the operations it **Reads**,
 **Writes** and **Passes on**, and the statuses it **Answers** with: the
 words a step to it can use.
+
+### Select several, and right-click for more
+
+Shift-click or Ctrl-click (**⌘**-click) adds a component to the selection,
+**Shift** and a drag on the empty canvas selects with a box, and **Ctrl+A**
+(**⌘A**) selects every component. The **Selection** tab then lists what is
+selected, with the actions for all of it.
+
+Right-click anything on the canvas for its menu: a component, a
+connection, several selected, or the empty canvas. On a touch screen,
+press and hold. **Shift+F10** opens it from the keyboard, the arrow keys go
+through it, and **Escape** or a click away closes it.
+
+Copy, paste, duplicate and delete work on the whole selection, connections
+included. A component a use case still uses stays when you delete, and so
+does the connection its steps go along; a message says why. A message
+about an edit, such as a delete, has an **Undo** button, and the view stays
+where it was through the edit and its undo.
 
 ## 5. Build a use case
 
@@ -235,9 +267,12 @@ On the canvas:
 | **R** | Lay out again, when you have dragged components into place. |
 | **Ctrl+C**, **Ctrl+V** (**⌘C**, **⌘V**) | Copy the selected components and the connections between them, and paste them. |
 | **Ctrl+D** (**⌘D**) | Duplicate the selection. |
+| **Ctrl+A** (**⌘A**) | Select every component. |
+| **Shift+F10** or the menu key | Open the right-click menu for the selection, or for the canvas. |
 | **Delete** or **Backspace** | Delete the selection. |
 | **Ctrl+Z** (**⌘Z**) | Undo. **Ctrl+Shift+Z** or **Ctrl+Y** (**⌘⇧Z**) redoes. |
 | **F** | Switch between the architecture and Flows. |
+| **Escape** | Close what is open, then clear the selection. |
 
 In the Flows view:
 

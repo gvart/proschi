@@ -113,6 +113,9 @@ export default function Tour({ label, steps, phone, onClose, onCover }: TourProp
     const previous = document.activeElement as HTMLElement | null;
     return () => {
       if (previous?.isConnected && previous !== document.body) previous.focus({ preventScroll: true });
+      // Nothing had it (a first visit): to the canvas shown, so its keys work at once, unless something else took it.
+      else if (!document.activeElement || document.activeElement === document.body)
+        [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
     };
   }, []);
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { findNodes, type FindItem } from './nodeSearch';
+import { usePointerMoved } from './canvasShared';
 
 interface NodeFinderProps {
   items: FindItem[];
@@ -16,6 +17,7 @@ export default function NodeFinder({ items, label, placeholder, onPick, onClose 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const moved = usePointerMoved();
   const found = useMemo(() => findNodes(items, query).slice(0, 50), [items, query]);
   const index = Math.min(active, Math.max(found.length - 1, 0));
 
@@ -78,7 +80,7 @@ export default function NodeFinder({ items, label, placeholder, onPick, onClose 
               id={`node-finder-${item.id}`}
               role="option"
               aria-selected={i === index}
-              onMouseEnter={() => setActive(i)}
+              onMouseMove={(e) => moved(e) && setActive(i)}
               onClick={() => pick(item)}
               className={`flex cursor-pointer items-baseline gap-2 px-3 py-1.5 ${i === index ? 'bg-pop-yellow text-on-accent' : ''}`}
             >

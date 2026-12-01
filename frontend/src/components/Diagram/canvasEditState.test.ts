@@ -17,8 +17,11 @@ describe('historyKey', () => {
     expect(key('z')).toBeNull();
     expect(key('z', { ctrl: true, alt: true })).toBeNull();
     expect(key('a', { ctrl: true })).toBeNull();
-    const input = { closest: (selector: string) => (selector.includes('input') ? {} : null) } as unknown as EventTarget;
-    expect(key('z', { ctrl: true }, input)).toBeNull();
+    const field = (unedited: boolean) =>
+      ({ closest: (selector: string) => (selector.includes('input') ? { hasAttribute: (name: string) => unedited && name === 'data-unedited' } : null) }) as unknown as EventTarget;
+    expect(key('z', { ctrl: true }, field(false))).toBeNull();
+    // A settings field with nothing typed since it was written: the diagram's undo.
+    expect(key('z', { ctrl: true }, field(true))).toBe('undo');
   });
 });
 
@@ -56,11 +59,18 @@ describe('canvasKey', () => {
     expect(canvas('r')).toBe('layout');
   });
 
+  it('reads Ctrl/Cmd+A as select all, and the menu key or Shift+F10 as the right-click menu', () => {
+    expect(canvas('a', { meta: true })).toBe('selectAll');
+    expect(canvas('A', { ctrl: true })).toBe('selectAll');
+    expect(canvas('ContextMenu')).toBe('menu');
+    expect(canvas('F10', { shift: true })).toBe('menu');
+    expect(canvas('F10')).toBeNull();
+  });
+
   it('leaves the browser its Ctrl/Cmd keys and other letters', () => {
     expect(canvas('r', { meta: true })).toBeNull();
     expect(canvas('t', { ctrl: true })).toBeNull();
     expect(canvas('-', { meta: true })).toBeNull();
-    expect(canvas('a', { ctrl: true })).toBeNull();
     expect(canvas('x')).toBeNull();
     expect(canvas('Enter')).toBeNull();
   });

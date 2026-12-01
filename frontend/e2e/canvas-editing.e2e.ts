@@ -61,18 +61,26 @@ test.describe('canvas editing, copy and paste', () => {
     await newDiagram(page, PINNED, 3);
     await node(page, 'API').click();
     await multiSelectClick(node(page, 'Orders DB'));
-    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 selected');
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 components');
     await page.keyboard.press('ControlOrMeta+c');
     await expect(page.getByRole('status').filter({ hasText: 'Copied 2 components' })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+v');
-    await expect.poll(() => editorText(page)).toContain('api2 "API" [REST API] pos 40,40\ndb2 "Orders DB" [PostgreSQL] pos 40,260\napi2 -> db2 : reads\n');
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "API 2" \[REST API\] pos -?\d+,-?\d+\ndb2 "Orders DB 2" \[PostgreSQL\] pos -?\d+,-?\d+\napi2 -> db2 : reads\n/m);
     await expect(canvasNodes(page)).toHaveCount(5);
+    // The copies keep their places to each other, beside the originals rather than on them.
+    const pos = (id: string, text: string) => text.match(new RegExp(`^${id} .* pos (-?\\d+),(-?\\d+)$`, 'm'))!.slice(1).map(Number);
+    const pasted = await editorText(page);
+    const [ax, ay] = pos('api2', pasted);
+    const [dx, dy] = pos('db2', pasted);
+    expect([dx - ax, dy - ay]).toEqual([0, 220]);
+    expect(ax >= 240 || ay >= 280 || ax <= -240 || ay <= -60).toBe(true);
     // Only the connection between the copied components came along.
     expect(await editorText(page)).not.toContain('api2 -> cache');
 
-    // A second paste lands a step further; one Ctrl+Z takes a whole paste back.
+    // A second paste lands somewhere else again; one Ctrl+Z takes a whole paste back.
     await page.keyboard.press('ControlOrMeta+v');
-    await expect.poll(() => editorText(page)).toContain('api3 "API" [REST API] pos 80,80');
+    await expect.poll(() => editorText(page)).toMatch(/^api3 "API 3" \[REST API\] pos /m);
+    expect(pos('api3', await editorText(page))).not.toEqual([ax, ay]);
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => editorText(page)).not.toContain('api3');
     expect(await editorText(page)).toContain('api2 -> db2');
@@ -84,10 +92,10 @@ test.describe('canvas editing', () => {
     await newDiagram(page, PINNED, 3);
     await node(page, 'Cache').click();
     await page.keyboard.press('ControlOrMeta+d');
-    await expect.poll(() => editorText(page)).toContain('cache2 "Cache" [Redis] pos 340,40');
+    await expect.poll(() => editorText(page)).toMatch(/^cache2 "Cache 2" \[Redis\] pos (?!300,0$)-?\d+,-?\d+$/m);
     await expect(canvasNodes(page)).toHaveCount(4);
     // The copy is selected: its settings are open.
-    await expect(page.getByRole('region', { name: 'Cache settings' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cache 2 settings' })).toBeVisible();
     // In the code editor the same keys are the editor's own.
     const before = await editorText(page);
     await setMode(page, 'code');
@@ -148,7 +156,7 @@ test.describe('canvas editing', () => {
 
     menu = await open('Sessions');
     await menu.getByRole('menuitem', { name: /Duplicate/ }).click();
-    await expect.poll(() => editorText(page)).toMatch(/^cache2 "Sessions" \[Redis\]$/m);
+    await expect.poll(() => editorText(page)).toMatch(/^cache2 "Sessions 2" \[Redis\]$/m);
 
     // In Visual mode the code is View code's: it opens on the declaration.
     menu = await open('API');
@@ -293,7 +301,7 @@ test.describe('connecting by drag', () => {
       return { x: p.x, y: p.y };
     });
     await page.mouse.click(at.x, at.y);
-    const suggested = page.getByRole('region', { name: 'api → cache settings' }).getByRole('group', { name: 'Suggested labels' });
+    const suggested = page.getByRole('region', { name: 'API → Cache settings' }).getByRole('group', { name: 'Suggested labels' });
     await expect(suggested.getByRole('button')).toHaveText(['RESP', 'reads']);
     await suggested.getByRole('button', { name: 'RESP' }).click();
     await expect.poll(() => editorText(page)).toMatch(/^api -> cache : RESP$/m);
@@ -308,5 +316,35 @@ test.describe('canvas editing on a phone', () => {
     await waitForCanvas(page, 2);
     await expect(page.getByRole('button', { name: 'Minimap' })).toHaveCount(0);
     await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
+  });
+
+  test('a tap opens the selection sheet and keeps the component readable, rather than fitting the diagram into what is left', async ({ page }) => {
+    await page.goto('app/');
+    await waitForCanvas(page, 2);
+    await layoutSettled(page);
+    const tour = page.getByRole('dialog').getByRole('button', { name: /close/i });
+    if (await tour.count()) await tour.first().tap();
+    await canvasNodes(page).filter({ hasText: 'Notes API' }).tap();
+    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(800);
+    const width = await canvasNodes(page).filter({ hasText: 'Notes API' }).evaluate((el) => el.getBoundingClientRect().width);
+    // A component is 240 wide: at 0.75 or more it reads; a fit of the whole diagram into the strip left made it about 35.
+    expect(width).toBeGreaterThanOrEqual(170);
+    const pane = (await page.locator('.react-flow').boundingBox())!;
+    const box = (await canvasNodes(page).filter({ hasText: 'Notes API' }).boundingBox())!;
+    expect(box.y + box.height / 2).toBeGreaterThan(pane.y);
+    expect(box.y + box.height / 2).toBeLessThan(pane.y + pane.height);
+    // The tip about press and hold is in the sheet, not over the component in the little canvas left.
+    const tip = page.getByRole('note').filter({ hasText: 'Press and hold' });
+    await expect(tip).toBeVisible();
+    const tipBox = (await tip.boundingBox())!;
+    expect(tipBox.y).toBeGreaterThanOrEqual(pane.y + pane.height);
+    // With the tip there, the settings below it still scroll: their scrolling area ends inside the sheet (not cut
+    // off by it, where a finger can't scroll it), and has more below.
+    const sheet = (await page.getByTestId('palette-dock').boundingBox())!;
+    const scroller = page.getByRole('region', { name: 'Notes API settings' }).locator('.overflow-y-auto').first();
+    const area = (await scroller.boundingBox())!;
+    expect(area.y + area.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   });
 });

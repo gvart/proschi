@@ -23,6 +23,9 @@ interface FlowsViewProps {
   children: ReactNode;
 }
 
+/** Keys that, pressed alone, aren't something done in the view. */
+const MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'AltGraph', 'CapsLock']);
+
 /** Keys that belong to a control with its own letter keys (a select's type-ahead, a menu): F there is not the switch. */
 const OWN_KEYS = '[role="combobox"], [role="menu"], [role="dialog"], [role="listbox"]:not([data-sequence])';
 
@@ -30,6 +33,9 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
   const columnRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const shown = !!view;
+  /** Shown by the F key: until the reader does something else there, F again goes back (FlowsPanel's FirstUseCase). */
+  const [byKey, setByKey] = useState(false);
+  if (!shown && byKey) setByKey(false);
   // The focus goes with the switch: into the view when it shows (the canvas under it turns inert), back to the canvas when it goes.
   const was = useRef(shown);
   useLayoutEffect(() => {
@@ -45,12 +51,16 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
     const step = historyKey(e);
     if (step) {
       e.preventDefault();
+      // From a settings field (one not typed in): the diagram's undo, so the canvas takes the keys; the field may go
+      // with the selection the undo changes, which would leave them on the page.
+      if ((e.target as Element).closest?.('input, textarea')) columnRef.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus({ preventScroll: true });
       if (step === 'undo') onUndo();
       else onRedo();
       return;
     }
-    if (onToggle && !e.defaultPrevented && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target) && !(e.target as Element).closest?.(OWN_KEYS)) {
+    if (onToggle && !e.defaultPrevented && !e.repeat && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target) && !(e.target as Element).closest?.(OWN_KEYS)) {
       e.preventDefault();
+      setByKey(!shown);
       onToggle();
     }
   };
@@ -61,7 +71,14 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
         {children}
       </div>
       {view && (
-        <div ref={viewRef} data-testid="flows-view" className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col">
+        <div
+          ref={viewRef}
+          data-testid="flows-view"
+          data-by-key={byKey || undefined}
+          // Anything else done in the view (another key, a click) ends F's way back.
+          onKeyDownCapture={(e) => byKey && !MODIFIERS.has(e.key) && !(e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) && setByKey(false)}
+          onPointerDownCapture={() => byKey && setByKey(false)}
+          className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col">
           {view}
         </div>
       )}

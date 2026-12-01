@@ -21,7 +21,7 @@ export default function StarterCard({ onTemplate, onExamples, onStarter }: Start
         Start a diagram
       </h2>
       <p className="mt-0.5 text-sm text-muted">
-        Add components from Add component, or start with:
+        Add components from Add component or a right-click on the canvas, or start with:
       </p>
       <div role="group" aria-label="Starters" className="mt-3 flex flex-wrap gap-1.5">
         {STARTERS.map((starter) => (

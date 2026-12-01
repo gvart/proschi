@@ -71,7 +71,7 @@ export function removeNode(source: string, id: string): EditResult {
   const useCase = diagram.useCases.find((u) =>
     u.scenarios.some((sc) => sc.steps.some((s) => s.fromServiceId === id || s.toServiceId === id)),
   );
-  if (useCase) return { error: `"${node.name}" is used in the use case "${useCase.name}"; remove those steps first.` };
+  if (useCase) return { error: `“${node.name}” is used in the use case “${useCase.name}”; remove those steps first.` };
 
   const lines = diagram.edges.filter((e) => e.source === id || e.target === id).map((e) => e.loc.line);
   if (!node.implicit) lines.push(node.loc.line);
@@ -145,7 +145,9 @@ export function retargetConnection(source: string, edgeId: string, from: string,
 /**
  * The text of the nodes `ids` and of the connections between them, as pasteNodes
  * takes it (and as it would be written in code). Groups, systems and what
- * imported files declare are left out.
+ * imported files declare are left out. A group's member comes out of its
+ * group, so its `pos` (the group's own coordinates) is left behind: the
+ * layout places the copy.
  */
 export function copyNodes(source: string, ids: Iterable<string>): string {
   const { diagram } = parse(source);
@@ -153,10 +155,12 @@ export function copyNodes(source: string, ids: Iterable<string>): string {
   const lines = source.split('\n');
   const out: string[] = [];
   const copied = new Set<string>();
+  const unpin: string[] = [];
   for (const node of diagram.nodes) {
     if (!wanted.has(node.id) || node.kind === 'group' || node.kind === 'system' || node.loc.file !== undefined) continue;
     out.push(node.implicit ? node.id : lines[node.loc.line - 1].trim());
     copied.add(node.id);
+    if (node.parent && node.position) unpin.push(node.id);
   }
   for (const edge of diagram.edges) {
     if (edge.loc.file !== undefined || edge.sourcePort || edge.targetPort || !copied.has(edge.source) || !copied.has(edge.target)) continue;
@@ -165,7 +169,8 @@ export function copyNodes(source: string, ids: Iterable<string>): string {
     statement[0] = statement[0].trim();
     out.push(statement.join('\n'));
   }
-  return out.length > 0 ? `${out.join('\n')}\n` : '';
+  if (out.length === 0) return '';
+  return unpin.reduce((text, id) => clearPosition(text, id), `${out.join('\n')}\n`);
 }
 
 /** `id` when no node has it yet, else the same with the next free number: `api` → `api2`, `api2` → `api3`. */
@@ -185,7 +190,8 @@ export interface PasteOptions {
 
 /**
  * Adds the nodes and connections of `snippet` (see copyNodes), giving each node
- * an id no node uses yet (`api` → `api2`) and its connections the new ids.
+ * an id no node uses yet (`api` → `api2`) and its connections the new ids. A
+ * name the diagram already shows gets the next free number (`"API"` → `"API 2"`).
  * Returns the new ids in the snippet's order.
  */
 export function pasteNodes(source: string, snippet: string, options: PasteOptions = {}): { source: string; ids: string[] } {
@@ -232,6 +238,19 @@ export function pasteNodes(source: string, snippet: string, options: PasteOption
   for (const node of diagram.nodes) {
     const id = renamed.get(node.id);
     if (id && node.position) result = setNodePosition(result, id, { x: node.position.x + offset.x, y: node.position.y + offset.y });
+  }
+  // A copy named like a component already there is told apart: "API" → "API 2" (the next number free).
+  const names = new Set(parse(source).diagram.nodes.map((n) => n.name));
+  for (const node of diagram.nodes) {
+    const id = renamed.get(node.id);
+    if (!id || node.implicit || node.name === node.id || !names.has(node.name)) continue;
+    // A copy of a copy ("API 2", with "API" there) counts on from its stem; a name that only ends in a number ("Year 2024") is a stem itself.
+    const numbered = / (\d+)$/.exec(node.name);
+    const stem = numbered && Number(numbered[1]) >= 2 && names.has(node.name.slice(0, numbered.index)) ? node.name.slice(0, numbered.index) : node.name;
+    let n = 2;
+    while (names.has(`${stem} ${n}`)) n++;
+    names.add(`${stem} ${n}`);
+    result = renameNode(result, id, `${stem} ${n}`);
   }
   return { source: result, ids: [...renamed.values()] };
 }

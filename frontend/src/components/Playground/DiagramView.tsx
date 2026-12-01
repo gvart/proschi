@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import ReactFlow, { Background, BackgroundVariant, Controls, Panel, applyEdgeChanges, applyNodeChanges, getNodesBounds, getViewportForBounds, useReactFlow, useStoreApi } from 'reactflow';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import ReactFlow, { Background, BackgroundVariant, Controls, Panel, SelectionMode, applyEdgeChanges, applyNodeChanges, getNodesBounds, getViewportForBounds, useReactFlow, useStoreApi } from 'reactflow';
 import type { Edge, EdgeChange, Node, NodeChange } from 'reactflow';
 import { ArrowLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { notify, prompt } from '../../design/dialogs';
@@ -13,15 +13,17 @@ import SystemNode from '../Canvas/SystemNode';
 import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
-import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { finderItemsOf, useKeepInView, useLateOpen, useNarrow, usePinDrag, useTopBarInset } from '../Diagram/canvasShared';
+import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, startTypeAhead } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
-import { AddAfterPicker, CanvasMenu, ConnectHint, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuActions, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
+import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
+import { addPickerTitle, canvasMenuSections, connectFinderLabel, selectionLabel, type CanvasMenuSections } from '../Diagram/canvasMenu';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
-import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMiniMap, usePaletteOpen, type CanvasKey } from '../Diagram/canvasEditState';
+import type { DrawnNodes } from '../Diagram/useCanvasEdits';
+import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from '../Diagram/canvasEditState';
 import Inspector from '../Diagram/Inspector';
-import { ConnectAtAnyZoom, connectionLabels, useConnectDrop } from '../Diagram/connect';
+import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, useConnectDrop } from '../Diagram/connect';
 import NodeFinder from '../Diagram/NodeFinder';
 import QuickAdd from '../Diagram/QuickAdd';
 import { canvasActions, promptUseCase } from '../Diagram/quickItems';
@@ -32,6 +34,7 @@ import { PLAYBACK_EDGE_TYPES, type PlaybackView } from '../UseCases/playbackView
 import { exportImage, fileNameFor, type PngScale } from './exportDiagram';
 import { iconButton } from './ui';
 import type { Crumb } from './useSystemView';
+import { CanvasNotice } from '../Diagram/CanvasNotice';
 
 const nodeTypes = {
   componentNode: ComponentNode,
@@ -53,6 +56,8 @@ export interface DiagramViewProps {
   onNodesChange: (update: (nodes: Node[]) => Node[]) => void;
   onEdgesChange: (update: (edges: Edge[]) => Edge[]) => void;
   title?: string;
+  /** The document shown: another one starts on the Components tab, not a Selection tab left open in the last. */
+  docKey?: string;
   hasPinnedNodes: boolean;
   onMoveNodes: (moved: { id: string; position: { x: number; y: number } }[]) => void;
   onConnectNodes: (from: string, to: string) => void;
@@ -90,12 +95,21 @@ export interface DiagramViewProps {
   /** Ctrl/Cmd+C: keeps the nodes and the connections between them for pasting. */
   onCopyNodes: (ids: string[]) => void;
   /** Ctrl/Cmd+V and Ctrl/Cmd+D: the new nodes' ids, to select them. */
-  onPasteNodes: () => string[] | undefined;
-  onDuplicateNodes: (ids: string[]) => string[] | undefined;
+  /** With the nodes drawn now, so pinned copies land on free space (useCanvasEdits). */
+  onPasteNodes: (drawn?: DrawnNodes) => string[] | undefined;
+  onDuplicateNodes: (ids: string[], drawn?: DrawnNodes) => string[] | undefined;
   /** An end of a connection was dragged to another node. */
   onReconnect: (edgeId: string, from: string, to: string) => void;
   /** Removes a node's `pos x,y` (right-click → Unpin position). */
   onUnpinNode: (id: string) => void;
+  /** The right-click menu's edits: a connection reversed, labelled, or a new component put in its middle (its id comes back). */
+  menuEdits: {
+    reverse: (edgeId: string) => void;
+    relabel: (edgeId: string, label: string) => void;
+    insert: (edgeId: string, tech: string) => string | undefined;
+    /** Whether Ctrl/Cmd+V has something to paste (the empty canvas's menu offers Paste then). */
+    canPaste: () => boolean;
+  };
   /** Shows a node's or a connection's text in the code pane. */
   onJumpToCode: (id: string) => void;
   /** The canvas selection changed (outside playback): the ids of its nodes and connections, to show their text. */
@@ -152,6 +166,9 @@ export interface DiagramViewProps {
   viewOnly?: boolean;
 }
 
+/** The height kept clear for the canvas's hint line along the bottom (DiagramView's bottom-right panel). */
+const HINT_ROOM = 32;
+
 /** Renders the parsed diagram. Canvas edits are written back to the text, which stays the source of truth. */
 export default function DiagramView({
   nodes,
@@ -159,6 +176,7 @@ export default function DiagramView({
   onNodesChange,
   onEdgesChange,
   title,
+  docKey,
   hasPinnedNodes,
   onMoveNodes,
   onConnectNodes,
@@ -183,6 +201,7 @@ export default function DiagramView({
   onDuplicateNodes,
   onReconnect,
   onUnpinNode,
+  menuEdits,
   onJumpToCode,
   onSelectionLink,
   linked,
@@ -207,7 +226,7 @@ export default function DiagramView({
   viewOnly = false,
 }: DiagramViewProps) {
   const playing = playback.active;
-  const { getNode, getNodes, getViewport, screenToFlowPosition, fitView, setViewport } = useReactFlow();
+  const { getNode, getNodes, getViewport, screenToFlowPosition, setViewport } = useReactFlow();
   const flowStore = useStoreApi();
   const [selection, setSelection] = useState<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
   // Rename and Delete stay clear of the toasts.
@@ -220,7 +239,17 @@ export default function DiagramView({
   // The Flows builder is a view of its own over the canvas (FlowsView.tsx), behind the `Architecture | Flows` switch,
   // on phones too. As on the practice canvas.
   const [flowsShown, setFlowsShown] = usePaletteOpen('proschi.canvas.flows');
-  const flowsOpen = canAdd && !!flows && flowsShown;
+  // An empty diagram opens on its starter: its Flows would have nothing to show (a new diagram after one left in Flows).
+  const noComponents = !!flows && flows.diagram.nodes.length === 0;
+  const flowsOpen = canAdd && !!flows && flowsShown && !noComponents;
+  // Forgotten only for a diagram that really has none: editable here (not Code mode's view), and its text nothing but a
+  // title and comments (imports still loading, or text not parsed yet, leave it empty for a moment).
+  const forgetFlows = noComponents && canAdd && !viewOnly && !/^[ \t]*(?!#|title\b)\S/m.test(flows.source);
+  useEffect(() => {
+    if (forgetFlows && flowsShown) setFlowsShown(false);
+    // setFlowsShown is new each render (it saves the choice too).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forgetFlows, flowsShown]);
   const onFlowsShown = flows?.onShown;
   // A phone's Flows list has no tabs of its own: the page's scenario bar stays there.
   useEffect(() => onFlowsShown?.(flowsOpen && !phone), [flowsOpen, phone, onFlowsShown]);
@@ -237,11 +266,24 @@ export default function DiagramView({
   };
   const closePalette = () => (phone ? setSheet(false) : setDocked(false));
   const [menu, setMenu] = useState<CanvasMenuState | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  /** Closes the right-click menu; Escape, Tab or an item run give the canvas its keys back. */
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenu(null);
+    if (refocus) wrapperRef.current?.focus({ preventScroll: true });
+  }, []);
   const [hintSeen, dismissHint] = useConnectHint();
+  const [menuHintSeen, dismissMenuHint] = useMenuHint();
+  /** A touch screen: a long press, not a right-click, opens the menu. */
+  const touch = phone || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
   /** The type picker of a node's "+", or of a connection let go on empty canvas. */
   const [addAfter, setAddAfter] = useState<AddAfterState | null>(null);
-  const closeAddAfter = useCallback(() => setAddAfter(null), []);
+  const closeAddAfter = useCallback(() => {
+    setAddAfter(null);
+    // The picker's search had the focus: back to the canvas's keys.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) wrapperRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
   const connectDrop = useConnectDrop(
     diagram,
     (from, to) => {
@@ -253,13 +295,15 @@ export default function DiagramView({
   );
   /** The component whose name is typed on the canvas (ComponentNode's field). */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The component whose name an add opened (not a rename): Ctrl/Cmd+Z there, before typing, undoes the add. */
+  const [freshName, setFreshName] = useState<string | null>(null);
   /** The last id a name changed, so a click that comes before the layout catches up still means that node. */
   const renamed = useRef<{ from: string; to: string } | null>(null);
   /** The component added last on this canvas: the fit keeps it readable (useFitOnChange `added`). */
   const [lastAdded, setLastAdded] = useState<string>();
   const [miniMap, setMiniMap] = useMiniMap();
   /** The node finder: to jump to a node, or to pick the one to connect `from` to. */
-  const [finder, setFinder] = useState<{ connectFrom?: string } | null>(null);
+  const [finder, setFinder] = useState<{ connectFrom?: string[] } | null>(null);
   /** Components just added, selected once the layout draws them. */
   const [pendingSelect, setPendingSelect] = useState<string[] | null>(null);
   /** The node or connection whose settings were closed, so they stay closed until something else is selected. */
@@ -277,14 +321,28 @@ export default function DiagramView({
    * clicking away does not open and close the rail (and move the canvas) every time.
    */
   const [selectionTab, setSelectionTab] = useState(false);
+  const [tabDoc, setTabDoc] = useState(docKey);
+  if (tabDoc !== docKey) {
+    setTabDoc(docKey);
+    setSelectionTab(false);
+  }
   const selectionShown = !viewOnly && !playing && (showSettings || (selectionTab && canAdd));
   const railTab: RailTab = selectionShown ? 'selection' : 'components';
   // Opened by a selection alone, the rail waits for the click to finish (useLateOpen) before it narrows the canvas.
   const selectionOpens = useLateOpen(selectionShown && !paletteOpen);
   const railOpen = paletteOpen || selectionOpens;
   const selectionCount = selection.nodes.length + selection.edges.length;
+  const selectedNodeIds = useMemo(() => selection.nodes.map((n) => n.id), [selection.nodes]);
   const hasSelection = !playing && !viewOnly && selectionCount > 0;
   const singleNode = selection.nodes.length === 1 && selection.edges.length === 0 ? selection.nodes[0] : undefined;
+  /**
+   * What the selection toolbar (and the menu hint) shows, a render behind: React Flow selects an added node from
+   * inside its node ResizeObserver, and the toolbar or the top bar (both observed: for the toasts, for the fit)
+   * appearing or resizing there is a "ResizeObserver loop" error. The toolbar's buttons act on the selection as it is now.
+   */
+  const barShown = useDeferredValue(hasSelection && !showSettings);
+  const barSelection = useDeferredValue(selection);
+  const barSingle = barSelection.nodes.length === 1 && barSelection.edges.length === 0 ? barSelection.nodes[0] : undefined;
   const pinDrag = usePinDrag({
     imported: importedNodes,
     onMove: onMoveNodes,
@@ -303,13 +361,14 @@ export default function DiagramView({
    * opens its settings; one clicked keeps the palette for the next, connected from it.
    */
   const addComponent = (tech: string, position?: { x: number; y: number }, from?: string) => {
-    const id = onAddNode(tech, position, from);
+    const id = onAddNode(tech, position && clearSpot(position, getNodes(), connectionLines(flowStore.getState().domNode)), from);
     if (!id) return;
     if (from) dismissHint();
     setPendingSelect([id]);
     if (!position) setClosedSettings(id);
     setEditing(id);
     setLastAdded(id);
+    setFreshName(id);
   };
   /** Selects only `ids` (nodes or a connection), as a click (or a box) would. */
   const selectOnly = useCallback(
@@ -317,8 +376,10 @@ export default function DiagramView({
       const chosen = new Set(ids);
       onNodesChange((current) => current.map((n) => (!!n.selected === chosen.has(n.id) ? n : { ...n, selected: chosen.has(n.id) })));
       onEdgesChange((current) => current.map((e) => (!!e.selected === chosen.has(e.id) ? e : { ...e, selected: chosen.has(e.id) })));
+      // A plain selection: a box selection's frame would stay over it, and take its clicks and menu as a group's.
+      if (flowStore.getState().nodesSelectionActive) flowStore.setState({ nodesSelectionActive: false });
     },
-    [onNodesChange, onEdgesChange],
+    [onNodesChange, onEdgesChange, flowStore],
   );
   useEffect(() => {
     if (!pendingSelect || !pendingSelect.every((id) => nodes.some((n) => n.id === id))) return;
@@ -346,6 +407,10 @@ export default function DiagramView({
   }, []);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  useKeepCanvasFocus(wrapperRef);
+  useLongPress(wrapperRef, !playing);
+  // From the selection a render behind, as the toolbar (barSelection): the top bar it grows is observed too.
+  const menuHint = canAdd && !menuHintSeen && !!barSingle && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
   // The selection, shown in the code pane. Playback selects nothing, so it is left out.
   const selectionKey = [...selection.nodes, ...selection.edges].map((item) => item.id).join('\n');
   useEffect(() => {
@@ -400,13 +465,17 @@ export default function DiagramView({
   const promptRename = async (node: Node) => {
     // Ask the parent straight away, which explains why a node from an imported file cannot be renamed.
     if (importedNodes.has(node.id)) return void onRenameNode(node.id, '');
-    if (node.type === 'componentNode' && !node.data?.system) return setEditing(node.id);
+    if (node.type === 'componentNode' && !node.data?.system) {
+      setFreshName(null);
+      return setEditing(node.id);
+    }
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: node.data?.name ?? node.id, confirmLabel: 'Rename' });
     if (name !== null) onRenameNode(node.id, name);
   };
   /** The name typed on the canvas: written, and the selection follows the id when it changes. */
   const finishName = (id: string, name: string | null) => {
     setEditing(null);
+    setFreshName(null);
     // Enter or Escape: back to the canvas's keys (a click elsewhere keeps its own focus).
     if (document.activeElement?.classList.contains('pc-node__name-field')) wrapperRef.current?.focus({ preventScroll: true });
     else
@@ -428,8 +497,8 @@ export default function DiagramView({
   const readOnly = playing || viewOnly || crumbs.length > 1;
   const nodeActions = useMemo<NodeActions | null>(
     // While a Flows step is picked, a click on a node picks it: no "+" to land on instead.
-    () => (readOnly ? null : { editing, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
-    [readOnly, editing, canAdd],
+    () => (readOnly ? null : { editing, fresh: !!editing && editing === freshName, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
+    [readOnly, editing, freshName, canAdd],
   );
 
   const deleteSelection = () => {
@@ -441,7 +510,7 @@ export default function DiagramView({
   };
 
   const duplicate = (ids: string[]) => {
-    const added = onDuplicateNodes(ids);
+    const added = onDuplicateNodes(ids, getNodes());
     if (added?.length) setPendingSelect(added);
   };
   /** Opens the "+" type picker beside a node, to add one connected from it (C). */
@@ -462,7 +531,7 @@ export default function DiagramView({
         onCopyNodes(ids);
         return true;
       case 'paste': {
-        const added = onPasteNodes();
+        const added = onPasteNodes(getNodes());
         if (added?.length) setPendingSelect(added);
         return true;
       }
@@ -497,6 +566,7 @@ export default function DiagramView({
         setClosedSettings(null);
         setSelectionTab(true);
         setTypeRequest({ id: node.id, n: (typeRequest?.n ?? 0) + 1 });
+        startTypeAhead();
         return true;
       case 'more':
       case 'fewer':
@@ -504,9 +574,16 @@ export default function DiagramView({
         onEdit((src) => stepReplicas(src, node.id, key === 'more' ? 1 : -1));
         return true;
       case 'layout':
-        // Laying out again only unpins: without a pinned node the layout is already the automatic one.
-        if (!hasPinnedNodes) return false;
-        onResetLayout();
+        // Laying out again unpins, then fits; without a pinned node it only fits, so the key never does nothing.
+        if (nodes.length === 0) return false;
+        relayout();
+        return true;
+      case 'selectAll':
+        if (nodes.length === 0) return false;
+        selectAll();
+        return true;
+      case 'menu':
+        openMenuByKey();
         return true;
     }
   };
@@ -534,7 +611,7 @@ export default function DiagramView({
       } : undefined,
       rename: singleNode && (() => void promptRename(singleNode)),
       remove: selectionCount > 0 ? deleteSelection : undefined,
-      fit: () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 }),
+      fit: () => fitAll(),
     });
   };
   /** The nodes the finder offers: those drawn, without groups and notes when connecting. */
@@ -547,18 +624,101 @@ export default function DiagramView({
   const pickFound = (id: string) => {
     if (finder?.connectFrom) {
       dismissHint();
-      onConnectNodes(finder.connectFrom, id);
+      const froms = finder.connectFrom;
+      if (froms.length === 1) return onConnectNodes(froms[0], id);
+      // As one Connect to… each: another file's components are connected in that file.
+      if (importedNodes.has(id)) return onNotice(`Declared in ${importedNodes.get(id)}; connect it there.`);
+      const own = froms.filter((from) => !importedNodes.has(from));
+      const added = connectableTo(diagram, own, id).length;
+      if (added > 0) onEdit((src) => connectAll(src, diagram, own, id));
+      onNotice(connectAllNotice(added, froms.length, nameOf(id)));
       return;
     }
     selectOnly(id);
     setClosedSettings(null);
-    void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.25, padding: 0.5 });
+    panTo(id);
   };
-  /** The right-click menu's actions for what it was opened on. */
-  const menuActions = (): CanvasMenuActions => {
-    const node = menu?.id ? diagram.nodes.find((n) => n.id === menu.id) : undefined;
-    if (!menu?.id) return {};
-    if (!node) return { onJumpToCode: () => onJumpToCode(menu.id!) };
+  const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
+  /** Opens the right-click menu at a screen point, for `target`. */
+  const openMenu = (x: number, y: number, target: CanvasMenuState['target'], label: string) => {
+    setAddAfter(null);
+    dismissMenuHint();
+    setMenu({ x, y, target, label });
+  };
+  /** The right-click menu of a node or connection: of the whole selection when it is part of several selected, else of it alone. */
+  const openItemMenu = (x: number, y: number, kind: 'node' | 'edge', id: string, label: string) => {
+    const ids = [...selection.nodes, ...selection.edges].map((item) => item.id);
+    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, manyLabel);
+    selectOnly(id);
+    setClosedSettings(null);
+    openMenu(x, y, { kind, id }, label);
+  };
+  const edgeName = (e: { source: string; target: string }) => `${nameOf(e.source)} → ${nameOf(e.target)}`;
+  /** The menu key or Shift+F10: the menu of the selection, at its middle, or of the canvas, at its middle (as a right-click would). */
+  const openMenuByKey = () => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || playing) return;
+    const ids = [...selection.nodes, ...selection.edges].map((item) => item.id);
+    const { x, y } = menuPoint(wrapper, ids.length === 1 ? ids[0] : undefined);
+    if (ids.length > 1) return openMenu(x, y, { kind: 'selection' }, manyLabel);
+    if (singleNode) return openMenu(x, y, { kind: 'node', id: singleNode.id }, singleNode.data?.name ?? singleNode.id);
+    const edge = selection.edges[0];
+    if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
+    if (crumbs.length === 1) openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
+  };
+  const fit = () => fitAll();
+  const selectAll = () => selectOnly(...nodes.filter((n) => !n.hidden).map((n) => n.id));
+  /** What can be done to everything selected: its menu, and the Selection tab's actions. */
+  const selectionSections = (): CanvasMenuSections => {
+    if (viewOnly || crumbs.length > 1) return [];
+    const ids = selection.nodes.map((n) => n.id);
+    const connectable = selection.nodes.filter((n) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === n.id)?.kind ?? '')).map((n) => n.id);
+    return canvasMenuSections('selection', {
+      copy: ids.length > 0 ? () => onCopyNodes(ids) : undefined,
+      duplicate: ids.length > 0 ? () => duplicate(ids) : undefined,
+      connectTo: canAdd && connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
+      remove: deleteSelection,
+    });
+  };
+  const manyLabel = selectionLabel(selection.nodes.length, selection.edges.length);
+  /** The right-click menu's items for what it was opened on. */
+  const menuSections = (): CanvasMenuSections => {
+    if (!menu) return [];
+    const target = menu.target;
+    if (target.kind === 'pane') {
+      const some = nodes.length > 0;
+      return canvasMenuSections('pane', {
+        addHere: canAdd ? () => setAddAfter({ x: menu.x, y: menu.y, at: target.at }) : undefined,
+        paste: canAdd && menuEdits.canPaste() ? () => runCanvasKey('paste') : undefined,
+        selectAll: some ? selectAll : undefined,
+        find: some ? () => setFinder({}) : undefined,
+        fit: some ? fit : undefined,
+        layout: hasPinnedNodes && !viewOnly ? relayout : undefined,
+      });
+    }
+    // Code mode, playback and a system's own design (drilled into) only look.
+    const looks = viewOnly || crumbs.length > 1;
+    if (target.kind === 'selection') return selectionSections();
+    const jumpToCode = () => onJumpToCode(target.id);
+    if (target.kind === 'edge') {
+      const edge = diagram.edges.find((e) => e.id === target.id);
+      // Another file's connection is changed there.
+      if (looks || !edge || edge.loc.file) return canvasMenuSections('edge', { jumpToCode });
+      return canvasMenuSections('edge', {
+        settings: () => setClosedSettings(null),
+        editLabel: async () => {
+          const label = await prompt({ title: 'Connection label', label: 'Label (empty for none)', defaultValue: edge.label ?? '', confirmLabel: 'Save' });
+          if (label !== null) menuEdits.relabel(edge.id, label);
+          wrapperRef.current?.focus({ preventScroll: true });
+        },
+        reverse: () => menuEdits.reverse(edge.id),
+        insertBetween: canAdd ? () => setAddAfter({ x: menu.x, y: menu.y, between: { id: edge.id, source: edge.source, target: edge.target } }) : undefined,
+        jumpToCode,
+        remove: deleteSelection,
+      });
+    }
+    const node = diagram.nodes.find((n) => n.id === target.id);
+    if (!node) return canvasMenuSections('node', { jumpToCode });
     const simulateDown =
       onSimulateDown && node.kind === 'component' && crumbs.length === 1
         ? () => {
@@ -567,20 +727,37 @@ export default function DiagramView({
           }
         : undefined;
     // In Code mode the menu only looks: at the code, or at the design without this node.
-    if (viewOnly) return { onJumpToCode: () => onJumpToCode(node.id), onSimulateDown: simulateDown, down: downIds?.includes(node.id) };
+    if (looks) return canvasMenuSections('node', { jumpToCode, simulateDown, down: downIds?.includes(node.id) });
     const drawn = nodes.find((n) => n.id === node.id);
     const own = !importedNodes.has(node.id);
     const plain = node.kind === 'component' || node.kind === 'text';
-    return {
-      onRename: drawn && (() => promptRename(drawn)),
-      onDuplicate: own && plain ? () => duplicate([node.id]) : undefined,
-      onConnect: node.kind === 'component' || node.kind === 'system' ? () => setFinder({ connectFrom: node.id }) : undefined,
-      onUnpin: own && node.position ? () => onUnpinNode(node.id) : undefined,
-      onJumpToCode: () => onJumpToCode(node.id),
+    const linkable = node.kind === 'component' || node.kind === 'system';
+    const replicas = own && scalable(node);
+    const local = flows?.diagram.useCases.some((u) => u.loc.file === undefined);
+    return canvasMenuSections('node', {
+      settings: () => setClosedSettings(null),
+      rename: drawn && (() => promptRename(drawn)),
+      changeType: own && node.kind === 'component' ? () => runCanvasKey('type') : undefined,
+      addConnected: canAdd && linkable ? () => addAfterNode(node.id) : undefined,
+      connectTo: linkable ? () => setFinder({ connectFrom: [node.id] }) : undefined,
+      addStep:
+        canAdd && flows && local && node.kind === 'component'
+          ? () => {
+              if (!flowsOpen) toggleFlows();
+              setPick({ from: node.id });
+            }
+          : undefined,
+      copy: own && plain ? () => onCopyNodes([node.id]) : undefined,
+      duplicate: own && plain ? () => duplicate([node.id]) : undefined,
+      moreReplicas: replicas ? () => onEdit((src) => stepReplicas(src, node.id, 1)) : undefined,
+      fewerReplicas: replicas && (node.replicas ?? 1) > 1 ? () => onEdit((src) => stepReplicas(src, node.id, -1)) : undefined,
+      unpin: own && node.position ? () => onUnpinNode(node.id) : undefined,
+      jumpToCode,
       // The settings would cover the what-if card, so they close.
-      onSimulateDown: simulateDown,
+      simulateDown,
       down: downIds?.includes(node.id),
-    };
+      remove: deleteSelection,
+    });
   };
 
   // The canvas may have just been opened for the export (from another tab, the
@@ -698,16 +875,29 @@ export default function DiagramView({
   // Below the top bar's buttons, tools and folded legend too, so no node of the fit sits under them.
   const barInset = useTopBarInset(wrapperRef, `${nodes.length > 0}:${playing}:${crumbs.length}:${canOverlay}:${!!overlay}:${hasPinnedNodes}:${!!diagram.legend}`);
   const narrow = useNarrow(wrapperRef);
-  const fitInset = useMemo(() => (barInset > (inset?.top ?? 0) ? { top: barInset, bottom: inset?.bottom } : inset), [barInset, inset]);
+  // Room along the bottom for the hint line on wider screens, kept whether it shows or not (selecting or playing
+  // hides it) so that neither re-fits.
+  const hintRoom = phone ? 0 : HINT_ROOM;
+  const fitInset = useMemo(() => {
+    const top = Math.max(barInset, inset?.top ?? 0);
+    const bottom = Math.max(hintRoom, inset?.bottom ?? 0);
+    return top || bottom ? { top, bottom } : inset;
+  }, [barInset, inset, hintRoom]);
   // A phone's sheet takes half of the canvas at once: the diagram is fitted to what is left before it is drawn, not glided there.
   const railKey = `${paletteOpen}:${flowsOpen}:${railOpen}`;
-  useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
+  const { fitAll } = useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey}`, {
     wrapper: wrapperRef,
     inset: fitInset,
     glide: `${playing ? 'playing' : ''}:${glideKey}:${phone ? '' : railKey}`,
     still: phone ? railKey : undefined,
     added: lastAdded,
+    focus: selectedNodeIds,
+    // The document's own diagram (`diagram` is the one shown, new when a system folds or unfolds, which is no edit).
+    edited: flows?.diagram ?? diagram,
   });
+  const boxedEdgesOnly = useBoxedEdgesOnly();
+  const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);
+  const panTo = usePanTo(barInset);
   useKeepInView(playing ? undefined : singleNode?.id, railOpen);
 
   const handleEdgesChange = useCallback(
@@ -808,7 +998,18 @@ export default function DiagramView({
       open={railOpen}
       tab={railTab}
       onTab={showTab}
-      selection={selectionShown ? inspector || <SelectionEmpty onClose={() => setSelectionTab(false)} /> : undefined}
+      selection={
+        selectionShown
+          ? inspector ||
+            (selectionCount > 1 ? (
+              <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+            ) : (
+              <SelectionEmpty onClose={() => setSelectionTab(false)} />
+            ))
+          : undefined
+      }
+      // On a phone the menu hint goes at the top of the sheet: over the canvas it would cover the component.
+      selectionHint={phone && menuHint}
       phone={phone}
       focus={paletteFocus}
       onAdd={(tech) => addComponent(tech, undefined, chainFrom)}
@@ -821,7 +1022,7 @@ export default function DiagramView({
       tabIndex={-1}
       data-canvas-focus
       // While a Flows step is picked, a click on a node picks it: the dots, grips and resizer that edit it are put away.
-      className={`relative h-full min-w-0 flex-1 outline-hidden ${playing || viewOnly ? '' : 'pc-editable'}`}
+      className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_:is(input,textarea,[contenteditable])]:select-text ${playing || viewOnly ? '' : 'pc-editable'}`}
       data-layout-busy={layoutBusy || undefined}
       onDragOver={(e) => {
         if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;
@@ -836,6 +1037,10 @@ export default function DiagramView({
         addComponent(tech, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
       onKeyDown={(e) => {
+        // From the nodes themselves: `selection` comes back from React Flow a task later, and a quick second Escape
+        // would clear again, rather than leave zen.
+        const anySelected = nodes.some((n) => n.selected) || edges.some((x) => x.selected);
+        if (canvasEscape(e, wrapperRef.current, anySelected && !playing ? () => selectOnly() : undefined)) return;
         const target = e.target as HTMLElement;
         if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, [contenteditable]')) {
           e.preventDefault();
@@ -846,7 +1051,12 @@ export default function DiagramView({
         }
         const key = playing ? null : canvasKey(e);
         // Finding a node only looks; the other keys edit.
-        if (key && (!viewOnly || key === 'find') && runCanvasKey(key)) e.preventDefault();
+        // A key the canvas used stays here: React Flow, on the document, would count it pressed until its release,
+        // which a field it opens (A's command bar) takes; Shift alone then wouldn't add to the selection.
+        if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }}
     >
       <NodeActionsContext.Provider value={nodeActions}>
@@ -864,7 +1074,11 @@ export default function DiagramView({
         onNodeDragStart={pinDrag.onNodeDragStart}
         onNodeDragStop={pinDrag.onNodeDragStop}
         // A click on a node whose settings were put away (one just added from the palette, say) shows them again.
-        onNodeClick={(_event, node) => closedSettings === node.id && editing !== node.id && setClosedSettings(null)}
+        onNodeClick={(event, node) => {
+          if (closedSettings === node.id && editing !== node.id) setClosedSettings(null);
+          // A plain click (not a drag, which moves them all) on one of several selected: only it, as in the practice canvas.
+          if (!(event.shiftKey || event.metaKey || event.ctrlKey) && selectionCount > 1 && node.selected) selectOnly(node.id);
+        }}
         // A connection drops anywhere on a node's body; one it can't take is refused, saying why.
         isValidConnection={connectDrop.isValidConnection}
         onConnectStart={connectDrop.onConnectStart}
@@ -873,17 +1087,26 @@ export default function DiagramView({
         onNodeContextMenu={(event, node) => {
           if (playing) return;
           event.preventDefault();
-          selectOnly(node.id);
-          setClosedSettings(null);
-          setMenu({ x: event.clientX, y: event.clientY, label: node.data?.name ?? node.id, id: node.id });
+          openItemMenu(event.clientX, event.clientY, 'node', node.id, node.data?.name ?? node.id);
         }}
         onEdgeContextMenu={(event, edge) => {
           if (playing || edge.id.startsWith('step:')) return;
           event.preventDefault();
-          selectOnly(edge.id);
-          setClosedSettings(null);
-          setMenu({ x: event.clientX, y: event.clientY, label: `${edge.source} → ${edge.target}`, id: edge.id });
+          openItemMenu(event.clientX, event.clientY, 'edge', edge.id, edgeName(edge));
         }}
+        onSelectionContextMenu={(event) => {
+          if (playing) return;
+          event.preventDefault();
+          openMenu(event.clientX, event.clientY, { kind: 'selection' }, manyLabel);
+        }}
+        onPaneContextMenu={(event) => {
+          event.preventDefault();
+          if (playing || crumbs.length > 1) return;
+          openMenu(event.clientX, event.clientY, { kind: 'pane', at: screenToFlowPosition({ x: event.clientX, y: event.clientY }) }, 'Canvas');
+        }}
+        // Shift-click (or Cmd/Ctrl-click) adds to the selection; a box (Shift-drag) takes what it touches.
+        multiSelectionKeyCode={MULTI_SELECT_KEYS}
+        selectionMode={SelectionMode.Partial}
         // Dragging an end of a connection onto another node moves that end, in the text.
         edgesUpdatable={!playing && !viewOnly}
         onReconnect={(edge, connection) => {
@@ -898,6 +1121,7 @@ export default function DiagramView({
           if (node.type === 'systemNode' || node.data?.system) onOpenSystem(node.id);
           else if (!viewOnly) void promptRename(node);
         }}
+        onSelectionEnd={boxedEdgesOnly}
         onSelectionChange={handleSelectionChange}
         // Deleting goes through the text; React Flow's own delete would only hide the node until the next render.
         deleteKeyCode={null}
@@ -910,7 +1134,8 @@ export default function DiagramView({
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
         <ConnectAtAnyZoom />
         {overlay && !playing && <FlowParticles flows={overlay.flows} nodes={overlay.nodes} />}
-        <Controls showInteractive={false}>
+        <Controls showInteractive={false} showFitView={false}>
+          <FitButton onFit={fitAll} />
           {/* The minimap is for wide screens; on a phone it would cover the diagram. */}
           {!playing && !phone && <MiniMapButton shown={miniMap} onToggle={() => setMiniMap(!miniMap)} />}
         </Controls>
@@ -931,7 +1156,13 @@ export default function DiagramView({
               )
             ))
           }
-          hint={canAdd && !hintSeen && nodes.length >= 2 && edges.length === 0 && <ConnectHint onDismiss={dismissHint} />}
+          hint={
+            canAdd && !hintSeen && nodes.length >= 2 && edges.length === 0 ? (
+              <ConnectHint onDismiss={dismissHint} />
+            ) : (
+              !phone && menuHint
+            )
+          }
           right={
             nodes.length > 0 &&
             (!playing || diagram.legend) && (
@@ -941,7 +1172,7 @@ export default function DiagramView({
                 onToggleOverlay={onToggleOverlay}
                 whatIfControl={whatIfControl}
                 pinned={hasPinnedNodes && !viewOnly}
-                onResetLayout={onResetLayout}
+                onResetLayout={relayout}
                 hideTools={playing}
                 phone={phone}
                 narrow={narrow}
@@ -951,22 +1182,19 @@ export default function DiagramView({
           }
         />
         {/* With the settings open, Delete is in their header; this bar covers several items or closed settings. */}
-        {(notice || (hasSelection && !showSettings)) && (
+        {(notice || barShown) && (
           <Panel position="bottom-center" className="flex flex-col items-center gap-2">
-            {notice && (
-              <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
-                {notice}
-              </p>
-            )}
-            {hasSelection && !showSettings && (
+            {notice && <CanvasNotice text={notice} onUndo={playing ? undefined : onUndo} />}
+            {barShown && (
               <div ref={clearToasts} role="toolbar" aria-label="Selection" className="flex items-center gap-1 rounded-full border-bw-1 border-ink bg-surface py-1 pl-4 pr-1 shadow-brutal-sm">
-                <span className="max-w-[10rem] truncate pr-1 text-sm font-semibold text-ink">
-                  {singleNode ? (singleNode.data?.name ?? singleNode.id) : `${selectionCount} selected`}
+                {/* A name can be long; "3 components, 2 connections" is never longer than this. */}
+                <span className={`${barSingle ? 'max-w-[10rem]' : 'max-w-[16rem]'} truncate pr-1 text-sm font-semibold text-ink`}>
+                  {barSingle ? (barSingle.data?.name ?? barSingle.id) : selectionLabel(barSelection.nodes.length, barSelection.edges.length)}
                 </span>
-                {singleNode && (
+                {barSingle && (
                   <button
                     type="button"
-                    onClick={() => promptRename(singleNode)}
+                    onClick={() => promptRename(barSingle)}
                     className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-semibold text-ink hover:bg-ink/10"
                   >
                     <Pencil size={14} />
@@ -1001,16 +1229,25 @@ export default function DiagramView({
       {addAfter && (
         <AddAfterPicker
           at={addAfter}
-          fromName={diagram.nodes.find((n) => n.id === addAfter.from)?.name ?? addAfter.from}
+          title={addPickerTitle(addAfter, nameOf)}
+          fromName={addAfter.from && nameOf(addAfter.from)}
           onAdd={(tech) => {
             setAddAfter(null);
-            addComponent(tech, undefined, addAfter.from);
+            if (addAfter.between) {
+              const id = menuEdits.insert(addAfter.between.id, tech);
+              if (!id) return;
+              setPendingSelect([id]);
+              setClosedSettings(id);
+              setEditing(id);
+              setLastAdded(id);
+              setFreshName(id);
+            } else addComponent(tech, addAfter.at, addAfter.from);
           }}
           onClose={closeAddAfter}
         />
       )}
       {menu && (
-        <CanvasMenu menu={menu} onSettings={viewOnly ? undefined : () => setClosedSettings(null)} onDelete={viewOnly ? undefined : deleteSelection} onClose={closeMenu} actions={menuActions()} />
+        <CanvasMenu menu={menu} sections={menuSections()} onClose={closeMenu} />
       )}
       {quick && (
         <QuickAdd
@@ -1024,7 +1261,7 @@ export default function DiagramView({
       {finder && (
         <NodeFinder
           items={finderItems()}
-          label={finder.connectFrom ? `Connect ${diagram.nodes.find((n) => n.id === finder.connectFrom)?.name ?? finder.connectFrom} to` : 'Find a component'}
+          label={finder.connectFrom ? connectFinderLabel(finder.connectFrom, nameOf) : 'Find a component'}
           placeholder={finder.connectFrom ? 'Connect to…' : 'Find a component…'}
           onPick={pickFound}
           onClose={closeFinder}

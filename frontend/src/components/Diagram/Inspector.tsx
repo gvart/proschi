@@ -49,7 +49,8 @@ interface InspectorProps {
   /** Applies a text edit to the document. */
   onEdit: (edit: Edit) => void;
   /** Deletes the node or connection from the text. */
-  onDelete: () => void;
+  /** Left out for what can't be deleted here (a practice problem's own component): no button that would refuse. */
+  onDelete?: () => void;
   onClose: () => void;
   /** Takes the node down in the live what-if, or brings it back up (`down`): the right-click menu's item, for touch screens. */
   onSimulateDown?: () => void;
@@ -69,7 +70,8 @@ const CAPACITY_ROWS: { part: CapacityPart; label: string; unit: string; storeOnl
  * edit of the text, which stays the source of truth.
  */
 export default function Inspector({ diagram, node, edge, labels = [], capacity, importedFrom, system, problemCapacity = false, docked = false, typeRequest, onTypeDone, onEdit, onDelete, onClose, onSimulateDown, down = false }: InspectorProps) {
-  const title = node ? node.name : edge ? `${edge.source} → ${edge.target}` : '';
+  const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
+  const title = node ? node.name : edge ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : '';
   const readOnly = importedFrom !== undefined;
   return (
     <aside
@@ -84,15 +86,17 @@ export default function Inspector({ diagram, node, edge, labels = [], capacity, 
             {down ? <Power size={16} /> : <PowerOff size={16} />}
           </button>
         )}
-        <button
-          type="button"
-          aria-label={`Delete ${title}`}
-          title="Delete"
-          onClick={onDelete}
-          className={`${iconButton} text-red-700 dark:text-red-300`}
-        >
-          <Trash2 size={16} />
-        </button>
+        {onDelete && (
+          <button
+            type="button"
+            aria-label={`Delete ${title}`}
+            title="Delete"
+            onClick={onDelete}
+            className={`${iconButton} text-red-700 dark:text-red-300`}
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
         <button type="button" aria-label="Close settings" onClick={onClose} className={iconButton}>
           <X size={16} />
         </button>
@@ -254,10 +258,14 @@ function NodeFields({
 
 /** The component's type: a button that opens the type picker. */
 function TypeField({ node, diagram, readOnly, request, onDone, onEdit }: { node: DiagramNode; diagram: Diagram; readOnly: boolean; request?: number; onDone?: () => void; onEdit: (edit: Edit) => void }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
+  // A request (T) opens it in the same render as the field, not an effect's pass later: the search takes the focus
+  // before the keys typed straight after T (the first time, the settings take a while to draw).
+  const [open, setOpen] = useState(!!request);
+  const [asked, setAsked] = useState(request);
+  if (request !== asked) {
+    setAsked(request);
     if (request) setOpen(true);
-  }, [request]);
+  }
   const type = node.resolvedType;
   const name = type?.name ?? (node.techStack === 'Rectangle' ? '' : node.techStack);
   const icon = type?.icon ?? node.techStack;
@@ -267,6 +275,8 @@ function TypeField({ node, diagram, readOnly, request, onDone, onEdit }: { node:
       <div className="mt-1">
         {open && !readOnly ? (
           <TypePicker
+            // Each T a fresh one: it takes the focus again, and the letters typed after that T.
+            key={asked}
             types={diagram.types ?? []}
             current={name}
             onPick={(tech) => onEdit((src) => setTech(src, node.id, tech))}
@@ -359,9 +369,12 @@ interface TextFieldProps {
 function TextField({ label, value, unit, placeholder, inputMode, disabled, onCommit }: TextFieldProps) {
   const [text, setText] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  /** Typed in since `value` came: the browser's own undo and redo are the field's then, even back at `value`. */
+  const [touched, setTouched] = useState(false);
   useEffect(() => {
     setText(value);
     setInvalid(false);
+    setTouched(false);
   }, [value]);
   const commit = () => {
     const clean = text.trim();
@@ -379,11 +392,23 @@ function TextField({ label, value, unit, placeholder, inputMode, disabled, onCom
           placeholder={placeholder}
           disabled={disabled}
           aria-invalid={invalid || undefined}
-          onChange={(e) => setText(e.target.value)}
+          // Nothing typed since it was written: Ctrl/Cmd+Z here is the diagram's (historyKey).
+          data-unedited={!touched || undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            setTouched(true);
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit();
-            if (e.key === 'Escape') setText(value);
+            if (e.key !== 'Escape') return;
+            // First what was typed goes; then the field is left, for the canvas's keys.
+            e.preventDefault();
+            if (text !== value) {
+              setText(value);
+              setTouched(false);
+            }
+            else [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
           }}
           className={`${field} w-full min-w-0 aria-[invalid]:border-fail`}
         />

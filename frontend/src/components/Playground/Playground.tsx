@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ReactFlowProvider } from 'reactflow';
 import type { Edge, Node } from 'reactflow';
 import 'reactflow/dist/style.css';
@@ -66,7 +66,7 @@ import { filesResolver, importableFiles, teamFileOf, usedImports, type TeamFile 
 import { LONG_LINK_MESSAGE, LONG_LINK_SHORTEN_MESSAGE, decodeShareLink, encodeShareHash, isLongLink, readShareLink, shareUrl, type PlaybackTarget } from '../../playground/share';
 import { applyMerge, backupFileName, buildBackup, mergeSummary, planMerge, readBackup } from '../../playground/backup';
 import { loadProgress, mergeProgress, saveProgress } from '../../practice/progress';
-import { addConnection, addWhatIf, removeConnections, removeNode, scaleTraffic } from '../../dsl/edit';
+import { addConnection, addWhatIf, scaleTraffic } from '../../dsl/edit';
 import { useCanvasEdits } from '../Diagram/useCanvasEdits';
 import { newConnection } from '../Diagram/connect';
 import { addComponent, addStarter, nameNode, namedElsewhere } from '../Diagram/addFlow';
@@ -118,6 +118,7 @@ import { addDocIn, brokenImports, docsInFolder, duplicateDoc, folderOf, moveDoc,
 import { useCloudSync } from './useCloudSync';
 import { useCloudFiles } from './useCloudFiles';
 import { withCloudErrors } from '../../playground/cloudRefs';
+import { noticeTime } from '../Diagram/canvasShared';
 import type { VersionInfo } from '../../playground/versions';
 import type { VersionMode } from './VersionViewer';
 import { eyebrow, iconButton, outlineButton, primaryButton, subBar, toolButton } from './ui';
@@ -172,6 +173,21 @@ const NO_IDS: string[] = [];
 /** Whether the diagrams sidebar is pinned open, on wider screens; until it is set, from this width on. */
 const FILES_KEY = 'proschi.playground.files';
 const FILES_PINNED_FROM = 1440;
+/** Below this width the pinned diagrams list folds to its rail: beside the canvas's panel it would leave the diagram too little room. */
+const FILES_FOLD_BELOW = 1100;
+
+/** Whether the window is narrower than FILES_FOLD_BELOW, followed as it resizes. */
+function useCramped(): boolean {
+  const query = `(max-width: ${FILES_FOLD_BELOW - 1}px)`;
+  const [cramped, setCramped] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setCramped(list.matches);
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
+  return cramped;
+}
 /** "Overlay: load", on unless this viewer turned it off (false). */
 const OVERLAY_KEY = 'proschi.playground.overlay';
 
@@ -358,7 +374,10 @@ export default function Playground() {
   const rootDiagnostics = useMemo(() => diagnostics.filter((d) => d.file === undefined), [diagnostics]);
   /** Nodes declared in imported files or team designs (id → file); canvas edits leave them alone. */
   const importedNodes = useMemo(() => new Map(shown.nodes.flatMap((n) => (n.loc.file ? [[n.id, n.loc.file] as const] : []))), [shown]);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Each notice counted, so the same text said again (a delete undone and done again) shows its full time too.
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  const notice = said?.text ?? null;
+  const setNotice = useCallback((text: string | null) => setSaid((s) => (text === null ? null : { text, n: (s?.n ?? 0) + 1 })), []);
   // A link that could not be opened says so; the banner also carries long-link and backup messages.
   const [banner, setBanner] = useState<BannerMessage | null>(() => {
     const link = readShareLink(window.location.hash);
@@ -373,10 +392,10 @@ export default function Playground() {
     }),
   );
   useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
+    if (!said) return;
+    const timer = setTimeout(() => setNotice(null), noticeTime(said.text));
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [said, setNotice]);
   const nodeIds = useMemo(() => diagram.nodes.map((n) => n.id), [diagram]);
   // Use cases play on what the canvas shows, so navigated into a team design they are that team's.
   const useCase = shown.useCases.find((u) => u.id === selectedUseCaseId) ?? shown.useCases[0];
@@ -563,10 +582,35 @@ export default function Playground() {
     if (view === 'results') track('test_run', { once: 'session', key: 'test_run:editor' });
   }, [view, overlayOn, canOverlay]);
 
+  /**
+   * The canvas selection each text had, so an undo or redo selects again what was selected at that point (Undo of a
+   * duplicate: the originals), rather than nothing. Saved as the user leaves each text; kept for the last 100.
+   */
+  const selectionAt = useRef(new Map<string, ReadonlySet<string>>());
+  /** Set by an undo or redo (from the canvas or the code): the text it returned to and the selection that text had. */
+  const pendingRestore = useRef<{ text: string; ids: ReadonlySet<string>; until: number } | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  /** What an undo or redo to `source` brings back, if anything. */
+  const restoring = (): ReadonlySet<string> | undefined => {
+    const pending = pendingRestore.current;
+    // Its layout normally lands in a moment; one that failed must not bring an old selection back on a later re-layout.
+    return pending && pending.text === sourceRef.current && performance.now() < pending.until ? pending.ids : undefined;
+  };
+  const selectedIn = (items: readonly { id: string; selected?: boolean }[]) => new Set(items.filter((item) => item.selected).map((item) => item.id));
+  /** The code editor's change: an undo or redo restores the selection its text had. */
+  const onSourceChange = (next: string, history: boolean) => {
+    // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo, from the canvas or the code, makes it stale.
+    if (history) setNotice(null);
+    const ids = history ? selectionAt.current.get(next) : undefined;
+    pendingRestore.current = ids ? { text: next, ids, until: performance.now() + 15_000 } : null;
+    typeSource(next);
+  };
+
   // Edges are local state so selection works; keep it across re-parses.
   useEffect(() => {
     setEdges((previous) => {
-      const selected = new Set(previous.filter((e) => e.selected).map((e) => e.id));
+      const selected = restoring() ?? selectedIn(previous);
       return withEdgeStyles(shown, toFlowEdges(shown)).map((e) => (selected.has(e.id) ? { ...e, selected: true } : e));
     });
   }, [shown]);
@@ -574,17 +618,64 @@ export default function Playground() {
   // Keep what the user had selected across re-layouts, and the size React Flow measured: a node
   // without one is hidden until measured again, and a re-measure can be lost while the layout glides.
   const showLaidOut = useCallback((laidOut: Node[]) => {
+    const restored = restoring();
+    pendingRestore.current = null;
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
+      const selected = restored ?? selectedIn(previous);
       return laidOut.map((n) => {
         const p = before.get(n.id);
-        if (!p) return n;
+        const pick = selected.has(n.id) ? { selected: true } : {};
+        if (!p) return { ...n, ...pick };
         const measured = p.type === n.type && p.width && p.height ? { width: p.width, height: p.height } : {};
-        return p.selected || measured.width ? { ...n, ...measured, ...(p.selected ? { selected: true } : {}) } : n;
+        return pick.selected || measured.width ? { ...n, ...measured, ...pick } : n;
       });
     });
   }, []);
   const { settled: layoutSettled, busy: layoutBusy } = useAutoLayout(shown, showLaidOut, { overlay: canOverlay });
+  // When the text changes, the selection the user had is the one of the text they left (selectionAt). The canvas
+  // still shows it then: the new text's layout comes later.
+  const canvasSelection = useRef<readonly string[]>([]);
+  canvasSelection.current = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id);
+  // Switched to Code with a selection on the canvas: the code shows it as a selection made in Code mode does (its
+  // text selected, or the lines shaded), and the mark of where the code's cursor was goes, so the panes agree. Then
+  // the code takes the keys, Code mode being for typing (not on a touch screen, where that opens the keyboard).
+  const wasVisual = useRef(visual);
+  const linkSelectionRef = useRef<(ids: string[]) => void>(() => {});
+  const focusCodeRef = useRef<() => void>(() => {});
+  /** What the code's cursor sits on (linkedIds), for the switch to Visual. */
+  const cursorIdsRef = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const switched = wasVisual.current && !visual;
+    // Switched to Visual: what the code's cursor sat on becomes the selection, as the selection becomes the cursor the
+    // other way; unless it is selected already (one of several, whose shaded lines the cursor went to).
+    if (!wasVisual.current && visual) {
+      const at = new Set(cursorIdsRef.current);
+      if (at.size > 0 && ![...at].every((id) => canvasSelection.current.includes(id))) {
+        setNodes((current) => (current.some((n) => at.has(n.id)) ? current.map((n) => (at.has(n.id) === !!n.selected ? n : { ...n, selected: at.has(n.id) })) : current));
+        setEdges((current) => (current.some((e) => at.has(e.id)) ? current.map((e) => (at.has(e.id) === !!e.selected ? e : { ...e, selected: at.has(e.id) })) : current));
+      }
+    }
+    wasVisual.current = visual;
+    const ids = [...canvasSelection.current];
+    if (!switched) return;
+    const frame = requestAnimationFrame(() => {
+      if (ids.length > 0) linkSelectionRef.current(ids);
+      // Unless the keys are somewhere else meanwhile (a dialog the shortcut was pressed in).
+      const active = document.activeElement;
+      const free = !active || active === document.body || !!active.closest('[data-mode-switch], [data-canvas-focus]');
+      if (free && !window.matchMedia('(pointer: coarse)').matches) focusCodeRef.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visual]);
+  const leftText = useRef(source);
+  useEffect(() => {
+    const saved = selectionAt.current;
+    saved.delete(leftText.current);
+    saved.set(leftText.current, new Set(canvasSelection.current));
+    if (saved.size > 100) saved.delete(saved.keys().next().value!);
+    leftText.current = source;
+  }, [source]);
 
   const stopPlaying = () => {
     setPlaying(false);
@@ -610,8 +701,8 @@ export default function Playground() {
   const toggleFiles = () => {
     if (!window.matchMedia('(min-width: 768px)').matches) return setDrawer((d) => !d);
     if (filesDocked) pinFiles(false);
-    // While the Design partner is open the sidebar stays folded, so the diagram keeps its width.
-    else if (partnerOpen) setFilesPeek((p) => !p);
+    // While the Design partner is open or the window is narrow the sidebar stays folded, so the diagram keeps its width.
+    else if (partnerOpen || cramped) setFilesPeek((p) => !p);
     else pinFiles(true);
   };
 
@@ -657,6 +748,16 @@ export default function Playground() {
       openDoc((s) => addDocIn(s, BLANK_SOURCE, folder));
       setDrawer(false);
       setFilesPeek(false);
+      // Once it is drawn, its keys are the new diagram's: the canvas (or the code, in Code mode), not the button or
+      // menu that made it, unless they went to a field or a dialog meanwhile.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const active = document.activeElement;
+          if (active && active !== document.body && active.closest('input, textarea, [contenteditable], [role="dialog"]')) return;
+          if (!visual && !window.matchMedia('(pointer: coarse)').matches) return focusCodeRef.current();
+          [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0 && !el.closest('[inert]'))?.focus({ preventScroll: true });
+        }),
+      );
     },
     renameFile: (id, base) =>
       changeFiles((s) => {
@@ -694,8 +795,9 @@ export default function Playground() {
   const [partnerOpen, setPartnerOpen] = useState(false);
   const phone = useIsPhone();
   const togglePartner = useCallback(() => setPartnerOpen((o) => !o), []);
-  // The pinned sidebar folds into its rail while the partner panel is open (not remembered), so the diagram keeps its width.
-  const filesDocked = filesPinned && !(hasPartner && partnerOpen);
+  // The pinned sidebar folds into its rail while the partner panel is open or the window is narrow (not remembered), so the diagram keeps its width.
+  const cramped = useCramped();
+  const filesDocked = filesPinned && !(hasPartner && partnerOpen) && !cramped;
   const closePartner = useCallback(() => setPartnerOpen(false), []);
   usePartnerShortcut(togglePartner, hasPartner);
   const sourceNow = useRef(source);
@@ -810,41 +912,6 @@ export default function Playground() {
     }
   };
 
-  const deleteFromCanvas = (nodeIds: string[], edgeIds: string[]) => {
-    if (systems.focusFile) {
-      setNotice(`This is the design in ${systems.focusFile}; delete it there.`);
-      return;
-    }
-    const selectedEdges = shown.edges.filter((e) => edgeIds.includes(e.id));
-    const importedNode = nodeIds.find((id) => importedNodes.has(id));
-    const importedEdge = selectedEdges.find((e) => e.loc.file);
-    if (importedNode || importedEdge) {
-      setNotice(`Declared in ${importedNode ? importedNodes.get(importedNode) : importedEdge!.loc.file}; delete it there.`);
-      return;
-    }
-    // removeNode only sees this document's use cases.
-    const usedElsewhere = diagram.useCases.find(
-      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodeIds.includes(s.fromServiceId) || nodeIds.includes(s.toServiceId))),
-    );
-    if (usedElsewhere) {
-      setNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
-      return;
-    }
-    // Edge ids count duplicates across every file; the text edit needs this document's own ids.
-    const rootEdges = parse(source).diagram.edges;
-    const rootIds = selectedEdges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
-    let next = removeConnections(source, rootIds);
-    for (const id of nodeIds) {
-      const result = removeNode(next, id);
-      if (result.error !== undefined) {
-        setNotice(result.error);
-        return;
-      }
-      next = result.source;
-    }
-    setSource(next);
-  };
-
   const startPlaying = () => {
     setPlaying(true);
     setView('diagram');
@@ -943,6 +1010,12 @@ export default function Playground() {
     editor.linkLines(locs.map((l) => l.line));
     if (ids.length === 1 && locs.length === 1) editor.select(locs[0].line, locs[0].col, locs[0].length, false);
   };
+  useLayoutEffect(() => {
+    linkSelectionRef.current = linkSelection;
+    cursorIdsRef.current = linkedIds;
+    // The code shown: a team file's when one is open (the root's editor is hidden then).
+    focusCodeRef.current = () => (team ? teamEditorRef : editorRef).current?.focus();
+  });
   const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
   const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
 
@@ -1427,7 +1500,7 @@ export default function Playground() {
             {team && <TeamFileBar team={team} up={systems.crumbs[systems.crumbs.length - 2]} onBack={systems.goTo} />}
             {/* Hidden, not unmounted, while a team file is shown, so the document keeps its cursor and undo history. */}
             <div className="flex-1 min-h-0" hidden={!!team}>
-              <CodeEditor ref={editorRef} value={source} onChange={typeSource} diagnostics={rootDiagnostics} nodeIds={nodeIds} diagram={diagram} extensions={codeHints} onCursor={(line) => followCursor(undefined, line)} />
+              <CodeEditor ref={editorRef} value={source} onChange={onSourceChange} diagnostics={rootDiagnostics} nodeIds={nodeIds} diagram={diagram} extensions={codeHints} onCursor={(line) => followCursor(undefined, line)} />
             </div>
             {team && (
               <div className="flex-1 min-h-0">
@@ -1506,6 +1579,7 @@ export default function Playground() {
                       <ReactFlowProvider>
                         <SystemActionsContext.Provider value={systemActions}>
                         <DiagramView
+                          docKey={docState.currentId ?? undefined}
                           nodes={pv.nodes}
                           playback={pv}
                           overlay={overlay}
@@ -1541,12 +1615,13 @@ export default function Playground() {
                           onCrumb={systems.goTo}
                           onOpenSystem={(id) => (summaries.get(id)?.linked ? systems.open(id) : setNotice(`'${id}' is declared without a design; add from "file" to its block to open it.`))}
                           onResetLayout={canvasEdits.resetLayout}
-                          onDelete={deleteFromCanvas}
+                          onDelete={canvasEdits.remove}
                           onCopyNodes={canvasEdits.copy}
                           onPasteNodes={canvasEdits.paste}
                           onDuplicateNodes={canvasEdits.duplicate}
                           onReconnect={canvasEdits.reconnect}
                           onUnpinNode={canvasEdits.unpin}
+                          menuEdits={canvasEdits}
                           flows={systems.focusFile ? undefined : { source, diagram, onChange: (next) => editSource(() => next), useCase: useCase?.id, onUseCase: chooseUseCase, scenario: scenario?.id, onScenario: showScenario, onShown: setFlowsShown }}
                           viewOnly={!visual}
                           onJumpToCode={jumpToCode}
@@ -1555,7 +1630,7 @@ export default function Playground() {
                           fitKey={`${phonePane}:${layoutSettled}`}
                           layoutBusy={layoutBusy}
                           // A mode switch widens or narrows the canvas in place, as the splitter does.
-                          glideKey={`${splitMoves}:${mode}`}
+                          glideKey={`${splitMoves}:${mode}:${zen.zen ? 'zen' : ''}`}
                           imageRequest={imageRequest}
                           onImageDone={() => setImageRequest(null)}
                           notice={notice}

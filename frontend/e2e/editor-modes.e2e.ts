@@ -1,5 +1,5 @@
 import { droneLink } from './drone';
-import { addFromPalette, canvasNodes, codeEditor, copiedText, editorText, expect, MODE_KEY, mockClipboard, setMode, test, waitForCanvas } from './fixtures';
+import { addFromPalette, canvasNodes, codeEditor, copiedText, editorText, expect, layoutSettled, MODE_KEY, mockClipboard, setMode, test, waitForCanvas } from './fixtures';
 
 /**
  * The editor's two exclusive modes (S10): Visual gives the canvas the page and
@@ -55,6 +55,45 @@ test.describe('editor modes', () => {
       await page.keyboard.press('ControlOrMeta+z');
       await expect.poll(() => editorText(page)).toBe(before);
       await expect(canvasNodes(page)).toHaveCount(count);
+    });
+
+    test('switching to Code puts the cursor on the selected component', async ({ page }) => {
+      await page.goto('app/');
+      await waitForCanvas(page);
+      await layoutSettled(page);
+      await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+      await setMode(page, 'code');
+      await expect(page.locator('.cm-activeLine')).toContainText('"Notes API"');
+      // The mark of the line the code's cursor was on (from a click in the code) goes to the selection, not stays.
+      await codeEditor(page).getByText('"Notes DB"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes DB');
+      await setMode(page, 'visual');
+      await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+      await setMode(page, 'code');
+      await expect(page.locator('.cm-activeLine')).toContainText('"Notes API"');
+      await expect(page.locator('.react-flow__node.pc-linked').filter({ hasText: 'Notes DB' })).toHaveCount(0);
+      // Code mode is for typing: the code has the keys after the switch, at the selected declaration.
+      await expect(codeEditor(page)).toBeFocused();
+    });
+
+    test('switching to Visual selects the component the code’s cursor is on', async ({ page }) => {
+      await page.goto('app/');
+      await waitForCanvas(page);
+      await layoutSettled(page);
+      await setMode(page, 'code');
+      await codeEditor(page).getByText('"Notes DB"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes DB');
+      await setMode(page, 'visual');
+      await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+      await expect(page.locator('.react-flow__node.selected')).toContainText('Notes DB');
+      // With something selected before, the cursor moved in Code still wins.
+      await canvasNodes(page).filter({ hasText: 'User' }).click();
+      await setMode(page, 'code');
+      await codeEditor(page).getByText('"Notes API"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes API');
+      await setMode(page, 'visual');
+      await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+      await expect(page.locator('.react-flow__node.selected')).toContainText('Notes API');
     });
 
     test('View code shows the source read-only, with no completion, and copies it', async ({ page }) => {

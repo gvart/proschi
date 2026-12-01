@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ecommerceExample, parse } from './index';
 import { layoutDiagram, provisionalLayout } from './layout';
-import { layoutGraph } from './autoLayout';
+import { freePlace, layoutGraph } from './autoLayout';
 
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -43,6 +43,60 @@ describe('layoutDiagram', () => {
   it('keeps explicit positions', async () => {
     const nodes = await layoutDiagram(parse('a pos 500,40\nb\na -> b').diagram);
     expect(nodes[0].position).toEqual({ x: 500, y: 40 });
+  });
+
+  it('moves what the layout placed off a pinned node, and never the pinned one', async () => {
+    // c pinned at the top, where the layout puts a.
+    const { nodes } = await layoutGraph(parse('a\nb\nc pos 0,0\nd\na -> b\nb -> d').diagram);
+    const pinned = nodes.find((n) => n.id === 'c')!;
+    expect(pinned.position).toEqual({ x: 0, y: 0 });
+    // Moved sideways, in its layer: the same height as without the pin.
+    const free = await layoutGraph(parse('a\nb\nc\nd\na -> b\nb -> d').diagram);
+    const moved = nodes.filter((n) => n.id !== 'c' && overlaps({ x: 0, y: 0, w: pinned.width, h: pinned.height }, { x: free.nodes.find((f) => f.id === n.id)!.position.x, y: free.nodes.find((f) => f.id === n.id)!.position.y, w: n.width, h: n.height }));
+    expect(moved.length).toBeGreaterThan(0);
+    for (const n of moved) expect(n.position.y).toBe(free.nodes.find((f) => f.id === n.id)!.position.y);
+    const boxes = nodes.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width, h: n.height }));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)));
+  });
+
+  it('moves a node off a pinned one across the flow, so it stays in its layer', () => {
+    const pinned = { position: { x: 0, y: 0 }, width: 240, height: 60 };
+    const box = { position: { x: 0, y: 0 }, width: 240, height: 60 };
+    expect(freePlace(box, [pinned, box], 'DOWN')).toEqual({ x: 280, y: 0 });
+    expect(freePlace(box, [pinned, box], 'RIGHT')).toEqual({ x: 0, y: 100 });
+  });
+
+  it('finds a free place quickly among a thousand hand-placed components', () => {
+    // Off any grid, as dragged components are: every edge a different candidate.
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const others = Array.from({ length: 1000 }, () => ({ position: { x: Math.round(next() * 9000), y: Math.round(next() * 6000) }, width: 240, height: 60 }));
+    const box = { position: { x: 4500, y: 3000 }, width: 240, height: 60 };
+    const start = performance.now();
+    const at = freePlace(box, others);
+    // Seconds before the best-first search; well under a tenth of that now, with room for a busy machine.
+    expect(performance.now() - start).toBeLessThan(500);
+    const clear = others.every((o) => at.x >= o.position.x + o.width + 40 || o.position.x >= at.x + box.width + 40 || at.y >= o.position.y + o.height + 40 || o.position.y >= at.y + box.height + 40);
+    expect(clear).toBe(true);
+  });
+
+  it('keeps a moved member inside its group', async () => {
+    const free = await layoutGraph(parse('group g {\n  a\n  b\n}\na -> b').diagram);
+    const a = free.nodes.find((n) => n.id === 'a')!.position;
+    const { nodes } = await layoutGraph(parse(`group g {\n  a\n  b\n  c pos ${a.x},${a.y}\n}\na -> b`).diagram);
+    const members = nodes.filter((n) => n.parent === 'g');
+    for (const m of members) {
+      expect(m.position.x).toBeGreaterThanOrEqual(24);
+      expect(m.position.y).toBeGreaterThanOrEqual(56);
+    }
+    const boxes = members.map((n) => ({ x: n.position.x, y: n.position.y, w: n.width, h: n.height }));
+    boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) => expect(overlaps(p, q)).toBe(false)));
+  });
+
+  it('leaves the layout alone when nothing pinned is in the way', async () => {
+    const free = await layoutGraph(parse('a\nb\na -> b').diagram);
+    const pinnedAway = await layoutGraph(parse('a\nb\nc pos 5000,5000\na -> b').diagram);
+    expect(pinnedAway.nodes.filter((n) => n.id !== 'c').map((n) => n.position)).toEqual(free.nodes.map((n) => n.position));
   });
 
   it('lays out flows that only exist in use cases', async () => {

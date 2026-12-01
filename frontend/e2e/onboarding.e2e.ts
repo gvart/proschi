@@ -47,25 +47,28 @@ test.describe('editor tour', () => {
     await expect(editorTour(page)).toHaveCount(0);
   });
 
+  test('closing it on a first visit gives the canvas the keys', async ({ page }) => {
+    await page.goto('app/');
+    await expect(editorTour(page)).toBeVisible();
+    await waitForCanvas(page, FIRST_RUN_NODES);
+    await editorTour(page).getByRole('button', { name: 'Close tour' }).click();
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('Next stays where it first shows on every step', async ({ page }) => {
     await page.goto('app/');
     await waitForCanvas(page, FIRST_RUN_NODES);
-    const steps = ['One design, two ways in', 'Name a component', 'Play a use case', 'Will it scale?', 'Share and keep your work'];
+    const steps = ['One design, two ways in', 'Play a use case', 'Will it scale?', 'Share and keep your work'];
     await clickThrough(page, editorTour(page), steps, 'Quick tour');
   });
 
-  test('in Visual mode, naming a component on the canvas is the edit step', async ({ page }) => {
+  test('in Visual mode, the tour leaves the canvas to its own hints', async ({ page }) => {
     await page.goto('app/');
     await waitForCanvas(page, FIRST_RUN_NODES);
     const tour = editorTour(page);
     await tour.getByRole('button', { name: 'Next' }).click();
-    await expect(tour).toHaveAccessibleName('Quick tour: Name a component');
-    await canvasNodes(page).filter({ hasText: 'Notes API' }).dblclick();
-    const field = page.locator('.pc-node__name-field');
-    await field.fill('Checkout API');
-    await field.press('Enter');
-    await expect(canvasNodes(page).filter({ hasText: 'Checkout API' })).toBeVisible();
-    await expect(tour.getByText('The text followed your change: View code shows it.')).toBeVisible();
+    // No step points at a component: the canvas's first-time hints teach it.
     await expect(tour).toHaveAccessibleName('Quick tour: Play a use case');
   });
 
@@ -141,15 +144,15 @@ test.describe('editor tour', () => {
       await tour.getByRole('button', { name: 'Finish' }).click();
       await expect(tour).toHaveCount(0);
     });
-  });
 
-  test('"Show me" does the edit step', async ({ page }) => {
-    await page.goto('app/');
-    await waitForCanvas(page, FIRST_RUN_NODES);
-    await editorTour(page).getByRole('button', { name: 'Next' }).click();
-    await editorTour(page).getByRole('button', { name: 'Show me' }).click();
-    await expect(canvasNodes(page).filter({ hasText: 'My Notes API' })).toBeVisible();
-    await expect(editorTour(page)).toHaveAccessibleName('Quick tour: Play a use case');
+    test('"Show me" does the edit step', async ({ page }) => {
+      await page.goto('app/');
+      await waitForCanvas(page, FIRST_RUN_NODES);
+      await editorTour(page).getByRole('button', { name: 'Next' }).click();
+      await editorTour(page).getByRole('button', { name: 'Show me' }).click();
+      await expect(canvasNodes(page).filter({ hasText: 'My Notes API' })).toBeVisible();
+      await expect(editorTour(page)).toHaveAccessibleName('Quick tour: Play a use case');
+    });
   });
 
   test('a share link opens without the tour, with a small hint', async ({ page, context }) => {

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ControlButton, MiniMap, Panel } from 'reactflow';
-import { Gauge, LayoutGrid, Map as MapIcon } from 'lucide-react';
+import { Gauge, LayoutGrid, Map as MapIcon, Maximize } from 'lucide-react';
 import { CANVAS_EDGE } from '../../utils/canvasColors';
 import type { SimOverlay } from '../../sim/overlay';
 import type { LegendEntry } from '../../dsl/types';
@@ -71,6 +71,15 @@ export function OverlayTools({ overlay, canOverlay, onToggleOverlay, whatIfContr
   );
 }
 
+/** React Flow's fit button, but fitting below the canvas's top bar and beside its panels (useFitOnChange's fitAll). */
+export function FitButton({ onFit }: { onFit: () => void }) {
+  return (
+    <ControlButton className="[&>svg]:!fill-none" onClick={onFit} aria-label="fit view" title="Fit to screen">
+      <Maximize />
+    </ControlButton>
+  );
+}
+
 /** The minimap's button in the canvas controls; the minimap is for wide screens, on a phone it would cover the diagram. */
 export function MiniMapButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
   return (
@@ -92,7 +101,8 @@ export function CanvasMiniMap() {
 export function CanvasTopBar({ left, right, hint }: { left?: ReactNode; right?: ReactNode; hint?: ReactNode }) {
   if (!left && !right && !hint) return null;
   return (
-    <Panel position="top-left" style={{ right: 0 }} data-canvas-topbar className="pointer-events-none flex flex-wrap items-start gap-2">
+    // React Flow gives a panel `pointer-events: all` inline; the bar spans the canvas's width, so only its buttons take the pointer.
+    <Panel position="top-left" style={{ right: 0 }} data-canvas-topbar className="pointer-events-none! flex flex-wrap items-start gap-2">
       {left && <div className="pointer-events-auto flex flex-wrap gap-2">{left}</div>}
       {/* After the buttons, wrapping below them in a narrow pane rather than covering them; it does not move the fit (useTopBarInset). */}
       {hint && (

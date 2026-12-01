@@ -76,11 +76,25 @@ test.describe('the practice canvas', () => {
     await layoutSettled(page);
 
     // The visitor is the problem's: it goes back, and the code is left alone.
-    const before = (await node(page, 'Visitor').boundingBox())!;
+    // Its place on the canvas (the node's transform): dragging selects it, which draws its box a little larger.
+    const at = () => node(page, 'Visitor').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
+    const before = await at();
     await drag(page, 'Visitor', -150, 0);
-    await expect(page.getByRole('status').filter({ hasText: '"Visitor" is part of problem.proschi' })).toBeVisible();
-    await expect.poll(async () => Math.abs((await node(page, 'Visitor').boundingBox())!.x - before.x)).toBeLessThan(3);
+    await expect(page.getByRole('status').filter({ hasText: '“Visitor” comes with the problem' })).toBeVisible();
+    await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(3);
     expect(await editorText(page)).not.toMatch(/^visitor .*pos/m);
+
+    // Its menu offers only what can be done to it: not Rename or Delete, which it would refuse.
+    await node(page, 'Visitor').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Visitor actions' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /Rename/ })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Delete/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Nor its settings, or the command bar.
+    await node(page, 'Visitor').click();
+    await expect(page.getByRole('region', { name: 'Visitor settings' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete Visitor' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Auto-layout' }).click();
     await expect.poll(() => editorText(page)).not.toContain(' pos ');
@@ -93,7 +107,7 @@ test.describe('the practice canvas', () => {
     const menu = page.getByRole('menu', { name: 'Shortener API actions' });
     await expect(menu.getByRole('menuitem', { name: 'Unpin position' })).toHaveCount(0);
     await menu.getByRole('menuitem', { name: /Duplicate/ }).click();
-    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API" \[REST API\]/m);
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2" \[REST API\]/m);
     await waitForCanvas(page, 3);
     await layoutSettled(page);
 
@@ -116,13 +130,29 @@ test.describe('the practice canvas', () => {
     await openProblem(page);
     await node(page, 'Shortener API').click();
     await page.keyboard.press('ControlOrMeta+d');
-    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API"/m);
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2"/m);
     await layoutSettled(page);
     await page.locator('.react-flow__pane').click({ position: { x: 30, y: 300 } });
     await page.keyboard.press('/');
     await expect(page.getByRole('dialog', { name: 'Find a component' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Find a component' })).toHaveCount(0);
+  });
+
+  test('Ctrl+D with the problem’s own visitor duplicates the rest and says why the visitor stays', async ({ page }) => {
+    await openProblem(page);
+    await node(page, 'Visitor').click();
+    await node(page, 'Shortener API').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2"/m);
+    await expect(page.getByRole('status').filter({ hasText: '“Visitor” comes with the problem, so not copied.' })).toBeVisible();
+  });
+
+  test('Ctrl+D on the problem’s own visitor alone says why it isn’t copied', async ({ page }) => {
+    await openProblem(page);
+    await node(page, 'Visitor').click();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(page.getByRole('status').filter({ hasText: /^“Visitor” comes with the problem, so not copied\.$/ })).toBeVisible();
   });
 
   test('has the minimap toggle', async ({ page }) => {

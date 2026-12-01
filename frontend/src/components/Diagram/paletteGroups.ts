@@ -57,7 +57,10 @@ export function paletteGroups(query = ''): PaletteGroup[] {
   // A search puts the names that start with it first: "redis" finds Redis before AWS ElastiCache.
   const named = (c: PaletteEntry) => (words.length > 0 && c.techStack.toLowerCase().startsWith(words[0]) ? 0 : 1);
   for (const g of all) g.entries.sort((a, b) => named(a) - named(b) || rank(a) - rank(b));
-  return all.filter((g) => g.entries.length > 0);
+  // And the groups with such a name come first, so the top row is the one Enter takes (firstMatch), not "Azure Disk
+  // Storage" from a group above Redis's.
+  const leads = (g: PaletteGroup) => (g.entries.length > 0 ? named(g.entries[0]) : 1);
+  return all.filter((g) => g.entries.length > 0).sort((a, b) => leads(a) - leads(b));
 }
 
 /** How many entries a group shows before "more", when nothing is searched. */

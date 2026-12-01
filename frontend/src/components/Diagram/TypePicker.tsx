@@ -6,6 +6,7 @@ import type { Diagram } from '../../dsl/types';
 import { opsMostSpecificFirst, typeTableOf } from '../../dsl/typesys/vocabulary';
 import { getTechStackIcon } from '../../utils/iconMapping';
 import { eyebrow, field } from '../Playground/ui';
+import { takeTypeAhead } from './canvasShared';
 import { typeChoices, type TypeChoice } from './paletteGroups';
 import { statusRank } from './stepLabel';
 
@@ -24,11 +25,31 @@ interface TypePickerProps {
  * with its doc line. A name nothing matches is taken as typed, as the text
  * would take it.
  */
+/**
+ * The choice the highlight starts on as a name is typed (the list stays grouped): the name typed, else the first that
+ * starts with it, else the first with words that do ("api gateway": AWS API Gateway), else the first.
+ */
+function bestMatch(choices: readonly TypeChoice[], query: string): number {
+  const q = query.toLowerCase().replace(/[/-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!q) return 0;
+  const names = choices.map((c) => c.name.toLowerCase());
+  for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => ` ${n.replace(/[/-]/g, ' ')}`.includes(` ${q}`)]) {
+    const i = names.findIndex(fits);
+    if (i >= 0) return i;
+  }
+  return 0;
+}
+
 export default function TypePicker({ types, current, onPick, onClose }: TypePickerProps) {
   const id = useId();
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  // What was typed after T before this took the focus is the search.
+  const [query, setQuery] = useState(takeTypeAhead);
   const groups = useMemo(() => typeChoices(types, query), [types, query]);
+  // It opens on the type the component has, so Enter keeps it and the arrows move from it.
+  const [active, setActive] = useState(() => {
+    const choices = groups.flatMap((g) => g.choices);
+    return query ? bestMatch(choices, query) : Math.max(0, choices.findIndex((c) => c.name === current));
+  });
   const choices = groups.flatMap((g) => g.choices);
   const index = Math.min(active, Math.max(choices.length - 1, 0));
   const optionId = (c: TypeChoice) => `${id}-${c.name.replace(/\W+/g, '_')}`;
@@ -60,7 +81,7 @@ export default function TypePicker({ types, current, onPick, onClose }: TypePick
           placeholder="Search types, Enter picks"
           onChange={(e) => {
             setQuery(e.target.value);
-            setActive(0);
+            setActive(bestMatch(typeChoices(types, e.target.value).flatMap((g) => g.choices), e.target.value));
           }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {

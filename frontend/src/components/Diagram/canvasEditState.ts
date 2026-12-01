@@ -33,23 +33,36 @@ export function useMapOpen(): [boolean, (open: boolean) => void] {
 }
 
 const CONNECT_HINT_KEY = 'proschi.canvas.connectHint';
+const MENU_HINT_KEY = 'proschi.canvas.menuHint';
 
-/** Whether the connect hint was already dismissed (or a connection made) in this browser. */
-export function useConnectHint(): [boolean, () => void] {
-  const [seen, setSeen] = useState(() => loadJson<boolean>(CONNECT_HINT_KEY, false));
+/** Whether the hint remembered under `key` was already dismissed (or what it teaches done) in this browser. */
+function useHint(key: string): [boolean, () => void] {
+  const [seen, setSeen] = useState(() => loadJson<boolean>(key, false));
   return [
     seen,
     () => {
+      if (seen) return;
       setSeen(true);
-      saveJson(CONNECT_HINT_KEY, true);
+      saveJson(key, true);
     },
   ];
 }
 
-/** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) on the canvas, outside fields: `undo`, `redo` or nothing. */
+/** Whether the connect hint was already dismissed (or a connection made) in this browser. */
+export const useConnectHint = () => useHint(CONNECT_HINT_KEY);
+
+/** Whether the right-click hint (MenuHint) was already dismissed (or a right-click menu opened) in this browser. */
+export const useMenuHint = () => useHint(MENU_HINT_KEY);
+
+/**
+ * Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) on the canvas, outside fields: `undo`, `redo` or nothing. A field
+ * with nothing typed since it was written (`data-unedited`, a settings field) counts as outside: the browser's own
+ * undo would clear it while the code kept what it wrote.
+ */
 export function historyKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; target: EventTarget | null }): 'undo' | 'redo' | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-  if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return null;
+  const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
+  if (field && !field.hasAttribute('data-unedited')) return null;
   const key = e.key.toLowerCase();
   if (key === 'z') return e.shiftKey ? 'redo' : 'undo';
   if (key === 'y' && !e.shiftKey) return 'redo';
@@ -75,7 +88,7 @@ export function typingIn(target: EventTarget | null): boolean {
   return !!(target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
 }
 
-export type CanvasKey = 'copy' | 'paste' | 'duplicate' | 'find' | 'rename' | 'quick' | 'next' | 'previous' | 'connect' | 'type' | 'more' | 'fewer' | 'layout';
+export type CanvasKey = 'copy' | 'paste' | 'duplicate' | 'find' | 'rename' | 'quick' | 'next' | 'previous' | 'connect' | 'type' | 'more' | 'fewer' | 'layout' | 'selectAll' | 'menu';
 
 /** Keys without Ctrl/Cmd: one key each, so Cmd+R, Cmd+T and Cmd+± stay the browser's. */
 const PLAIN_KEYS: Record<string, CanvasKey> = { '/': 'find', a: 'quick', c: 'connect', t: 'type', r: 'layout', '+': 'more', '=': 'more', '-': 'fewer' };
@@ -89,11 +102,13 @@ export function canvasKey(e: KeyEvent): CanvasKey | null {
   if (e.altKey || typingIn(e.target)) return null;
   if (!(e.ctrlKey || e.metaKey)) {
     if (e.key === 'Tab') return e.shiftKey ? 'previous' : 'next';
+    // The menu key, or Shift+F10: the right-click menu of the selection, or of the canvas.
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) return 'menu';
     if (e.key === 'F2') return e.shiftKey ? null : 'rename';
     return PLAIN_KEYS[e.key.length === 1 ? e.key.toLowerCase() : ''] ?? null;
   }
   if (e.shiftKey) return null;
-  const actions: Record<string, CanvasKey> = { c: 'copy', v: 'paste', d: 'duplicate', f: 'find', k: 'quick' };
+  const actions: Record<string, CanvasKey> = { c: 'copy', v: 'paste', d: 'duplicate', f: 'find', k: 'quick', a: 'selectAll' };
   return actions[e.key.toLowerCase()] ?? null;
 }
 

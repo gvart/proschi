@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Handle, Position, useNodeId, useStore } from 'reactflow';
 import { NodeResizer } from '@reactflow/node-resizer';
 import { Plus, TriangleAlert } from 'lucide-react';
@@ -56,7 +56,7 @@ const ComponentNode = ({ data, selected, isConnectable }: NodeProps<ComponentMet
         <div className="pc-node__icon">{icon}</div>
         <div className="flex-1 min-w-0">
           {editing ? (
-            <NameField name={data.name} onDone={(name) => id && actions?.onName(id, name)} />
+            <NameField name={data.name} fresh={!!actions?.fresh} onDone={(name) => id && actions?.onName(id, name)} />
           ) : (
             <div className="pc-node__name truncate">{data.name}</div>
           )}
@@ -91,9 +91,11 @@ const ComponentNode = ({ data, selected, isConnectable }: NodeProps<ComponentMet
  * The name typed in place on the canvas: Enter (or leaving the field) keeps what is typed,
  * Escape the name the node had. Its keys stay in the field, away from the canvas's.
  */
-function NameField({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+function NameField({ name, fresh, onDone }: { name: string; fresh: boolean; onDone: (name: string | null) => void }) {
   const done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
+  /** Typed in: until then, for a component just added (`fresh`), Ctrl/Cmd+Z is the diagram's (historyKey's `data-unedited`), undoing the add. */
+  const [typed, setTyped] = useState(false);
   // A new node is hidden until React Flow has measured it, and a hidden field can't take the focus: try each frame.
   useEffect(() => {
     let tries = 0;
@@ -116,7 +118,11 @@ function NameField({ name, onDone }: { name: string; onDone: (name: string | nul
       ref={ref}
       aria-label="Name"
       defaultValue={name}
+      data-unedited={(fresh && !typed) || undefined}
+      onInput={() => setTyped(true)}
       onKeyDown={(e) => {
+        // Not typed in: the diagram's undo goes on to the canvas, and the name is left as it is.
+        if (fresh && !typed && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') return finish(null);
         e.stopPropagation();
         if (e.key === 'Enter') finish(e.currentTarget.value);
         else if (e.key === 'Escape') finish(null);

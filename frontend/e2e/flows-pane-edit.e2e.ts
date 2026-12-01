@@ -984,7 +984,8 @@ test.describe('the Flows view, polished', () => {
     const label = (n: number) => option(page, n).locator('span.truncate').first();
     const scroller = () => surface(page).evaluate((box) => ({ scroll: box.scrollWidth, client: box.clientWidth }));
     await openPane(page, long);
-    for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
+    // 900px: narrow enough that the lanes don't fit (below 1100 the diagrams list folds, which leaves 1024 room for them).
+    for (const size of [{ width: 1440, height: 900 }, { width: 900, height: 768 }]) {
       await page.setViewportSize(size);
       await expect.poll(async () => (await sequence(page).boundingBox())?.width ?? 0).toBeGreaterThan(0);
       // At least 200px of the label shows (it is longer).
@@ -996,7 +997,7 @@ test.describe('the Flows view, polished', () => {
       const right = await surface(page).evaluate((el) => el.getBoundingClientRect().left + el.clientWidth);
       const box = await scroller();
       const lane = async () => (await flows(page).locator('[data-lane="events"]').boundingBox())!;
-      if (size.width === 1024) {
+      if (size.width === 900) {
         expect(box.scroll).toBeGreaterThan(box.client);
         await surface(page).evaluate((el) => el.scrollTo(10_000, 0));
         const last = await lane();

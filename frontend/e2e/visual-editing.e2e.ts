@@ -410,7 +410,7 @@ test.describe('visual editing in practice', () => {
     await canvasNodes(page).filter({ hasText: 'Visitor' }).click();
     await expect(page.getByRole('region', { name: 'Visitor settings' }).getByText('Declared in problem.proschi')).toBeVisible();
     await page.keyboard.press('Delete');
-    await expect(page.getByRole('status').filter({ hasText: 'problem.proschi' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^“Visitor” comes with the problem; it stays\.$/ })).toBeVisible();
     expect(await editorText(page)).toBe(before);
   });
 

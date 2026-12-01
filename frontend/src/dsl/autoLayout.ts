@@ -159,12 +159,13 @@ export async function layoutBoxes(diagram: Diagram, getElk: () => Promise<ElkIns
  * The document's layout hints steer it (docs/STYLING.md, "Steering the
  * layout"): `direction` turns the flow, `rank` pins nodes to a layer and
  * `layout ordered` lays every edge out by declaration order. Of the layouts
- * in VARIANTS, the one with the fewest crossings wins, and among those the
- * one with the fewest siblings out of declaration order.
+ * in VARIANTS, the one that puts the fewest nodes on pinned ones (clearPinned)
+ * wins, then the one with the fewest crossings, and among those the one with
+ * the fewest siblings out of declaration order.
  */
 export async function layoutGraph(diagram: Diagram, getElk: () => Promise<ElkInstance> = bundledElk, options: LayoutOptions = {}): Promise<Layout> {
   const base = { ...options, direction: options.direction ?? elkDirection(diagram.layout?.direction), ordered: options.ordered ?? diagram.layout?.ordered };
-  let best: { level: Level; score: [number, number] } | undefined;
+  let best: { level: Level; score: [number, number, number] } | undefined;
   const groups = diagram.nodes.some((n) => n.kind === 'group');
   let canMirror = true;
   for (const variant of VARIANTS) {
@@ -175,7 +176,9 @@ export async function layoutGraph(diagram: Diagram, getElk: () => Promise<ElkIns
       continue;
     }
     const s = score(diagram, level, base.direction ?? 'DOWN');
-    if (!best || s[0] < best.score[0] || (s[0] === best.score[0] && s[1] < best.score[1])) best = { level, score: s };
+    // The first measure that differs decides.
+    const at = best ? s.findIndex((v, i) => v !== best!.score[i]) : -1;
+    if (!best || (at >= 0 && s[at] < best.score[at])) best = { level, score: s };
   }
   const { nodes, routes } = best!.level;
   return { nodes, routes };
@@ -191,14 +194,20 @@ export async function layoutGraph(diagram: Diagram, getElk: () => Promise<ElkIns
 interface LevelOptions extends LayoutOptions {
   groupOrder?: boolean;
   mirror?: boolean;
+  /**
+   * The inside of a group laid out on its own: its nodes are in its own frame, which `pos` is not, until the level
+   * around places it. clearPinned leaves it alone (a member pinned there may overlap one the layout placed).
+   */
+  separate?: boolean;
 }
 
 const VARIANTS: Pick<LevelOptions, 'groupOrder' | 'mirror'>[] = [{}, { mirror: true }, { groupOrder: true }, { groupOrder: true, mirror: true }];
 
 /** How a layout reads: edge crossings first, then siblings out of declaration order. */
-function score(diagram: Diagram, level: Level, flow: LayoutDirection): [number, number] {
+function score(diagram: Diagram, level: Level, flow: LayoutDirection): [number, number, number] {
   const crossings = countCrossings(Object.values(level.routes));
-  return [crossings, countOutOfOrder(toRects(level.nodes, diagram), vertical(flow) ? 'x' : 'y')];
+  // Nodes moved off pinned ones lose their routes, which would make a layout that collides with more of them look tidier.
+  return [level.cleared ?? 0, crossings, countOutOfOrder(toRects(level.nodes, diagram), vertical(flow) ? 'x' : 'y')];
 }
 
 const elkDirection = (direction: LayoutHintDirection | undefined): LayoutDirection | undefined => direction?.toUpperCase() as LayoutDirection | undefined;
@@ -206,6 +215,8 @@ const elkDirection = (direction: LayoutHintDirection | undefined): LayoutDirecti
 /** A layout, plus the nodes that are where ELK put them (not moved by a `pos`), so routes to them hold. */
 interface Level extends Layout {
   unmoved: Set<string>;
+  /** How many nodes clearPinned moved off pinned ones. */
+  cleared?: number;
   /** Laid out mirrored (LevelOptions); not when a group is laid out on its own. */
   mirrored?: boolean;
 }
@@ -284,7 +295,7 @@ async function layoutLevel(diagram: Diagram, getElk: () => Promise<ElkInstance>,
       'elk.aspectRatio': direction === 'RIGHT' || direction === 'LEFT' ? '100' : '0.01',
       ...(inside.some((n) => n.kind === 'group') ? {} : { 'elk.hierarchyHandling': 'SEPARATE_CHILDREN' }),
     };
-    const level = await layoutLevel(sub, getElk, { ...options, direction, elk: { ...along, ...options.elk } }, declared);
+    const level = await layoutLevel(sub, getElk, { ...options, direction, elk: { ...along, ...options.elk }, separate: true }, declared);
     const rects = absoluteBoxes(level.nodes);
     // Sized around what the layout placed; members pinned with `pos` are grown around later.
     const top = level.nodes.filter((b) => !b.parent);
@@ -431,6 +442,7 @@ async function layoutLevel(diagram: Diagram, getElk: () => Promise<ElkInstance>,
       ...(node.parent && byId.has(node.parent) ? { parent: node.parent } : {}),
     };
   });
+  const cleared = options.separate ? 0 : clearPinned(boxes.filter((b) => !inner.has(b.id)), byId, (b) => flowAt(b.parent));
   growGroupsAroundMembers(boxes, byId);
 
   // Where every node really ends up, so routes whose ends were pinned elsewhere are dropped.
@@ -507,7 +519,7 @@ async function layoutLevel(diagram: Diagram, getElk: () => Promise<ElkInstance>,
       routes[id] = { points: route.points.map(move), ...(route.label ? { label: move(route.label) } : {}), from: move(route.from), to: move(route.to) };
     }
   }
-  return { nodes: boxes, routes, unmoved, mirrored };
+  return { nodes: boxes, routes, unmoved, mirrored, cleared };
 }
 
 /** Reverses every list ELK reads model order from: the children of each container, and the edges. */
@@ -1104,6 +1116,127 @@ function avoidTitles(points: Point[], bands: TitleBand[]): Point[] {
     out = next;
   }
   return out === points ? points : simplify(out);
+}
+
+/** The room freePlace keeps between a node it places and the ones around it: ELK's own between nodes. */
+const CLEAR_GAP = 40;
+/** How close to a pinned node a placed one must come to count as on it: closer than ELK would put them, short of the gap. */
+const CLEAR_TOUCH = 8;
+
+/**
+ * ELK places every node as if none were pinned; a `pos` then moves some, which
+ * can land them on others. Each node the layout placed (in declaration order)
+ * that is now on a pinned sibling (or one moved before it) moves to the
+ * nearest free place (freePlace), and pinned nodes never move. Returns how
+ * many moved, which layoutGraph weighs first. Its edges are
+ * then drawn by the fallback, as any moved node's are. Group boxes are only in
+ * the way: moving one would move its members off their routes too. A group's
+ * members stay inside its padding.
+ */
+function clearPinned(boxes: LaidOutNode[], byId: ReadonlyMap<string, DiagramNode>, flowOf: (box: LaidOutNode) => LayoutDirection): number {
+  const pinned = (b: LaidOutNode) => !!byId.get(b.id)?.position;
+  if (!boxes.some(pinned)) return 0;
+  let moved = 0;
+  const siblings = new Map<string | undefined, LaidOutNode[]>();
+  for (const b of boxes) {
+    const list = siblings.get(b.parent);
+    if (list) list.push(b);
+    else siblings.set(b.parent, [b]);
+  }
+  for (const [parent, group] of siblings) {
+    if (!group.some(pinned)) continue;
+    const fixed = group.filter(pinned);
+    const min = parent === undefined ? undefined : { x: GROUP_PAD.left, y: GROUP_PAD.top };
+    for (const b of group) {
+      if (pinned(b) || byId.get(b.id)?.kind === 'group' || !fixed.some((o) => near(b, b.position, o, CLEAR_TOUCH))) continue;
+      b.position = freePlace(b, group, flowOf(b), CLEAR_GAP, min);
+      fixed.push(b);
+      moved++;
+    }
+  }
+  return moved;
+}
+
+/** A box on the canvas: its top-left corner and size. */
+export type PlacedBox = Pick<LaidOutNode, 'position' | 'width' | 'height'>;
+/** Something in freePlace's way, with its own room to keep when it isn't freePlace's `gap` (a connection's line needs less than a node). */
+export type Obstacle = PlacedBox & { gap?: number };
+
+/** Whether `a`, at `at`, comes within `gap` of `b` (never of itself). */
+const near = (a: PlacedBox, at: Point, b: PlacedBox, gap: number) =>
+  a !== b && at.x < b.position.x + b.width + gap && b.position.x < at.x + a.width + gap && at.y < b.position.y + b.height + gap && b.position.y < at.y + a.height + gap;
+
+/**
+ * The free place nearest `box`, at least `gap` from each of `others` and not
+ * above or left of `min`: where the layout moves a node off a pinned one, and
+ * where the canvas puts a component asked for on top of others (an obstacle
+ * may keep its own room: a connection's line). The places
+ * tried are those just clear of an edge of each other box, sideways and along;
+ * distance counts in the box's own size, a move along `flow` (out of its
+ * layer) twice as far as one across it.
+ */
+export function freePlace(box: PlacedBox, others: readonly Obstacle[], flow: LayoutDirection = 'DOWN', gap = CLEAR_GAP, min?: Point): Point {
+  const room = (o: Obstacle) => o.gap ?? gap;
+  const blocked = (at: Point) => (min && (at.x < min.x || at.y < min.y)) || others.some((o) => near(box, at, o, room(o)));
+  if (!blocked(box.position)) return box.position;
+  const { x, y } = box.position;
+  const xs = [...new Set([x, ...others.flatMap((o) => [o.position.x - room(o) - box.width, o.position.x + o.width + room(o)]), ...(min ? [min.x] : [])])];
+  const ys = [...new Set([y, ...others.flatMap((o) => [o.position.y - room(o) - box.height, o.position.y + o.height + room(o)]), ...(min ? [min.y] : [])])];
+  const [along, across] = [2, 1];
+  const [wx, wy] = vertical(flow) ? [across, along] : [along, across];
+  // Each axis's places, nearest first; a place's cost is its x's plus its y's.
+  const axis = (values: number[], from: number, weight: number, size: number) =>
+    values.map((v) => ({ v, cost: (weight * Math.abs(v - from)) / (size + gap) })).sort((a, b) => a.cost - b.cost || Number(a.v < from) - Number(b.v < from) || a.v - b.v);
+  const xc = axis(xs, x, wx, box.width);
+  const yc = axis(ys, y, wy, box.height);
+  const cost = ([i, j]: [number, number]) => xc[i].cost + yc[j].cost;
+  // A tie goes right or down, the way a diagram reads, rather than left or up.
+  const before = (p: Point) => Number(p.x < x) + Number(p.y < y);
+  const at = ([i, j]: [number, number]): Point => ({ x: xc[i].v, y: yc[j].v });
+  const order = (p: Point, q: Point) => before(p) - before(q) || p.y - q.y || p.x - q.x;
+  // Best first over the pairs, cheapest first (a heap of the frontier, each pair once), stopping at the first free
+  // place: on a big diagram that is a few tries rather than every pair. Among equally cheap free places, `order` decides.
+  const heap: [number, number][] = [[0, 0]];
+  const less = (a: [number, number], b: [number, number]) => cost(a) - cost(b) || order(at(a), at(b));
+  const push = (item: [number, number]) => {
+    heap.push(item);
+    for (let k = heap.length - 1; k > 0; ) {
+      const parent = (k - 1) >> 1;
+      if (less(heap[k], heap[parent]) >= 0) break;
+      [heap[k], heap[parent]] = [heap[parent], heap[k]];
+      k = parent;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      for (let k = 0; ; ) {
+        const [l, r] = [2 * k + 1, 2 * k + 2];
+        let m = k;
+        if (l < heap.length && less(heap[l], heap[m]) < 0) m = l;
+        if (r < heap.length && less(heap[r], heap[m]) < 0) m = r;
+        if (m === k) break;
+        [heap[k], heap[m]] = [heap[m], heap[k]];
+        k = m;
+      }
+    }
+    return top;
+  };
+  let free: { place: Point; cost: number } | undefined;
+  while (heap.length > 0) {
+    const item = pop();
+    const [i, j] = item;
+    if (free && cost(item) > free.cost + 1e-9) break;
+    const place = at(item);
+    if (!blocked(place) && (!free || order(place, free.place) < 0)) free = { place, cost: free?.cost ?? cost(item) };
+    if (j + 1 < yc.length) push([i, j + 1]);
+    if (j === 0 && i + 1 < xc.length) push([i + 1, 0]);
+  }
+  if (free) return free.place;
+  // Boxed in everywhere (it can't be, as the outermost edges are always clear): below them all.
+  return { x, y: Math.max(...others.map((o) => o.position.y + o.height + room(o))) };
 }
 
 /**

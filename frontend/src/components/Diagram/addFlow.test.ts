@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../../dsl';
-import { addComponent, addStarter, idFromName, isGeneratedId, nameNode, namedElsewhere, STARTERS } from './addFlow';
+import { addComponent, addStarter, idFromName, insertBetween, isGeneratedId, nameNode, namedElsewhere, STARTERS } from './addFlow';
 
 describe('addComponent', () => {
   it('builds a chain, each connection labelled with its target type’s protocol', () => {
@@ -73,5 +73,22 @@ describe('STARTERS', () => {
     expect(diagnostics).toEqual([]);
     expect(diagram.nodes).toHaveLength(starter.parts.length);
     expect(diagram.edges).toHaveLength(starter.parts.filter((p) => p.from !== undefined).length);
+  });
+});
+
+describe('insertBetween', () => {
+  it('puts the new component in the middle, keeping the label on the far side', () => {
+    const source = 'api "API" [REST API]\ndb "DB" [PostgreSQL]\napi -> db : SQL\n';
+    const result = insertBetween(source, 'api->db', 'Redis');
+    if ('error' in result) throw new Error(result.error);
+    expect(result.id).toBe('redis');
+    expect(result.source).toMatch(/^redis "Redis" \[Redis\]$/m);
+    expect(result.source).toMatch(/^redis -> db : SQL$/m);
+    expect(result.source).toMatch(/^api -> redis : RESP$/m);
+    expect(result.source).not.toMatch(/^api -> db/m);
+  });
+
+  it('says so when the connection is not there', () => {
+    expect(insertBetween('a\nb\n', 'a->b', 'Redis')).toEqual({ error: 'That connection is not in this design.' });
   });
 });
