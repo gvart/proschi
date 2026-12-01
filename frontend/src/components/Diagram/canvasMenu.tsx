@@ -121,10 +121,7 @@ export function canvasMenuSections(kind: CanvasMenuState['target']['kind'], a: C
 /** The type picker's heading: what choosing a type does. */
 export function addPickerTitle(at: AddAfterState, nameOf: (id: string) => string): string {
   if (at.from) return `Add after ${nameOf(at.from)}`;
-  if (at.between) {
-    const [a, b] = at.between.replace(/#\d+$/, '').split('->');
-    return `Insert between ${nameOf(a)} and ${nameOf(b)}`;
-  }
+  if (at.between) return `Insert between ${nameOf(at.between.source)} and ${nameOf(at.between.target)}`;
   return 'Add a component here';
 }
 

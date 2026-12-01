@@ -11,6 +11,34 @@ import type { FindItem } from './nodeSearch';
  * to pin, a long press for the right-click menu and the node finder's list. Their controls are in CanvasTools.tsx.
  */
 
+/** The keys a click adds to the selection with, on both canvases. */
+export const MULTI_SELECT_KEYS = ['Meta', 'Control', 'Shift'];
+
+/**
+ * Escape on a canvas (its own keydown, in the bubble phase): clears the selection, given `clear`, and marks the
+ * key used, so the page's own Escape (zen, playback) waits for the next press. The keys stay on the canvas: React
+ * Flow blurs a node it unselects, which would leave the focus on the page, where no canvas key works.
+ */
+export function canvasEscape(e: { key: string; defaultPrevented: boolean; target: EventTarget; preventDefault: () => void }, canvas: HTMLElement | null, clear?: () => void): boolean {
+  if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element).closest('input, textarea, select, [contenteditable]')) return false;
+  if (clear) {
+    clear();
+    e.preventDefault();
+  }
+  // After React Flow's blur, which it leaves to the next frame.
+  requestAnimationFrame(() => {
+    if (!document.activeElement || document.activeElement === document.body) canvas?.focus({ preventScroll: true });
+  });
+  return true;
+}
+
+/** Where the menu key opens the menu: the middle of the item `id` (a node or a connection) on `canvas`, else of the canvas. */
+export function menuPoint(canvas: HTMLElement, id?: string): { x: number; y: number } {
+  const el = id ? canvas.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"], .react-flow__edge[data-testid="rf__edge-${CSS.escape(id)}"]`) : null;
+  const box = (el ?? canvas).getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
 /** How long a finger rests, in ms, before it opens the right-click menu, and how far it may wander meanwhile, in px. */
 const LONG_PRESS = { ms: 500, slop: 10 };
 

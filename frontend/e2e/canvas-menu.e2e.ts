@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import lz from 'lz-string';
-import { answerDialog, canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
+import { addFromPalette, answerDialog, canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
 
 // The right-click menus edit, so the tests run in Visual mode and read the code from the hidden editor's document.
 test.use({ mode: 'visual', userAgent: multiSelectSetup().userAgent });
@@ -23,6 +23,8 @@ api -> db : SQL
 const node = (page: Page, name: string) => canvasNodes(page).filter({ hasText: name });
 const selected = (page: Page) => page.locator('.react-flow__node.selected');
 const commandBar = (page: Page) => page.getByRole('dialog', { name: 'Command bar' });
+/** A connection's label on the canvas, by its text: what a right-click on the connection lands on. */
+const edgeLabel = (page: Page, text: string) => page.locator('.react-flow__edge-text').filter({ hasText: new RegExp(`^${text}$`) });
 
 async function open(page: Page, source = SOURCE) {
   await mockClipboard(page);
@@ -58,9 +60,14 @@ async function expectCanvasKeys(page: Page) {
 test.describe('the canvas keeps its keys', () => {
   test('the top bar takes the pointer only on its buttons, not across the canvas', async ({ page }) => {
     await open(page);
-    const bar = page.locator('[data-canvas-topbar]:visible').first();
-    const box = (await bar.boundingBox())!;
-    const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-canvas-topbar]'), { x: box.x + box.width - 40, y: box.y + box.height / 2 });
+    // A point in the bar's row, past its buttons (and before any tools on its right).
+    const hit = await page.locator('[data-canvas-topbar]:visible').first().evaluate((bar) => {
+      const box = bar.getBoundingClientRect();
+      const left = bar.firstElementChild!.getBoundingClientRect();
+      const right = bar.querySelector('[data-topbar-right]')?.getBoundingClientRect().left ?? box.right;
+      const at = document.elementFromPoint((left.right + right) / 2, left.top + left.height / 2);
+      return !!at?.closest('[data-canvas-topbar]');
+    });
     expect(hit).toBe(false);
   });
 
@@ -71,6 +78,20 @@ test.describe('the canvas keeps its keys', () => {
     await page.keyboard.press('Escape');
     await expect(selected(page)).toHaveCount(0);
     await expectCanvasKeys(page);
+  });
+});
+
+test.describe('Escape on the canvas', () => {
+  test('clears the selection first, then leaves zen mode', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('ControlOrMeta+Period');
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode on' })).toBeAttached();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('Escape');
+    await expect(selected(page)).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toBeAttached();
   });
 });
 
@@ -135,13 +156,12 @@ test.describe('the right-click menu', () => {
     await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[REST API\] x2$/m);
     await node(page, 'Orders API').click({ button: 'right' });
     await menu.getByRole('menuitem', { name: /Change type/ }).click();
-    await expect(page.getByRole('dialog', { name: /type/i }).or(page.getByRole('listbox', { name: /type/i })).first()).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Change type' })).toBeVisible();
   });
 
   test('a connection’s menu reverses it, labels it, and puts a component in its middle', async ({ page }) => {
     await open(page);
-    const edge = page.locator('.react-flow__edge').filter({ has: page.locator('text=SQL') }).first();
-    await edge.click({ button: 'right', force: true });
+    await edgeLabel(page, 'SQL').click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Orders API → Orders actions' });
     await menu.getByRole('menuitem', { name: 'Reverse direction' }).click();
     await expect.poll(() => editorText(page)).toMatch(/^db -> api : SQL$/m);
@@ -149,14 +169,14 @@ test.describe('the right-click menu', () => {
     await expect.poll(() => editorText(page)).toMatch(/^api -> db : SQL$/m);
 
     await layoutSettled(page);
-    await page.locator('.react-flow__edge').filter({ has: page.locator('text=SQL') }).first().click({ button: 'right', force: true });
+    await edgeLabel(page, 'SQL').click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Edit label…' }).click();
     await page.locator('.ps-dialog input').fill('JDBC');
     await answerDialog(page, 'Save');
     await expect.poll(() => editorText(page)).toMatch(/^api -> db : JDBC$/m);
 
     await layoutSettled(page);
-    await page.locator('.react-flow__edge').filter({ has: page.locator('text=JDBC') }).first().click({ button: 'right', force: true });
+    await edgeLabel(page, 'JDBC').click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Insert component between…' }).click();
     const picker = page.getByRole('dialog', { name: 'Insert between Orders API and Orders' });
     await expect(picker).toBeVisible();
@@ -202,7 +222,35 @@ test.describe('the right-click menu', () => {
   });
 });
 
+test.describe('the menu keys', () => {
+  test('Space runs the item in focus', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Orders API actions' });
+    await menu.getByRole('menuitem', { name: /Add a replica/ }).focus();
+    await page.keyboard.press(' ');
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[REST API\] x2$/m);
+  });
+});
+
 test.describe('the practice canvas', () => {
+  test('deleting the problem’s component with one of the design’s own deletes the own one, and says the other stays', async ({ page }) => {
+    await page.goto('practice/#/url-shortener');
+    await waitForCanvas(page, 2);
+    await layoutSettled(page);
+    await page.locator('.react-flow__pane').dispatchEvent('click');
+    await addFromPalette(page, 'redis', 'Redis');
+    await layoutSettled(page);
+    await node(page, 'Visitor').click();
+    await node(page, 'Redis').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('Delete');
+    const notice = page.locator('p[role="status"]');
+    await expect(notice).toHaveText('Deleted; one item of problem.proschi stays.');
+    await expect(node(page, 'Redis')).toHaveCount(0);
+    await expect(node(page, 'Visitor')).toHaveCount(1);
+  });
+
   test('selects several with Shift-click and has the empty canvas’s menu', async ({ page }) => {
     await page.goto('practice/#/url-shortener');
     await waitForCanvas(page, 2);

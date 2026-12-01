@@ -24,9 +24,13 @@ interface CanvasEditsOptions {
   onNotice: (message: string) => void;
   /** The canvas shows a design in another file (the editor navigated into a system), where nothing is added. */
   lockedIn?: string;
+  /** The imported files can't be edited (practice: the problem's own): notices don't send the reader there. */
+  fixedImports?: boolean;
 }
 
-export function useCanvasEdits({ source, diagram, apply, imported, onNotice, lockedIn }: CanvasEditsOptions) {
+export function useCanvasEdits({ source, diagram, apply, imported, onNotice, lockedIn, fixedImports = false }: CanvasEditsOptions) {
+  /** Why something of `file` is left as it is, and where to `change` it when the reader can. */
+  const elsewhere = (file: string, change: string) => (fixedImports ? `That is part of ${file}; it stays.` : `Declared in ${file}; ${change} it there.`);
   /** What Ctrl/Cmd+C on the canvas copied (see copyNodes), and how often it was pasted since, so each paste lands a step further. */
   const clipboard = useRef<{ text: string; pastes: number } | null>(null);
 
@@ -89,7 +93,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const edge = diagram.edges.find((e) => e.id === edgeId);
     if (!edge) return undefined;
     if (lockedIn || edge.loc.file) {
-      onNotice(`Declared in ${lockedIn ?? edge.loc.file}; change it there.`);
+      onNotice(lockedIn ? `This is the design in ${lockedIn}; change it there.` : elsewhere(edge.loc.file!, 'change'));
       return undefined;
     }
     // Edge ids count duplicates across every file; the text edit needs this document's own id.
@@ -125,28 +129,46 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     if (imported.has(id)) return onNotice(`'${id}' is declared in ${imported.get(id)}; unpin it there.`);
     apply((src) => clearPosition(src, id));
   };
-  /** Deletes nodes and connections in one edit; nothing, with a notice saying why, when one of them is another file's. */
-  const remove = (nodeIds: string[], edgeIds: string[]) => {
-    if (lockedIn) return onNotice(`This is the design in ${lockedIn}; delete it there.`);
-    const edges = diagram.edges.filter((e) => edgeIds.includes(e.id));
-    const importedNode = nodeIds.find((id) => imported.has(id));
-    const importedEdge = edges.find((e) => e.loc.file);
-    if (importedNode || importedEdge) return onNotice(`Declared in ${importedNode ? imported.get(importedNode) : importedEdge!.loc.file}; delete it there.`);
+  /**
+   * Deletes nodes and connections in one edit; those of another file stay, with a notice. Returns whether anything
+   * was deleted, so the canvas keeps a selection nothing came of.
+   */
+  const remove = (nodeIds: string[], edgeIds: string[]): boolean => {
+    if (lockedIn) {
+      onNotice(`This is the design in ${lockedIn}; delete it there.`);
+      return false;
+    }
+    const nodes = nodeIds.filter((id) => !imported.has(id));
+    const edges = diagram.edges.filter((e) => edgeIds.includes(e.id) && !e.loc.file);
+    const kept = nodeIds.length - nodes.length + edgeIds.length - edges.length;
+    const keptFile = imported.get(nodeIds.find((id) => imported.has(id)) ?? '') ?? diagram.edges.find((e) => edgeIds.includes(e.id) && e.loc.file)?.loc.file;
+    if (nodes.length + edges.length === 0) {
+      if (keptFile) onNotice(elsewhere(keptFile, 'delete'));
+      return false;
+    }
     // removeNode only sees this document's use cases.
     const usedElsewhere = diagram.useCases.find(
-      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodeIds.includes(s.fromServiceId) || nodeIds.includes(s.toServiceId))),
+      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodes.includes(s.fromServiceId) || nodes.includes(s.toServiceId))),
     );
-    if (usedElsewhere) return onNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
+    if (usedElsewhere) {
+      onNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
+      return false;
+    }
     // Edge ids count duplicates across every file; the text edit needs this document's own ids.
     const rootEdges = parse(source).diagram.edges;
     const rootIds = edges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
     let next = removeConnections(source, rootIds);
-    for (const id of nodeIds) {
+    for (const id of nodes) {
       const result = removeNode(next, id);
-      if (result.error !== undefined) return onNotice(result.error);
+      if (result.error !== undefined) {
+        onNotice(result.error);
+        return false;
+      }
       next = result.source;
     }
     apply(() => next);
+    if (kept > 0 && keptFile) onNotice(`Deleted; ${kept === 1 ? 'one item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
+    return true;
   };
   /** Whether there is a copy to paste. */
   const canPaste = () => clipboard.current !== null;

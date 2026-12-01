@@ -203,8 +203,10 @@ export interface CanvasMenuState {
 }
 
 /** A key as the menu shows it (`⌘+C`, `Del`) in aria-keyshortcuts' words (`Meta+C`, `Delete`). */
-function ariaKeys(keys: string): string {
-  return keys.replace('⌘', 'Meta').replace('Ctrl', 'Control').replace('Del', 'Delete').replace('−', '-');
+function ariaKeys(keys: string): string | undefined {
+  // `+` separates keys there, so + and − (Shift+=, -) are left to the visible hint.
+  if (keys === '+' || keys === '−') return undefined;
+  return keys.replace('⌘', 'Meta').replace('Ctrl', 'Control').replace('Del', 'Delete');
 }
 
 /**
@@ -252,7 +254,7 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
     else if (e.key === 'Home') move(0);
     else if (e.key === 'End') move(-1);
     else if (e.key === 'Escape' || e.key === 'Tab') onClose(true);
-    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // A letter goes to the next item starting with it.
       const letter = e.key.toLowerCase();
       const next = [...items.slice(at + 1), ...items.slice(0, at + 1)].find((b) => b.textContent?.trim().toLowerCase().startsWith(letter));
@@ -351,8 +353,8 @@ export interface AddAfterState {
   x: number;
   y: number;
   at?: { x: number; y: number };
-  /** A connection the new component goes in the middle of. */
-  between?: string;
+  /** A connection the new component goes in the middle of, and its ends. */
+  between?: { id: string; source: string; target: string };
 }
 
 /**

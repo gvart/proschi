@@ -1512,7 +1512,7 @@ export default function Playground() {
                           onDuplicateNodes={canvasEdits.duplicate}
                           onReconnect={canvasEdits.reconnect}
                           onUnpinNode={canvasEdits.unpin}
-                          edgeEdits={canvasEdits}
+                          menuEdits={canvasEdits}
                           flows={systems.focusFile ? undefined : { source, diagram, onChange: (next) => editSource(() => next), useCase: useCase?.id, onUseCase: chooseUseCase, scenario: scenario?.id, onScenario: showScenario, onShown: setFlowsShown }}
                           viewOnly={!visual}
                           onJumpToCode={jumpToCode}

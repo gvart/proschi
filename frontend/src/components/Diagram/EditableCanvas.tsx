@@ -25,9 +25,9 @@ import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from './CanvasTools';
-import { finderItemsOf, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { canvasEscape, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
-import { connectAll, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
+import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
 import QuickAdd from './QuickAdd';
 import { canvasActions, promptUseCase } from './quickItems';
@@ -87,8 +87,6 @@ type Selected = { kind: 'node' | 'edge'; id: string } | null;
 /** What is selected: one node or connection, or several (Shift- or Cmd/Ctrl-click, or a Shift-drag box). */
 type Selection = { nodes: string[]; edges: string[] };
 const NONE: Selection = { nodes: [], edges: [] };
-/** The keys a click adds to the selection with. */
-const MULTI_SELECT_KEYS = ['Meta', 'Control', 'Shift'];
 
 /** `sel` with React Flow's select changes (a click, a box) applied to its `part`. */
 function applySelect(sel: Selection, part: keyof Selection, changes: readonly { id: string; selected: boolean }[]): Selection {
@@ -162,7 +160,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   }, [notice]);
 
   const imported = useMemo(() => new Map(diagram.nodes.filter((n) => n.loc.file !== undefined).map((n) => [n.id, n.loc.file!])), [diagram]);
-  const edits = useCanvasEdits({ source, diagram, apply: (edit) => onChange(edit(source)), imported, onNotice: setNotice });
+  const edits = useCanvasEdits({ source, diagram, apply: (edit) => onChange(edit(source)), imported, onNotice: setNotice, fixedImports: true });
   const [miniMap, setMiniMap] = useMiniMap();
   /** The node finder: to jump to a node, or to pick the one to connect `from` to. */
   const [finder, setFinder] = useState<{ connectFrom?: string[] } | null>(null);
@@ -312,8 +310,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
 
   /** Deletes what is selected, in one edit. */
   const remove = () => {
-    if (count === 0) return;
-    edits.remove(live.nodes, live.edges);
+    if (count === 0 || !edits.remove(live.nodes, live.edges)) return;
     setSel(NONE);
     keepFocus();
   };
@@ -502,11 +499,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (froms?.length === 1) return connect(froms[0], id);
     if (froms) {
       dismissHint();
-      const own = froms.filter((from) => !imported.has(from));
-      const added = connectAll('', diagram, own, id).added.length;
-      if (added > 0) onChange(connectAll(source, diagram, own, id).source);
-      const skipped = froms.length - added;
-      return setNotice(`Connected ${added} to ${nameOf(id)}${skipped > 0 ? `; ${skipped} already ${skipped === 1 ? 'was' : 'were'}, or can't be` : ''}.`);
+      // As one Connect to… each: the problem's components connect too, in this document.
+      const added = connectableTo(diagram, froms, id).length;
+      if (added > 0) onChange(connectAll(source, diagram, froms, id));
+      return setNotice(connectAllNotice(added, froms.length, nameOf(id)));
     }
     select({ kind: 'node', id });
     void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.25, padding: 0.5 });
@@ -531,15 +527,12 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     select({ kind, id });
     openMenu(x, y, { kind, id }, label);
   };
-  /** The menu key or Shift+F10: the menu of the selection, at its middle, or of the canvas, at its middle. */
+  /** The menu key or Shift+F10: the menu of the selection, at its middle, or of the canvas, at its middle (as a right-click would). */
   const openMenuByKey = () => {
-    const box = canvasRef.current?.getBoundingClientRect();
-    if (!box) return;
-    const id = current?.id;
-    const el = id ? canvasRef.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"], .react-flow__edge[data-testid="rf__edge-${CSS.escape(id)}"]`) : null;
-    const at = el?.getBoundingClientRect();
-    const x = at ? at.left + at.width / 2 : box.left + box.width / 2;
-    const y = at ? at.top + at.height / 2 : box.top + box.height / 2;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const { x, y } = menuPoint(canvas, current?.id);
+    if (viewOnly) return openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
     if (count > 1) return openMenu(x, y, { kind: 'selection' }, `${count} selected`);
     if (node) return openMenu(x, y, { kind: 'node', id: node.id }, node.name);
     if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
@@ -579,6 +572,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (target.kind === 'edge') {
       const target_ = diagram.edges.find((e) => e.id === target.id);
       if (!target_) return [];
+      // The problem's own connection stays as it is: its settings only show it.
+      if (target_.loc.file) return canvasMenuSections('edge', { settings: openSettings });
       return canvasMenuSections('edge', {
         settings: openSettings,
         editLabel: async () => {
@@ -587,7 +582,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           canvasRef.current?.focus({ preventScroll: true });
         },
         reverse: () => edits.reverse(target_.id),
-        insertBetween: () => setAddAfter({ x: menu.x, y: menu.y, between: target_.id }),
+        insertBetween: () => setAddAfter({ x: menu.x, y: menu.y, between: { id: target_.id, source: target_.source, target: target_.target } }),
         remove,
       });
     }
@@ -701,15 +696,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           e.currentTarget.focus();
           add(tech, { drop: true });
         }}
-        onKeyDownCapture={(e) => {
-          // Escape clears the selection and keeps the keys on the canvas. React Flow's own (on a focused node)
-          // would blur the node, leaving the focus on the page, where no canvas key works.
-          if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')) return;
-          e.stopPropagation();
-          setSel(NONE);
-          canvasRef.current?.focus({ preventScroll: true });
-        }}
         onKeyDown={(e) => {
+          if (canvasEscape(e, canvasRef.current, count > 0 ? () => setSel(NONE) : undefined)) return;
           if ((e.key === 'Delete' || e.key === 'Backspace') && count > 0 && !viewOnly && !(e.target as Element).closest('input, textarea, select, [contenteditable]')) {
             e.preventDefault();
             remove();
@@ -717,7 +705,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           }
           const key = canvasKey(e);
           // Finding a node only looks; the other keys edit.
-          if (key && (!viewOnly || key === 'find') && runCanvasKey(key)) e.preventDefault();
+          if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) e.preventDefault();
         }}
       >
         <NodeActionsContext.Provider value={nodeActions}>
@@ -829,7 +817,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
             onAdd={(tech) => {
               setAddAfter(null);
               if (!addAfter.between) return add(tech, { from: addAfter.from, at: addAfter.at });
-              const id = edits.insert(addAfter.between, tech);
+              const id = edits.insert(addAfter.between.id, tech);
               if (!id) return;
               setPending({ id, settings: false });
               setEditing(id);
