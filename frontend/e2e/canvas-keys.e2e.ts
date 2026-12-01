@@ -47,6 +47,21 @@ test.describe('the command bar', () => {
     expect(await editorText(page)).toMatch(/^api -> redis : RESP$/m);
   });
 
+  test('Ctrl/Cmd+Z straight after an add, in its name not yet typed in, undoes the add', async ({ page }) => {
+    await open(page);
+    const before = await editorText(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.pc-node__name-field')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => editorText(page)).toBe(before);
+    await expect(canvasNodes(page)).toHaveCount(count);
+    await expect(page.locator('.pc-node__name-field')).toHaveCount(0);
+  });
+
   test('a pointer resting over the list doesn’t take the highlight from the first match as the list changes', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

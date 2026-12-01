@@ -363,9 +363,12 @@ interface TextFieldProps {
 function TextField({ label, value, unit, placeholder, inputMode, disabled, onCommit }: TextFieldProps) {
   const [text, setText] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  /** Typed in since `value` came: the browser's own undo and redo are the field's then, even back at `value`. */
+  const [touched, setTouched] = useState(false);
   useEffect(() => {
     setText(value);
     setInvalid(false);
+    setTouched(false);
   }, [value]);
   const commit = () => {
     const clean = text.trim();
@@ -384,15 +387,21 @@ function TextField({ label, value, unit, placeholder, inputMode, disabled, onCom
           disabled={disabled}
           aria-invalid={invalid || undefined}
           // Nothing typed since it was written: Ctrl/Cmd+Z here is the diagram's (historyKey).
-          data-unedited={text === value || undefined}
-          onChange={(e) => setText(e.target.value)}
+          data-unedited={!touched || undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            setTouched(true);
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit();
             if (e.key !== 'Escape') return;
             // First what was typed goes; then the field is left, for the canvas's keys.
             e.preventDefault();
-            if (text !== value) setText(value);
+            if (text !== value) {
+              setText(value);
+              setTouched(false);
+            }
             else [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
           }}
           className={`${field} w-full min-w-0 aria-[invalid]:border-fail`}

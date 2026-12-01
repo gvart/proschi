@@ -644,11 +644,11 @@ export default function Playground() {
   const cursorIdsRef = useRef<readonly string[]>([]);
   useEffect(() => {
     const switched = wasVisual.current && !visual;
-    // Switched to Visual with nothing selected: what the code's cursor sat on becomes the selection, as the selection
-    // becomes the cursor the other way.
-    if (!wasVisual.current && visual && canvasSelection.current.length === 0) {
+    // Switched to Visual: what the code's cursor sat on becomes the selection, as the selection becomes the cursor the
+    // other way; unless it is selected already (one of several, whose shaded lines the cursor went to).
+    if (!wasVisual.current && visual) {
       const at = new Set(cursorIdsRef.current);
-      if (at.size > 0) {
+      if (at.size > 0 && ![...at].every((id) => canvasSelection.current.includes(id))) {
         setNodes((current) => (current.some((n) => at.has(n.id)) ? current.map((n) => (at.has(n.id) === !!n.selected ? n : { ...n, selected: at.has(n.id) })) : current));
         setEdges((current) => (current.some((e) => at.has(e.id)) ? current.map((e) => (at.has(e.id) === !!e.selected ? e : { ...e, selected: at.has(e.id) })) : current));
       }
@@ -1617,7 +1617,7 @@ export default function Playground() {
                           fitKey={`${phonePane}:${layoutSettled}`}
                           layoutBusy={layoutBusy}
                           // A mode switch widens or narrows the canvas in place, as the splitter does.
-                          glideKey={`${splitMoves}:${mode}`}
+                          glideKey={`${splitMoves}:${mode}:${zen.zen ? 'zen' : ''}`}
                           imageRequest={imageRequest}
                           onImageDone={() => setImageRequest(null)}
                           notice={notice}

@@ -123,6 +123,24 @@ test.describe('Escape on the canvas', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toBeAttached();
   });
+  test('zen from its button: Escape clears the selection, then leaves zen, and the diagram is fitted again', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.getByRole('button', { name: 'Zen mode' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode on' })).toBeAttached();
+    await page.keyboard.press('Escape');
+    await expect(selected(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toBeAttached();
+    // Every component in the pane again.
+    const pane = (await page.locator('.react-flow').first().boundingBox())!;
+    await expect
+      .poll(() => canvasNodes(page).evaluateAll((nodes, p) => nodes.filter((n) => { const b = n.getBoundingClientRect(); return b.top < p.y || b.bottom > p.y + p.height || b.left < p.x || b.right > p.x + p.width; }).length, pane))
+      .toBe(0);
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('two quick Escapes clear the selection and leave zen mode', async ({ page }) => {
     await open(page);
     await page.keyboard.press('ControlOrMeta+Period');

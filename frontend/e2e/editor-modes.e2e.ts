@@ -86,6 +86,14 @@ test.describe('editor modes', () => {
       await setMode(page, 'visual');
       await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
       await expect(page.locator('.react-flow__node.selected')).toContainText('Notes DB');
+      // With something selected before, the cursor moved in Code still wins.
+      await canvasNodes(page).filter({ hasText: 'User' }).click();
+      await setMode(page, 'code');
+      await codeEditor(page).getByText('"Notes API"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes API');
+      await setMode(page, 'visual');
+      await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+      await expect(page.locator('.react-flow__node.selected')).toContainText('Notes API');
     });
 
     test('View code shows the source read-only, with no completion, and copies it', async ({ page }) => {

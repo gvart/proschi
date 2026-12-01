@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import lz from 'lz-string';
-import { canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
+import { addFromPalette, canvasNodes, editorText, expect, layoutSettled, mockClipboard, multiSelectSetup, test, waitForCanvas } from './fixtures';
 
 // Edits on the canvas: Visual mode, the code read from the hidden editor's document.
 test.use({ mode: 'visual', userAgent: multiSelectSetup().userAgent });
@@ -266,6 +266,63 @@ test.describe('the view', () => {
     const [a, b] = [(await copy.boundingBox())!, (await legend.boundingBox())!];
     const under = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     expect(under, `the copy at ${JSON.stringify(a)} is under the legend at ${JSON.stringify(b)}`).toBe(false);
+  });
+
+  test('keeping the selection clear of the legend never pushes the rest of a fitted diagram out', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const wide = ['web "Web" [Web App]', 'mobile "Mobile" [Mobile App]', 'admin "Admin" [Web App]', 'partner "Partner" [Actor]', 'api "Orders API" [REST API]', 'db "Orders DB" [PostgreSQL]']
+      .concat(['web -> api', 'mobile -> api', 'admin -> api', 'partner -> api', 'api -> db'])
+      // A use case with traffic, for the load overlay and its legend.
+      .concat(['usecase "Order" {', '  web -> api : POST /orders', '  api -> db : INSERT order', '}', 'traffic {', '  "Order" 100 rps', '}'])
+      .join('\n');
+    await page.goto(`app/#code=${lz.compressToEncodedURIComponent(wide)}`);
+    await page.evaluate(() => localStorage.setItem('proschi.editor.mode', 'visual'));
+    await page.reload();
+    await waitForCanvas(page, 6);
+    await layoutSettled(page);
+    await page.locator('.pc-legend summary').click();
+    // The top row's rightmost component, selected.
+    const tops = await canvasNodes(page).evaluateAll((nodes) => nodes.map((n) => ({ name: n.textContent ?? '', box: n.getBoundingClientRect().toJSON() as DOMRect })));
+    const top = Math.min(...tops.map((t) => t.box.top));
+    const right = tops.filter((t) => t.box.top < top + 5).sort((a, b) => b.box.left - a.box.left)[0];
+    await canvasNodes(page).filter({ hasText: right.name.slice(0, 6) }).first().click();
+    await page.setViewportSize({ width: 1000, height: 768 });
+    await page.waitForTimeout(900);
+    const pane = (await page.locator('.react-flow').first().boundingBox())!;
+    const left = await canvasNodes(page).evaluateAll((nodes) => Math.min(...nodes.map((n) => n.getBoundingClientRect().left)));
+    expect(left).toBeGreaterThanOrEqual(pane.x);
+  });
+
+  test('after additions, none of the components is left under the open legend', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('app/');
+    await page.evaluate(() => localStorage.setItem('proschi.editor.mode', 'visual'));
+    await page.reload();
+    await waitForCanvas(page, 3);
+    await layoutSettled(page);
+    const legend = page.locator('.pc-legend');
+    if ((await legend.getAttribute('open')) === null) await legend.locator('summary').click();
+    await expect(legend.getByText('Bottleneck')).toBeVisible();
+    await canvasNodes(page).filter({ hasText: 'User' }).click();
+    await page.keyboard.press('Escape');
+    await addFromPalette(page, 'worker', 'Worker');
+    await page.keyboard.press('Escape');
+    await addFromPalette(page, 'dns', 'DNS');
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await layoutSettled(page);
+    await page.waitForTimeout(800);
+    const card = (await legend.boundingBox())!;
+    const under = await canvasNodes(page).evaluateAll(
+      (nodes, b) =>
+        nodes
+          .filter((n) => {
+            const a = n.getBoundingClientRect();
+            return a.left < b.x + b.width && b.x < a.right && a.top < b.y + b.height && b.y < a.bottom;
+          })
+          .map((n) => n.textContent),
+      card,
+    );
+    expect(under).toEqual([]);
   });
 
   test('a resized window fits the diagram again', async ({ page }) => {

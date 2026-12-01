@@ -173,9 +173,12 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     // What an addition (not the selection) took the view to, for a later re-fit of the window alone.
     if (readable === viewport) followed.current = [];
     else if (arrived.length > 0) followed.current = arrived.map((n) => n.id);
-    // Nor under a card over the pane (the legend): what was added, else what is selected; the view moves just enough.
-    const keep = newcomers.length > 0 ? newcomers : nodes.filter((n) => focusRef.current?.includes(n.id));
-    const shown = keep.length > 0 ? uncover(readable, getNodesBounds(keep, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, freeHeight) : readable;
+    // Nor under a card over the pane (the legend): what the fit shows (every component, or what was added when the fit
+    // went to that), the view moving just enough, and only as far as keeps all of that in view.
+    const shownNodes = readable === viewport ? nodes : newcomers;
+    // The whole diagram, too wide to move clear, may fit (still readable) into the part beside the card instead.
+    const beside = readable === viewport ? (w: number) => getViewportForBounds(getNodesBounds(nodes, nodeOrigin), w, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING) : undefined;
+    const shown = uncover(readable, shownNodes.map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(shownNodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, freeHeight, beside);
     const next = covered ? { ...shown, y: shown.y + top } : shown;
     target.current = { ...next, at: performance.now() + (ms ?? 0) };
     if (now) {
@@ -193,7 +196,10 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const free = height - top - bottom;
     const covered = (top || bottom) && free > height / 4;
     const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
-    const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
+    const fitted = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
+    const { domNode } = store.getState();
+    const beside = (w: number) => getViewportForBounds(getNodesBounds(nodes, nodeOrigin), w, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
+    const viewport = domNode ? uncover(fitted, nodes.map((n) => getNodesBounds([n], nodeOrigin)), getNodesBounds(nodes, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, covered ? free : height, beside) : fitted;
     const next = covered ? { ...viewport, y: viewport.y + top } : viewport;
     target.current = { ...next, at: performance.now() + GLIDE_MS };
     setViewport(next, { duration: GLIDE_MS });
@@ -224,10 +230,12 @@ const IN_VIEW_MARGIN = 32;
 const CARD_GAP = 12;
 
 /**
- * `view` (offsets from the pane's free part, `offsetY` below its top) moved so `box`, in flow coordinates, isn't under
- * a card over the pane (the legend): to the card's left, else below it; left as it is where neither keeps it in the pane.
+ * `view` (offsets from the pane's free part, `offsetY` below its top) moved so none of `boxes`, in flow coordinates, is
+ * under a card over the pane (the legend): to the card's left, else below it, where that keeps `room` (what the fit
+ * shows) in the free part; else, given `beside` (a fit into a narrower width), fitted beside the card while that stays
+ * readable (ADD_MIN_ZOOM); else the card, a <details>, is folded. Each card is looked at once: there is one legend at a time.
  */
-function uncover(view: Viewport, box: Rect, root: HTMLElement, pane: HTMLElement, offsetY: number, height: number): Viewport {
+function uncover(view: Viewport, boxes: Rect[], room: Rect, root: HTMLElement, pane: HTMLElement, offsetY: number, height: number, beside?: (width: number) => Viewport): Viewport {
   const origin = pane.getBoundingClientRect();
   let { x, y } = view;
   for (const el of root.querySelectorAll<HTMLElement>('.pc-legend')) {
@@ -237,13 +245,22 @@ function uncover(view: Viewport, box: Rect, root: HTMLElement, pane: HTMLElement
     const right = card.right - origin.left;
     const top = card.top - origin.top - offsetY;
     const bottom = card.bottom - origin.top - offsetY;
-    const [x0, x1] = [box.x * view.zoom + x, (box.x + box.width) * view.zoom + x];
-    const [y0, y1] = [box.y * view.zoom + y, (box.y + box.height) * view.zoom + y];
-    if (x1 <= left || x0 >= right || y1 <= top || y0 >= bottom) continue;
-    const dx = left - CARD_GAP - x1;
-    const dy = bottom + CARD_GAP - y0;
-    if (x0 + dx >= CARD_GAP) x += dx;
-    else if (y1 + dy <= height - CARD_GAP) y += dy;
+    const under = boxes
+      .map((box) => ({ x0: box.x * view.zoom + x, x1: (box.x + box.width) * view.zoom + x, y0: box.y * view.zoom + y, y1: (box.y + box.height) * view.zoom + y }))
+      .filter((b) => b.x1 > left && b.x0 < right && b.y1 > top && b.y0 < bottom);
+    if (under.length === 0) continue;
+    const dx = left - CARD_GAP - Math.max(...under.map((b) => b.x1));
+    const dy = bottom + CARD_GAP - Math.min(...under.map((b) => b.y0));
+    const roomLeft = room.x * view.zoom + x;
+    const roomBottom = (room.y + room.height) * view.zoom + y;
+    if (roomLeft + dx >= Math.min(CARD_GAP, roomLeft)) x += dx;
+    else if (roomBottom + dy <= Math.max(height - CARD_GAP, roomBottom)) y += dy;
+    else {
+      const narrower = beside?.(left - CARD_GAP);
+      if (narrower && narrower.zoom >= ADD_MIN_ZOOM) return narrower;
+      // No room either way: the card folds to its title (the legend's own toggle, remembered as the reader's would be).
+      if (el instanceof HTMLDetailsElement && el.open) el.open = false;
+    }
   }
   return { ...view, x, y };
 }
