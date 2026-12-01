@@ -9,6 +9,20 @@ deployed from `main` and ships with the same changes. From 0.12.0 on,
 [release-please](https://github.com/googleapis/release-please) writes each
 section from the conventional commit titles of the merged pull requests.
 
+## [0.23.0](https://github.com/gvart/proschi/compare/tooling-v0.22.0...tooling-v0.23.0) (2026-12-01)
+
+
+### Added
+
+* **editor:** a Flows view that is easier to use: Escape everywhere, no hint pill, a toolbar that never covers steps, replies that follow their request ([#243](https://github.com/gvart/proschi/issues/243)) ([2d6b730](https://github.com/gvart/proschi/commit/2d6b73063072167b9cb23054c32e666894fe1ceb))
+* **editor:** right-click menus, multi-select and a calmer canvas in Visual mode ([#245](https://github.com/gvart/proschi/issues/245)) ([98917e8](https://github.com/gvart/proschi/commit/98917e8512e78bd251e7cc62f3019e47eae3aa57))
+* **plugin:** promptHint option to leave the prompt.compose hook unregistered ([#240](https://github.com/gvart/proschi/issues/240)) ([390d6a3](https://github.com/gvart/proschi/commit/390d6a302f270b6cdfd04107543e759cf621e51f))
+
+
+### Fixed
+
+* **design:** readable text on blue, pass and fail; spacing and shadow tokens; on-brand favicon ([#235](https://github.com/gvart/proschi/issues/235)) ([5a09a6d](https://github.com/gvart/proschi/commit/5a09a6d2bc906bcfce3ee60f9a3fd3e6bef56ceb))
+
 ## [0.22.0](https://github.com/gvart/proschi/compare/tooling-v0.21.0...tooling-v0.22.0) (2026-11-21)
 
 
