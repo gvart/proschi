@@ -137,6 +137,23 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
   });
 
+  test('a plain click on one of several selected selects only it; dragging one moves them all', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await expect(selected(page)).toHaveCount(2);
+    // Dragging one keeps the others with it.
+    const box = (await node(page, 'Shop').boundingBox())!;
+    await page.mouse.move(box.x + 30, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 90, box.y + box.height / 2 + 30, { steps: 8 });
+    await page.mouse.up();
+    await expect(selected(page)).toHaveCount(2);
+    await node(page, 'Shop').click();
+    await expect(selected(page)).toHaveCount(1);
+    await expect(selected(page)).toContainText('Shop');
+  });
+
   test('undo and redo select again what was selected at that point', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

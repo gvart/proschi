@@ -1041,7 +1041,11 @@ export default function DiagramView({
         onNodeDragStart={pinDrag.onNodeDragStart}
         onNodeDragStop={pinDrag.onNodeDragStop}
         // A click on a node whose settings were put away (one just added from the palette, say) shows them again.
-        onNodeClick={(_event, node) => closedSettings === node.id && editing !== node.id && setClosedSettings(null)}
+        onNodeClick={(event, node) => {
+          if (closedSettings === node.id && editing !== node.id) setClosedSettings(null);
+          // A plain click (not a drag, which moves them all) on one of several selected: only it, as in the practice canvas.
+          if (!(event.shiftKey || event.metaKey || event.ctrlKey) && selectionCount > 1 && node.selected) selectOnly(node.id);
+        }}
         // A connection drops anywhere on a node's body; one it can't take is refused, saying why.
         isValidConnection={connectDrop.isValidConnection}
         onConnectStart={connectDrop.onConnectStart}
