@@ -217,6 +217,30 @@ test.describe('canvas keys', () => {
     await expect(page.getByRole('combobox', { name: 'Search types' })).toHaveValue('redis');
   });
 
+  test('T again with the type search open takes the keys typed after it', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    const search = page.getByRole('combobox', { name: 'Search types' });
+    await expect(search).toBeFocused();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redis', { delay: 40 });
+    await expect(search).toHaveValue('redis');
+  });
+
+  test('Backspace among the first keys after T takes back a letter, not the component', async ({ page }) => {
+    await open(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redx', { delay: 20 });
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('is', { delay: 20 });
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toHaveValue('redis');
+    await expect(canvasNodes(page)).toHaveCount(count);
+  });
+
   test('T then a name picks the type of that name, not the first in the list', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

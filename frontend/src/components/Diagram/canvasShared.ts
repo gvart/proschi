@@ -524,6 +524,9 @@ export const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
 /** How long a canvas notice stays: one with an Undo longer, time to read it and reach the button (on a phone too). */
 export const noticeTime = (text: string) => (text.endsWith(UNDO_HINT) ? 8000 : 4000);
 
+/** Keys that, pressed alone, neither join nor end the type-ahead. */
+const TYPE_AHEAD_MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'AltGraph', 'CapsLock']);
+
 /** The keys typed after T, before the type search takes the focus (startTypeAhead). */
 let typeAhead: { keys: string; stop: () => void } | null = null;
 
@@ -535,10 +538,13 @@ export function startTypeAhead(): void {
   typeAhead?.stop();
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return stop();
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (TYPE_AHEAD_MODIFIERS.has(e.key)) return;
+    // Backspace takes back a letter kept (not the component selected); any other key ends the keeping and is its own.
+    const letter = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!letter && !(e.key === 'Backspace' && state.keys)) return stop();
     e.preventDefault();
     e.stopPropagation();
-    state.keys += e.key;
+    state.keys = letter ? state.keys + e.key : state.keys.slice(0, -1);
   };
   const timer = setTimeout(() => stop(), 2000);
   const stop = () => {

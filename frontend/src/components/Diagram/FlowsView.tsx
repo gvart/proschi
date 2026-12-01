@@ -23,10 +23,10 @@ interface FlowsViewProps {
   children: ReactNode;
 }
 
-/** Keys that belong to a control with its own letter keys (a select's type-ahead, a menu): F there is not the switch. */
 /** Keys that, pressed alone, aren't something done in the view. */
-const MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'CapsLock']);
+const MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'AltGraph', 'CapsLock']);
 
+/** Keys that belong to a control with its own letter keys (a select's type-ahead, a menu): F there is not the switch. */
 const OWN_KEYS = '[role="combobox"], [role="menu"], [role="dialog"], [role="listbox"]:not([data-sequence])';
 
 export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: FlowsViewProps) {

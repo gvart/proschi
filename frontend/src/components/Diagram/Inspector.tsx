@@ -275,6 +275,8 @@ function TypeField({ node, diagram, readOnly, request, onDone, onEdit }: { node:
       <div className="mt-1">
         {open && !readOnly ? (
           <TypePicker
+            // Each T a fresh one: it takes the focus again, and the letters typed after that T.
+            key={asked}
             types={diagram.types ?? []}
             current={name}
             onPick={(tech) => onEdit((src) => setTech(src, node.id, tech))}
