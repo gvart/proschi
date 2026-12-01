@@ -293,7 +293,7 @@ test.describe('connecting by drag', () => {
       return { x: p.x, y: p.y };
     });
     await page.mouse.click(at.x, at.y);
-    const suggested = page.getByRole('region', { name: 'api → cache settings' }).getByRole('group', { name: 'Suggested labels' });
+    const suggested = page.getByRole('region', { name: 'API → Cache settings' }).getByRole('group', { name: 'Suggested labels' });
     await expect(suggested.getByRole('button')).toHaveText(['RESP', 'reads']);
     await suggested.getByRole('button', { name: 'RESP' }).click();
     await expect.poll(() => editorText(page)).toMatch(/^api -> cache : RESP$/m);

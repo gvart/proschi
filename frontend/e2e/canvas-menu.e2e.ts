@@ -107,6 +107,25 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
   });
 
+  test('undo and redo select again what was selected at that point', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await expect(selected(page)).toHaveCount(2);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    // The originals, selected before the duplicate.
+    await expect(selected(page)).toHaveCount(2);
+    await expect(selected(page).filter({ hasText: 'Shop' })).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await expect(selected(page)).toHaveCount(2);
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(3);
+  });
+
   test('Ctrl/Cmd+A selects every component', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();
@@ -134,6 +153,19 @@ test.describe('the right-click menu', () => {
     await expectCanvasKeys(page);
   });
 
+  test('a click on the empty canvas closes it and keeps the selection', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Orders API actions' })).toBeVisible();
+    const at = await emptySpot(page);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(selected(page)).toHaveCount(1);
+    // A second click clears it, as always.
+    await page.mouse.click(at.x, at.y);
+    await expect(selected(page)).toHaveCount(0);
+  });
+
   test('Shift+F10 opens the selection’s menu, or the canvas’s with nothing selected', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();
@@ -157,6 +189,8 @@ test.describe('the right-click menu', () => {
     await node(page, 'Orders API').click({ button: 'right' });
     await menu.getByRole('menuitem', { name: /Change type/ }).click();
     await expect(page.getByRole('group', { name: 'Change type' })).toBeVisible();
+    // On the type it has.
+    await expect(page.getByRole('group', { name: 'Change type' }).getByRole('option', { selected: true })).toContainText('REST API');
   });
 
   test('a connection’s menu reverses it, labels it, and puts a component in its middle', async ({ page }) => {
@@ -219,6 +253,23 @@ test.describe('the right-click menu', () => {
     await expect(menu.getByRole('menuitem')).toHaveText([/Copy/, /Duplicate/, /Connect all to/, /Delete/]);
     await menu.getByRole('menuitem', { name: /Delete/ }).click();
     await expect(canvasNodes(page)).toHaveCount(1);
+  });
+});
+
+test.describe('the command bar', () => {
+  test('A then Enter, with nothing typed, does nothing; an arrow picks an action', async ({ page }) => {
+    await open(page);
+    const before = await editorText(page);
+    const at = await emptySpot(page);
+    await page.mouse.click(at.x, at.y);
+    await page.keyboard.press('a');
+    await expect(commandBar(page)).toBeVisible();
+    await expect(commandBar(page).getByRole('option', { selected: true })).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(commandBar(page)).toBeVisible();
+    expect(await editorText(page)).toBe(before);
+    await page.keyboard.press('ArrowDown');
+    await expect(commandBar(page).getByRole('option', { selected: true })).toHaveCount(1);
   });
 });
 

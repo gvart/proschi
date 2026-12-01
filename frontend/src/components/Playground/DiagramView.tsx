@@ -950,7 +950,7 @@ export default function DiagramView({
       tabIndex={-1}
       data-canvas-focus
       // While a Flows step is picked, a click on a node picks it: the dots, grips and resizer that edit it are put away.
-      className={`relative h-full min-w-0 flex-1 outline-hidden [-webkit-touch-callout:none] ${playing || viewOnly ? '' : 'pc-editable'}`}
+      className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_input]:select-text ${playing || viewOnly ? '' : 'pc-editable'}`}
       data-layout-busy={layoutBusy || undefined}
       onDragOver={(e) => {
         if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;

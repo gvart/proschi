@@ -69,7 +69,8 @@ const CAPACITY_ROWS: { part: CapacityPart; label: string; unit: string; storeOnl
  * edit of the text, which stays the source of truth.
  */
 export default function Inspector({ diagram, node, edge, labels = [], capacity, importedFrom, system, problemCapacity = false, docked = false, typeRequest, onTypeDone, onEdit, onDelete, onClose, onSimulateDown, down = false }: InspectorProps) {
-  const title = node ? node.name : edge ? `${edge.source} → ${edge.target}` : '';
+  const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
+  const title = node ? node.name : edge ? `${nameOf(edge.source)} → ${nameOf(edge.target)}` : '';
   const readOnly = importedFrom !== undefined;
   return (
     <aside

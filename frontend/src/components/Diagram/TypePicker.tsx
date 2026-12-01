@@ -27,8 +27,9 @@ interface TypePickerProps {
 export default function TypePicker({ types, current, onPick, onClose }: TypePickerProps) {
   const id = useId();
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
   const groups = useMemo(() => typeChoices(types, query), [types, query]);
+  // It opens on the type the component has, so Enter keeps it and the arrows move from it.
+  const [active, setActive] = useState(() => Math.max(0, groups.flatMap((g) => g.choices).findIndex((c) => c.name === current)));
   const choices = groups.flatMap((g) => g.choices);
   const index = Math.min(active, Math.max(choices.length - 1, 0));
   const optionId = (c: TypeChoice) => `${id}-${c.name.replace(/\W+/g, '_')}`;

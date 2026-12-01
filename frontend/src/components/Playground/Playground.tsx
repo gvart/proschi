@@ -563,10 +563,25 @@ export default function Playground() {
     if (view === 'results') track('test_run', { once: 'session', key: 'test_run:editor' });
   }, [view, overlayOn, canOverlay]);
 
+  /**
+   * The canvas selection each text had, so an undo or redo selects again what was selected at that point (Undo of a
+   * duplicate: the originals), rather than nothing. Kept for the last 100 texts.
+   */
+  const selectionAt = useRef(new Map<string, ReadonlySet<string>>());
+  /** When the canvas last asked for an undo or redo: the next layout restores that text's selection. */
+  const restoreAt = useRef(0);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  /** The selection to show for `previous` items once the text changed: that text's own after an undo or redo. */
+  const selectionAfter = (previous: readonly { id: string; selected?: boolean }[]): ReadonlySet<string> => {
+    const saved = Date.now() - restoreAt.current < 2000 ? selectionAt.current.get(sourceRef.current) : undefined;
+    return saved ?? new Set(previous.filter((item) => item.selected).map((item) => item.id));
+  };
+
   // Edges are local state so selection works; keep it across re-parses.
   useEffect(() => {
     setEdges((previous) => {
-      const selected = new Set(previous.filter((e) => e.selected).map((e) => e.id));
+      const selected = selectionAfter(previous);
       return withEdgeStyles(shown, toFlowEdges(shown)).map((e) => (selected.has(e.id) ? { ...e, selected: true } : e));
     });
   }, [shown]);
@@ -576,15 +591,26 @@ export default function Playground() {
   const showLaidOut = useCallback((laidOut: Node[]) => {
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
+      const selected = selectionAfter(previous);
+      restoreAt.current = 0;
       return laidOut.map((n) => {
         const p = before.get(n.id);
-        if (!p) return n;
+        const pick = selected.has(n.id) ? { selected: true } : {};
+        if (!p) return { ...n, ...pick };
         const measured = p.type === n.type && p.width && p.height ? { width: p.width, height: p.height } : {};
-        return p.selected || measured.width ? { ...n, ...measured, ...(p.selected ? { selected: true } : {}) } : n;
+        return pick.selected || measured.width ? { ...n, ...measured, ...pick } : n;
       });
     });
   }, []);
   const { settled: layoutSettled, busy: layoutBusy } = useAutoLayout(shown, showLaidOut, { overlay: canOverlay });
+  // What is selected now belongs to the text now (selectionAt), recorded when the selection changes.
+  const canvasSelection = [...nodes, ...edges].filter((item) => item.selected).map((item) => item.id).join('\n');
+  useEffect(() => {
+    const saved = selectionAt.current;
+    saved.delete(sourceRef.current);
+    saved.set(sourceRef.current, new Set(canvasSelection ? canvasSelection.split('\n') : []));
+    if (saved.size > 100) saved.delete(saved.keys().next().value!);
+  }, [canvasSelection]);
 
   const stopPlaying = () => {
     setPlaying(false);
@@ -908,8 +934,14 @@ export default function Playground() {
     editor.linkLines(locs.map((l) => l.line));
     if (ids.length === 1 && locs.length === 1) editor.select(locs[0].line, locs[0].col, locs[0].length, false);
   };
-  const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
-  const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
+  const undoCanvas = useCallback(() => {
+    restoreAt.current = Date.now();
+    editorRef.current?.undo();
+  }, []);
+  const redoCanvas = useCallback(() => {
+    restoreAt.current = Date.now();
+    editorRef.current?.redo();
+  }, []);
 
   const connectNodes = (from: string, to: string) => {
     if (systems.focusFile || importedNodes.has(from) || importedNodes.has(to)) return setNotice(`Declared in ${systems.focusFile ?? importedNodes.get(from) ?? importedNodes.get(to)}; connect it there.`);

@@ -221,7 +221,18 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
   const empty = groups.length === 0;
   useEffect(() => {
     if (empty) return onClose(true);
-    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose(false);
+    const onPointer = (e: PointerEvent) => {
+      if (ref.current?.contains(e.target as Node)) return;
+      onClose(false);
+      // A click on the empty canvas only closes the menu, as in any app; it does not also clear the selection.
+      if (!(e.target as Element).closest?.('.react-flow__pane')) return;
+      const swallow = (c: MouseEvent) => {
+        c.stopPropagation();
+        window.removeEventListener('click', swallow, true);
+      };
+      window.addEventListener('click', swallow, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), 600);
+    };
     // Escape closes it wherever the focus is (a finger lifted after a long press may have moved it).
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || ref.current?.contains(e.target as Node)) return;

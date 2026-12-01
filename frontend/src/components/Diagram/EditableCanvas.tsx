@@ -682,7 +682,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         ref={canvasRef}
         tabIndex={-1}
         data-canvas-focus
-        className={`relative h-full min-w-0 flex-1 outline-hidden [-webkit-touch-callout:none] ${viewOnly ? '' : 'pc-editable'}`}
+        className={`relative h-full min-w-0 flex-1 outline-hidden select-none [-webkit-touch-callout:none] [&_input]:select-text ${viewOnly ? '' : 'pc-editable'}`}
         data-layout-busy={layoutBusy || undefined}
         onDragOver={(e) => {
           if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;
