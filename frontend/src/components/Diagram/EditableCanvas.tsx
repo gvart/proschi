@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactFlow, { Background, BackgroundVariant, Controls, Panel, ReactFlowProvider, SelectionMode, useReactFlow, useStoreApi } from 'reactflow';
 import type { Edge, EdgeChange, EdgeTypes, Node, NodeChange } from 'reactflow';
 import 'reactflow/dist/style.css';
@@ -243,6 +243,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   useKeepCanvasFocus(canvasRef);
   useLongPress(canvasRef, true);
   const menuHint = !viewOnly && !menuHintSeen && !!node && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
+  /** On a phone, the menu hint goes at the top of the selection sheet: over the canvas it would cover the component. */
+  const withHint = (content: ReactNode) =>
+    phone && menuHint ? (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 px-3 pt-2">{menuHint}</div>
+        {content}
+      </div>
+    ) : (
+      content
+    );
   /**
    * Keeps the keys on the canvas. A selected connection is drawn again (React Flow lifts it), so the focus
    * a click gave it falls to the page and Delete never reached the canvas; a removed one takes it along too.
@@ -389,7 +399,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     const target = diagram.nodes.find((n) => n.id === id);
     if (!target) return;
     const file = imported.get(id);
-    if (file) return setNotice(`“${target.name}” comes with the problem; it stays.`);
+    if (file) return setNotice(`“${target.name}” comes with the problem, so its name stays.`);
     if (target.kind === 'component' && nodes.find((n) => n.id === id)?.type === 'componentNode') return setEditing(id);
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: target.name, confirmLabel: 'Rename' });
     if (name !== null) onChange(renameNode(source, id, name));
@@ -600,7 +610,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     const replicas = own && scalable(target_);
     return canvasMenuSections('node', {
       settings: openSettings,
-      rename: () => void rename(target_.id),
+      // What the problem itself declares can't be renamed or deleted here: those are left out rather than refusing.
+      rename: own ? () => void rename(target_.id) : undefined,
       changeType: own && target_.kind === 'component' ? () => runCanvasKey('type') : undefined,
       addConnected: linkable ? () => addAfterNode(target_.id) : undefined,
       connectTo: linkable ? () => setFinder({ connectFrom: [target_.id] }) : undefined,
@@ -616,7 +627,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       moreReplicas: replicas ? () => onChange(stepReplicas(source, target_.id, 1)) : undefined,
       fewerReplicas: replicas && (target_.replicas ?? 1) > 1 ? () => onChange(stepReplicas(source, target_.id, -1)) : undefined,
       unpin: own && target_.position ? () => edits.unpin(target_.id) : undefined,
-      remove,
+      remove: own ? remove : undefined,
     });
   };
 
@@ -681,12 +692,14 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         onTab={showTab}
         selection={
           selectionShown
-            ? inspector ||
-              (count > 1 ? (
-                <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
-              ) : (
-                <SelectionEmpty onClose={() => setSelectionTab(false)} />
-              ))
+            ? withHint(
+                inspector ||
+                  (count > 1 ? (
+                    <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+                  ) : (
+                    <SelectionEmpty onClose={() => setSelectionTab(false)} />
+                  )),
+              )
             : undefined
         }
         phone={phone}
@@ -817,10 +830,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
               )
             }
           />
-          {(notice || (phone && menuHint)) && (
+          {notice && (
             <Panel position="bottom-center" className="flex flex-col items-center gap-2">
-              {/* On a phone the top bar has no room to spare: the hint would push the diagram under it. */}
-              {phone && menuHint}
               {notice && (
                 <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
                   {notice}

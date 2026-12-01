@@ -133,6 +133,7 @@ test.describe('selecting several', () => {
     await expect(selected(page)).toHaveCount(2);
     await page.keyboard.press('Delete');
     await expect(canvasNodes(page)).toHaveCount(1);
+    await expect(page.getByRole('status').filter({ hasText: /^Deleted 2 components; (⌘|Ctrl)\+Z undoes\.$/ })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(canvasNodes(page)).toHaveCount(3);
   });
@@ -504,6 +505,19 @@ test.describe('the practice canvas', () => {
 });
 
 test.describe('first-time hints', () => {
+  test('the menu tip shows once: seen for a moment, it does not come back with the next selection', async ({ page }) => {
+    await open(page);
+    const hint = page.getByRole('note').filter({ hasText: 'Right-click for more' });
+    await node(page, 'Orders API').click();
+    await expect(hint).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('Escape');
+    await expect(hint).toHaveCount(0);
+    await node(page, 'Shop').click();
+    await expect(page.getByRole('region', { name: 'Shop settings' })).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  });
+
   test('selecting a component says where the rest of its actions are, until a right-click menu is opened', async ({ page }) => {
     await open(page);
     const hint = page.getByRole('note').filter({ hasText: 'Right-click for more' });

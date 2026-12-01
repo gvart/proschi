@@ -393,8 +393,24 @@ export function ConnectHint({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
-/** Shown when a component is first selected, until a right-click menu is opened: where the rest of its actions are. */
+/** How long the menu tip is on screen before it counts as read, and does not come back. */
+const MENU_HINT_SEEN_MS = 2000;
+
+/**
+ * Shown when a component is first selected, until a right-click menu is opened or it has been seen (on screen for
+ * MENU_HINT_SEEN_MS, then gone with its selection): where the rest of its actions are.
+ */
 export function MenuHint({ touch, onDismiss }: { touch: boolean; onDismiss: () => void }) {
+  const dismiss = useRef(onDismiss);
+  useLayoutEffect(() => {
+    dismiss.current = onDismiss;
+  });
+  useEffect(() => {
+    const shown = performance.now();
+    return () => {
+      if (performance.now() - shown >= MENU_HINT_SEEN_MS) dismiss.current();
+    };
+  }, []);
   return (
     <CanvasHint icon={<MousePointerClick size={16} />} onDismiss={onDismiss}>
       {touch ? (

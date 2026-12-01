@@ -154,7 +154,7 @@ describe('removeNode', () => {
 
   it('refuses groups and nodes used in use cases', () => {
     expect(removeNode('group g {\n  a\n}', 'g').error).toMatch(/group/);
-    expect(removeNode('a\nb\nusecase "Flow" {\n  a -> b\n}', 'b').error).toMatch(/"Flow"/);
+    expect(removeNode('a\nb\nusecase "Flow" {\n  a -> b\n}', 'b').error).toMatch(/“Flow”/);
   });
 });
 

@@ -84,6 +84,14 @@ test.describe('the practice canvas', () => {
     await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(3);
     expect(await editorText(page)).not.toMatch(/^visitor .*pos/m);
 
+    // Its menu offers only what can be done to it: not Rename or Delete, which it would refuse.
+    await node(page, 'Visitor').click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Visitor actions' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /Rename/ })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Delete/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
     await page.getByRole('button', { name: 'Auto-layout' }).click();
     await expect.poll(() => editorText(page)).not.toContain(' pos ');
     await expect(page.getByRole('button', { name: 'Auto-layout' })).toHaveCount(0);
