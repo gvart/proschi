@@ -246,6 +246,28 @@ test.describe('the view', () => {
     expect(lowest).toBeLessThanOrEqual(line.y);
   });
 
+  test('at 1024 wide, a duplicate doesn’t land under the legend', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('app/');
+    await page.evaluate(() => localStorage.setItem('proschi.editor.mode', 'visual'));
+    await page.reload();
+    await waitForCanvas(page, 3);
+    await layoutSettled(page);
+    // Opened: folded at this size, it is only its title.
+    const legend = page.locator('.pc-legend');
+    await legend.locator('summary').click();
+    await expect(legend.getByText('Bottleneck')).toBeVisible();
+    await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+    await page.keyboard.press('ControlOrMeta+d');
+    const copy = canvasNodes(page).filter({ hasText: 'Notes API 2' });
+    await expect(copy).toBeVisible();
+    await layoutSettled(page);
+    await page.waitForTimeout(700);
+    const [a, b] = [(await copy.boundingBox())!, (await legend.boundingBox())!];
+    const under = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(under, `the copy at ${JSON.stringify(a)} is under the legend at ${JSON.stringify(b)}`).toBe(false);
+  });
+
   test('a resized window fits the diagram again', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, CHAIN.replace('worker -> db', 'worker -> db\ndb2 "Archive" [S3]\nworker -> db2\ncache "Cache" [Redis]\napi -> cache'), 7);

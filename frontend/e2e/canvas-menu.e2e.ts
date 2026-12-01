@@ -123,6 +123,21 @@ test.describe('Escape on the canvas', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toBeAttached();
   });
+  test('two quick Escapes clear the selection and leave zen mode', async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('ControlOrMeta+Period');
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode on' })).toBeAttached();
+    await node(page, 'Orders API').click();
+    // The second comes before anything waiting for a later task: as fast as a key can follow another.
+    await page.evaluate(async () => {
+      const escape = () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      escape();
+      await Promise.resolve();
+      escape();
+    });
+    await expect(selected(page)).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Zen mode off' })).toBeAttached();
+  });
 });
 
 test.describe('selecting several', () => {
@@ -136,6 +151,33 @@ test.describe('selecting several', () => {
     await expect(page.getByRole('status').filter({ hasText: /^Deleted 2 components; (⌘|Ctrl)\+Z undoes\.$/ })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(canvasNodes(page)).toHaveCount(3);
+  });
+
+  test('the same notice said again shows its full time again', async ({ page }) => {
+    await open(page);
+    const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });
+    await node(page, 'Shop').click();
+    await page.keyboard.press('Delete');
+    await expect(notice).toBeVisible();
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(2000);
+    await expect(notice).toBeVisible();
+  });
+
+  test('after the command bar, the first Shift-click adds to the selection', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toHaveCount(0);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await expect(selected(page)).toHaveCount(2);
   });
 
   test('a plain click on one of several selected selects only it; dragging one moves them all', async ({ page }) => {
@@ -153,6 +195,21 @@ test.describe('selecting several', () => {
     await node(page, 'Shop').click();
     await expect(selected(page)).toHaveCount(1);
     await expect(selected(page)).toContainText('Shop');
+  });
+
+  test('Ctrl/Cmd+Z in a settings field just written undoes the diagram, and the field follows', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.getByRole('tab', { name: 'Selection' }).click();
+    const owner = page.getByRole('textbox', { name: 'Owner team' });
+    await owner.fill('cache-team');
+    await owner.press('Enter');
+    await expect.poll(() => editorText(page)).toContain('@cache-team');
+    // Once the diagram has the new team (a moment after the code), the field is as written.
+    await expect(owner).toHaveAttribute('data-unedited', 'true');
+    await owner.press('ControlOrMeta+z');
+    await expect.poll(() => editorText(page)).not.toContain('@cache-team');
+    await expect(owner).toHaveValue('');
   });
 
   test('undo and redo select again what was selected at that point', async ({ page }) => {
@@ -205,6 +262,28 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
     await expect(selected(page)).toHaveCount(2);
     await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1);
+  });
+
+  test('after a box selection, one found with / is selected alone, without the group’s frame', async ({ page }) => {
+    await open(page);
+    await layoutSettled(page);
+    const boxes = await Promise.all((await canvasNodes(page).all()).map(async (n) => (await n.boundingBox())!));
+    await page.keyboard.down('Shift');
+    await page.mouse.move(Math.min(...boxes.map((b) => b.x)) - 16, Math.min(...boxes.map((b) => b.y)) - 16);
+    await page.mouse.down();
+    await page.mouse.move(Math.max(...boxes.map((b) => b.x + b.width)) + 16, Math.max(...boxes.map((b) => b.y + b.height)) + 16, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(selected(page)).toHaveCount(3);
+    await expect(page.locator('.react-flow__nodesselection-rect')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('/');
+    await page.keyboard.type('Orders API');
+    await page.keyboard.press('Enter');
+    await expect(selected(page)).toHaveCount(1);
+    await expect(page.locator('.react-flow__nodesselection-rect')).toHaveCount(0);
+    await node(page, 'Orders API').click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Orders API actions' })).toBeVisible();
   });
 
   test('a box selection takes only the connections inside the box', async ({ page }) => {

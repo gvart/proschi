@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { getNodesBounds, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, useStoreApi } from 'reactflow';
+import { getNodesBounds, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, useStoreApi, type Rect, type Viewport } from 'reactflow';
 
 const PADDING = 0.15;
 /** Fitting never zooms in past this, so a diagram of two nodes is not blown up to fill the pane. */
@@ -173,7 +173,10 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     // What an addition (not the selection) took the view to, for a later re-fit of the window alone.
     if (readable === viewport) followed.current = [];
     else if (arrived.length > 0) followed.current = arrived.map((n) => n.id);
-    const next = covered ? { ...readable, y: readable.y + top } : readable;
+    // Nor under a card over the pane (the legend): what was added, else what is selected; the view moves just enough.
+    const keep = newcomers.length > 0 ? newcomers : nodes.filter((n) => focusRef.current?.includes(n.id));
+    const shown = keep.length > 0 ? uncover(readable, getNodesBounds(keep, nodeOrigin), wrapper?.current ?? domNode, domNode, covered ? top : 0, freeHeight) : readable;
+    const next = covered ? { ...shown, y: shown.y + top } : shown;
     target.current = { ...next, at: performance.now() + (ms ?? 0) };
     if (now) {
       // Not setViewport, whose transition (even of no duration) starts on the next frame: the zoom's own transform at
@@ -216,6 +219,34 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
 
 /** How far inside the view's edge an addition is kept when the view goes to it (screen pixels). */
 const IN_VIEW_MARGIN = 32;
+
+/** The room left between what was added and a card it is brought out from under. */
+const CARD_GAP = 12;
+
+/**
+ * `view` (offsets from the pane's free part, `offsetY` below its top) moved so `box`, in flow coordinates, isn't under
+ * a card over the pane (the legend): to the card's left, else below it; left as it is where neither keeps it in the pane.
+ */
+function uncover(view: Viewport, box: Rect, root: HTMLElement, pane: HTMLElement, offsetY: number, height: number): Viewport {
+  const origin = pane.getBoundingClientRect();
+  let { x, y } = view;
+  for (const el of root.querySelectorAll<HTMLElement>('.pc-legend')) {
+    const card = el.getBoundingClientRect();
+    if (!card.width || !card.height) continue;
+    const left = card.left - origin.left;
+    const right = card.right - origin.left;
+    const top = card.top - origin.top - offsetY;
+    const bottom = card.bottom - origin.top - offsetY;
+    const [x0, x1] = [box.x * view.zoom + x, (box.x + box.width) * view.zoom + x];
+    const [y0, y1] = [box.y * view.zoom + y, (box.y + box.height) * view.zoom + y];
+    if (x1 <= left || x0 >= right || y1 <= top || y0 >= bottom) continue;
+    const dx = left - CARD_GAP - x1;
+    const dy = bottom + CARD_GAP - y0;
+    if (x0 + dx >= CARD_GAP) x += dx;
+    else if (y1 + dy <= height - CARD_GAP) y += dy;
+  }
+  return { ...view, x, y };
+}
 
 /** How often the window was resized, settled (counted once it stops for a moment). */
 function useWindowResizes(): number {

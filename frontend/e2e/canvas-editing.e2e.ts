@@ -339,5 +339,12 @@ test.describe('canvas editing on a phone', () => {
     await expect(tip).toBeVisible();
     const tipBox = (await tip.boundingBox())!;
     expect(tipBox.y).toBeGreaterThanOrEqual(pane.y + pane.height);
+    // With the tip there, the settings below it still scroll: their scrolling area ends inside the sheet (not cut
+    // off by it, where a finger can't scroll it), and has more below.
+    const sheet = (await page.getByTestId('palette-dock').boundingBox())!;
+    const scroller = page.getByRole('region', { name: 'Notes API settings' }).locator('.overflow-y-auto').first();
+    const area = (await scroller.boundingBox())!;
+    expect(area.y + area.height).toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   });
 });

@@ -228,7 +228,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
       // Said as duplicate and paste say theirs, with the way back.
       const what =
         nodes.length + edges.length > 1
-          ? edges.length === 0
+          ? edges.length === 0 && nodes.every((id) => diagram.nodes.find((n) => n.id === id)?.kind === 'component')
             ? `${nodes.length} components`
             : `${nodes.length + edges.length} items`
           : nodes.length === 1

@@ -20,6 +20,22 @@ interface ModeSwitchProps {
  * The Code | Visual switch (editorMode.ts). It also answers Ctrl/Cmd+\, so a
  * page shows one at a time.
  */
+/** Gives the canvas shown the keys, unless something else (not the switch, not the code going away) has them. */
+function canvasTakesKeys() {
+  // The code's text selection stays behind in the hidden editor, and Safari types into it even with the focus
+  // elsewhere: a key the canvas doesn't use would edit the code. Let it go.
+  const selection = window.getSelection();
+  const anchor = selection?.anchorNode;
+  const at = anchor && (anchor instanceof Element ? anchor : anchor.parentElement);
+  if (at && at.getClientRects().length === 0) selection.removeAllRanges();
+  // Unless something else took the focus meanwhile (the command bar the canvas's A opened); the code editor,
+  // which a switch to Code just before may have focused, is going away.
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body && !active.closest('[data-mode-switch], .cm-editor') && active.getClientRects().length > 0) return;
+  const canvas = [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0);
+  canvas?.focus({ preventScroll: true });
+}
+
 export default function ModeSwitch({ compact = false, problems = 0, className = '' }: ModeSwitchProps) {
   const [mode, setEditorMode] = useEditorMode();
   /** A switch to Visual made here, whose canvas is to take the keys once it is drawn. */
@@ -27,28 +43,23 @@ export default function ModeSwitch({ compact = false, problems = 0, className = 
   /** Switches, and in Visual gives the canvas the keys: the button or the hidden code would keep them otherwise. */
   const setMode = useCallback(
     (next: EditorMode) => {
+      // Already there (Visual clicked in Visual): nothing is drawn anew, so the canvas takes the keys now.
+      if (next === mode) {
+        toVisual.current = false;
+        if (next === 'visual') canvasTakesKeys();
+        return;
+      }
       toVisual.current = next === 'visual';
       setEditorMode(next);
     },
-    [setEditorMode],
+    [mode, setEditorMode],
   );
   // As Visual's render is committed, before the next key: not a frame after the click, which may come before it and
   // focus the canvas Code mode shows, about to be replaced.
   useLayoutEffect(() => {
     if (mode !== 'visual' || !toVisual.current) return;
     toVisual.current = false;
-    // The code's text selection stays behind in the hidden editor, and Safari types into it even with the focus
-    // elsewhere: a key the canvas doesn't use would edit the code. Let it go.
-    const selection = window.getSelection();
-    const anchor = selection?.anchorNode;
-    const at = anchor && (anchor instanceof Element ? anchor : anchor.parentElement);
-    if (at && at.getClientRects().length === 0) selection.removeAllRanges();
-    // Unless something else took the focus meanwhile (the command bar the canvas's A opened); the code editor,
-    // which a switch to Code just before may have focused, is going away.
-    const active = document.activeElement as HTMLElement | null;
-    if (active && active !== document.body && !active.closest('[data-mode-switch], .cm-editor') && active.getClientRects().length > 0) return;
-    const canvas = [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0);
-    canvas?.focus({ preventScroll: true });
+    canvasTakesKeys();
   }, [mode]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

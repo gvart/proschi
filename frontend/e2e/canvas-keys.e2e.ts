@@ -47,6 +47,27 @@ test.describe('the command bar', () => {
     expect(await editorText(page)).toMatch(/^api -> redis : RESP$/m);
   });
 
+  test('a pointer resting over the list doesn’t take the highlight from the first match as the list changes', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('a');
+    const bar = page.getByRole('dialog', { name: 'Command bar' });
+    await expect(bar).toBeVisible();
+    // The pointer stops over the fourth row; then only the keys are used.
+    const row = (await bar.getByRole('option').nth(3).boundingBox())!;
+    await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+    await page.keyboard.type('redis');
+    await expect(bar.getByRole('option').first()).toContainText('Add Redis');
+    // Safari tells the row now under the resting pointer it was entered (Chromium waits for a move): stand in for it.
+    const x = row.x + row.width / 2;
+    const y = row.y + row.height / 2;
+    await page.evaluate(([x, y]) => {
+      const under = document.elementFromPoint(x, y)!;
+      for (const type of ['mouseover', 'mousemove']) under.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    }, [x, y]);
+    await expect(bar.getByRole('option', { selected: true })).toContainText('Add Redis');
+  });
+
   test('the Selection tab, already open, shows the component the bar added, not "Nothing selected"', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

@@ -362,8 +362,10 @@ export default function DiagramView({
       const chosen = new Set(ids);
       onNodesChange((current) => current.map((n) => (!!n.selected === chosen.has(n.id) ? n : { ...n, selected: chosen.has(n.id) })));
       onEdgesChange((current) => current.map((e) => (!!e.selected === chosen.has(e.id) ? e : { ...e, selected: chosen.has(e.id) })));
+      // A plain selection: a box selection's frame would stay over it, and take its clicks and menu as a group's.
+      if (flowStore.getState().nodesSelectionActive) flowStore.setState({ nodesSelectionActive: false });
     },
-    [onNodesChange, onEdgesChange],
+    [onNodesChange, onEdgesChange, flowStore],
   );
   useEffect(() => {
     if (!pendingSelect || !pendingSelect.every((id) => nodes.some((n) => n.id === id))) return;
@@ -395,16 +397,6 @@ export default function DiagramView({
   useLongPress(wrapperRef, !playing);
   // From the selection a render behind, as the toolbar (barSelection): the top bar it grows is observed too.
   const menuHint = canAdd && !menuHintSeen && !!barSingle && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
-  /** On a phone, the menu hint goes at the top of the selection sheet: over the canvas it would cover the component. */
-  const withHint = (content: ReactNode) =>
-    phone && menuHint ? (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 px-3 pt-2">{menuHint}</div>
-        {content}
-      </div>
-    ) : (
-      content
-    );
   // The selection, shown in the code pane. Playback selects nothing, so it is left out.
   const selectionKey = [...selection.nodes, ...selection.edges].map((item) => item.id).join('\n');
   useEffect(() => {
@@ -987,16 +979,16 @@ export default function DiagramView({
       onTab={showTab}
       selection={
         selectionShown
-          ? withHint(
-              inspector ||
-                (selectionCount > 1 ? (
-                  <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
-                ) : (
-                  <SelectionEmpty onClose={() => setSelectionTab(false)} />
-                )),
-            )
+          ? inspector ||
+            (selectionCount > 1 ? (
+              <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+            ) : (
+              <SelectionEmpty onClose={() => setSelectionTab(false)} />
+            ))
           : undefined
       }
+      // On a phone the menu hint goes at the top of the sheet: over the canvas it would cover the component.
+      selectionHint={phone && menuHint}
       phone={phone}
       focus={paletteFocus}
       onAdd={(tech) => addComponent(tech, undefined, chainFrom)}
@@ -1024,7 +1016,10 @@ export default function DiagramView({
         addComponent(tech, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
       onKeyDown={(e) => {
-        if (canvasEscape(e, wrapperRef.current, selectionCount > 0 && !playing ? () => selectOnly() : undefined)) return;
+        // From the nodes themselves: `selection` comes back from React Flow a task later, and a quick second Escape
+        // would clear again, rather than leave zen.
+        const anySelected = nodes.some((n) => n.selected) || edges.some((x) => x.selected);
+        if (canvasEscape(e, wrapperRef.current, anySelected && !playing ? () => selectOnly() : undefined)) return;
         const target = e.target as HTMLElement;
         if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, [contenteditable]')) {
           e.preventDefault();
@@ -1035,7 +1030,12 @@ export default function DiagramView({
         }
         const key = playing ? null : canvasKey(e);
         // Finding a node only looks; the other keys edit.
-        if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) e.preventDefault();
+        // A key the canvas used stays here: React Flow, on the document, would count it pressed until its release,
+        // which a field it opens (A's command bar) takes; Shift alone then wouldn't add to the selection.
+        if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }}
     >
       <NodeActionsContext.Provider value={nodeActions}>

@@ -373,7 +373,10 @@ export default function Playground() {
   const rootDiagnostics = useMemo(() => diagnostics.filter((d) => d.file === undefined), [diagnostics]);
   /** Nodes declared in imported files or team designs (id → file); canvas edits leave them alone. */
   const importedNodes = useMemo(() => new Map(shown.nodes.flatMap((n) => (n.loc.file ? [[n.id, n.loc.file] as const] : []))), [shown]);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Each notice counted, so the same text said again (a delete undone and done again) shows its full time too.
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  const notice = said?.text ?? null;
+  const setNotice = useCallback((text: string | null) => setSaid((s) => (text === null ? null : { text, n: (s?.n ?? 0) + 1 })), []);
   // A link that could not be opened says so; the banner also carries long-link and backup messages.
   const [banner, setBanner] = useState<BannerMessage | null>(() => {
     const link = readShareLink(window.location.hash);
@@ -388,10 +391,10 @@ export default function Playground() {
     }),
   );
   useEffect(() => {
-    if (!notice) return;
+    if (!said) return;
     const timer = setTimeout(() => setNotice(null), 4000);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [said, setNotice]);
   const nodeIds = useMemo(() => diagram.nodes.map((n) => n.id), [diagram]);
   // Use cases play on what the canvas shows, so navigated into a team design they are that team's.
   const useCase = shown.useCases.find((u) => u.id === selectedUseCaseId) ?? shown.useCases[0];
@@ -636,6 +639,7 @@ export default function Playground() {
   // the code takes the keys, Code mode being for typing (not on a touch screen, where that opens the keyboard).
   const wasVisual = useRef(visual);
   const linkSelectionRef = useRef<(ids: string[]) => void>(() => {});
+  const focusCodeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const switched = wasVisual.current && !visual;
     wasVisual.current = visual;
@@ -643,7 +647,10 @@ export default function Playground() {
     if (!switched) return;
     const frame = requestAnimationFrame(() => {
       if (ids.length > 0) linkSelectionRef.current(ids);
-      if (!window.matchMedia('(pointer: coarse)').matches) editorRef.current?.focus();
+      // Unless the keys are somewhere else meanwhile (a dialog the shortcut was pressed in).
+      const active = document.activeElement;
+      const free = !active || active === document.body || !!active.closest('[data-mode-switch], [data-canvas-focus]');
+      if (free && !window.matchMedia('(pointer: coarse)').matches) focusCodeRef.current();
     });
     return () => cancelAnimationFrame(frame);
   }, [visual]);
@@ -981,6 +988,8 @@ export default function Playground() {
   };
   useLayoutEffect(() => {
     linkSelectionRef.current = linkSelection;
+    // The code shown: a team file's when one is open (the root's editor is hidden then).
+    focusCodeRef.current = () => (team ? teamEditorRef : editorRef).current?.focus();
   });
   const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
   const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);

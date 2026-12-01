@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, { Background, BackgroundVariant, Controls, Panel, ReactFlowProvider, SelectionMode, useReactFlow, useStoreApi } from 'reactflow';
 import type { Edge, EdgeChange, EdgeTypes, Node, NodeChange } from 'reactflow';
 import 'reactflow/dist/style.css';
@@ -111,9 +111,19 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const flowStore = useStoreApi();
   const [sel, setSel] = useState<Selection>(NONE);
   /** Selects one node or connection, or (null) nothing. */
-  const setSelected = useCallback((next: Selected) => setSel(next ? (next.kind === 'node' ? { nodes: [next.id], edges: [] } : { nodes: [], edges: [next.id] }) : NONE), []);
+  const setSelected = useCallback(
+    (next: Selected) => {
+      // A plain selection: a box selection's frame would stay over it, and take its clicks and menu as a group's.
+      if (flowStore.getState().nodesSelectionActive) flowStore.setState({ nodesSelectionActive: false });
+      setSel(next ? (next.kind === 'node' ? { nodes: [next.id], edges: [] } : { nodes: [], edges: [next.id] }) : NONE);
+    },
+    [flowStore],
+  );
   const [settingsClosed, setSettingsClosed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Each notice counted, so the same text said again (a delete undone and done again) shows its full time too.
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  const notice = said?.text ?? null;
+  const setNotice = useCallback((text: string | null) => setSaid((s) => (text === null ? null : { text, n: (s?.n ?? 0) + 1 })), []);
   const [menu, setMenu] = useState<CanvasMenuState | null>(null);
   /** Closes the right-click menu; Escape, Tab or an item run give the canvas its keys back. */
   const closeMenu = useCallback((refocus: boolean) => {
@@ -155,10 +165,10 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const [lastAdded, setLastAdded] = useState<string>();
 
   useEffect(() => {
-    if (!notice) return;
+    if (!said) return;
     const timer = setTimeout(() => setNotice(null), 4000);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [said, setNotice]);
 
   const imported = useMemo(() => new Map(diagram.nodes.filter((n) => n.loc.file !== undefined).map((n) => [n.id, n.loc.file!])), [diagram]);
   const edits = useCanvasEdits({ source, diagram, apply: (edit) => onChange(edit(source)), imported, onNotice: setNotice, fixedImports: true });
@@ -243,16 +253,6 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   useKeepCanvasFocus(canvasRef);
   useLongPress(canvasRef, true);
   const menuHint = !viewOnly && !menuHintSeen && !!node && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
-  /** On a phone, the menu hint goes at the top of the selection sheet: over the canvas it would cover the component. */
-  const withHint = (content: ReactNode) =>
-    phone && menuHint ? (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 px-3 pt-2">{menuHint}</div>
-        {content}
-      </div>
-    ) : (
-      content
-    );
   /**
    * Keeps the keys on the canvas. A selected connection is drawn again (React Flow lifts it), so the focus
    * a click gave it falls to the page and Delete never reached the canvas; a removed one takes it along too.
@@ -414,7 +414,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   /** Says why a node of the problem's file can't be changed here; true when it can. */
   const ownNode = (id: string) => {
     const file = imported.get(id);
-    if (file) setNotice(`“${diagram.nodes.find((n) => n.id === id)?.name ?? id}” comes with the problem; it stays.`);
+    if (file) setNotice(`“${diagram.nodes.find((n) => n.id === id)?.name ?? id}” comes with the problem, so it can't be changed here.`);
     return !file;
   };
   /** The canvas's keys (canvasEditState.ts); false when the key is left to the browser (Ctrl+C or Tab with nothing selected). */
@@ -501,7 +501,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         if (!flowsOpen) toggleFlows();
         setPick({ from });
       } : undefined,
-      rename: current?.kind === 'node' && selectedId ? () => void rename(selectedId) : undefined,
+      rename: current?.kind === 'node' && selectedId && !imported.has(selectedId) ? () => void rename(selectedId) : undefined,
       remove: count > 0 ? remove : undefined,
       fit: () => fitAll(),
     });
@@ -668,7 +668,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         canvasRef.current?.focus({ preventScroll: true });
       }}
       onEdit={(edit) => onChange(edit(source))}
-      onDelete={remove}
+      onDelete={node && imported.has(node.id) ? undefined : remove}
       onClose={closeSelection}
     />
   );
@@ -692,16 +692,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         onTab={showTab}
         selection={
           selectionShown
-            ? withHint(
-                inspector ||
-                  (count > 1 ? (
-                    <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
-                  ) : (
-                    <SelectionEmpty onClose={() => setSelectionTab(false)} />
-                  )),
-              )
+            ? inspector ||
+              (count > 1 ? (
+                <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+              ) : (
+                <SelectionEmpty onClose={() => setSelectionTab(false)} />
+              ))
             : undefined
         }
+        // On a phone the menu hint goes at the top of the sheet: over the canvas it would cover the component.
+        selectionHint={phone && menuHint}
         phone={phone}
         focus={paletteFocus}
         onAdd={(tech) => add(tech, { from: chainFrom })}
@@ -736,7 +736,12 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           }
           const key = canvasKey(e);
           // Finding a node only looks; the other keys edit.
-          if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) e.preventDefault();
+          // A key the canvas used stays here: React Flow, on the document, would count it pressed until its release,
+          // which a field it opens (A's command bar) takes; Shift alone then wouldn't add to the selection.
+          if (key && (!viewOnly || key === 'find' || key === 'menu') && runCanvasKey(key)) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
         }}
       >
         <NodeActionsContext.Provider value={nodeActions}>

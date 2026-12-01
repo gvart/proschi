@@ -67,6 +67,8 @@ interface PaletteDockProps {
   onTab: (tab: RailTab) => void;
   /** The Selection tab: the selection's settings (an Inspector), or what to do with nothing selected. */
   selection?: ReactNode;
+  /** A tip at the top of the Selection tab, above its content (a phone's, which has no room over the canvas). */
+  selectionHint?: ReactNode;
   /** Told whether the panel floats over the canvas (a narrow pane) instead of sitting beside it. */
   onFloatingChange?: (floating: boolean) => void;
   /** The name of the selected component a new one is connected from, if any. */
@@ -107,7 +109,7 @@ const RAIL_TABS: { tab: RailTab; label: string }[] = [
  * same tabs: the canvas gets shorter rather than covered, and a tap in the
  * palette adds and puts the sheet away.
  */
-export function PaletteDock({ open, phone, onAdd, onClose, focus, tab, onTab, selection, onFloatingChange, connectFrom }: PaletteDockProps) {
+export function PaletteDock({ open, phone, onAdd, onClose, focus, tab, onTab, selection, selectionHint, onFloatingChange, connectFrom }: PaletteDockProps) {
   const [ref, narrowRow] = useNarrowRow(open && !phone);
   const narrow = narrowRow && !phone;
   useEffect(() => onFloatingChange?.(narrow), [narrow, onFloatingChange]);
@@ -150,8 +152,11 @@ export function PaletteDock({ open, phone, onAdd, onClose, focus, tab, onTab, se
         </div>
         <div className="min-h-0 flex-1">
           {selection && (
-            <div role="tabpanel" aria-label="Selection" className="h-full" hidden={tab !== 'selection'}>
-              {selection}
+            <div role="tabpanel" aria-label="Selection" className="flex h-full flex-col" hidden={tab !== 'selection'}>
+              {/* Not while typing on a phone: the keyboard leaves the sheet little room. */}
+              {selectionHint && <div className="shrink-0 px-3 pt-2 [[data-keyboard]_&]:hidden">{selectionHint}</div>}
+              {/* Always this box, so the tip coming or going doesn't mount the settings again. */}
+              <div className="min-h-0 flex-1">{selection}</div>
             </div>
           )}
           <div className="h-full" hidden={tab !== 'components'}>

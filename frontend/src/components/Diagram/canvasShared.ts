@@ -1,4 +1,4 @@
-import { createContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useReactFlow, useStore, useStoreApi, type Edge, type Node, type NodeDragHandler } from 'reactflow';
 import { loadJson, saveJson } from '../../services/storage';
 import { edgeOverlays, type SimOverlay } from '../../sim/overlay';
@@ -26,6 +26,9 @@ export function canvasEscape(e: { key: string; defaultPrevented: boolean; target
     clear();
     e.preventDefault();
   }
+  // Away from the node (or connection) at once: until then it gets the keys, and React Flow selects again a node,
+  // no longer selected, that a quick second Escape reaches.
+  if ((e.target as Element).closest('.react-flow__node, .react-flow__edge')) canvas?.focus({ preventScroll: true });
   // After React Flow's blur, which it leaves to the next frame.
   requestAnimationFrame(() => {
     if (!document.activeElement || document.activeElement === document.body) canvas?.focus({ preventScroll: true });
@@ -499,4 +502,17 @@ export function useKeepCanvasFocus(canvas: RefObject<HTMLElement | null>): void 
       observer.disconnect();
     };
   }, [canvas]);
+}
+
+/**
+ * For a list's hover highlight: true only when the pointer really moved. A list changing under a resting pointer
+ * (typing a filter) makes Safari report the row now under it as entered, which would take the highlight the keys set.
+ */
+export function usePointerMoved() {
+  const last = useRef<{ x: number; y: number } | null>(null);
+  return useCallback((e: { clientX: number; clientY: number }) => {
+    const before = last.current;
+    last.current = { x: e.clientX, y: e.clientY };
+    return before !== null && (before.x !== e.clientX || before.y !== e.clientY);
+  }, []);
 }

@@ -91,6 +91,10 @@ test.describe('the practice canvas', () => {
     await expect(menu.getByRole('menuitem', { name: /Rename/ })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: /Delete/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
+    // Nor its settings, or the command bar.
+    await node(page, 'Visitor').click();
+    await expect(page.getByRole('region', { name: 'Visitor settings' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Delete Visitor' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Auto-layout' }).click();
     await expect.poll(() => editorText(page)).not.toContain(' pos ');

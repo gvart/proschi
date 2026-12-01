@@ -3,6 +3,7 @@ import { CornerDownLeft, Zap } from 'lucide-react';
 import { findTech } from '../../catalog/componentCatalog';
 import type { ResolvedType } from '../../dsl';
 import { getTechStackIcon } from '../../utils/iconMapping';
+import { usePointerMoved } from './canvasShared';
 import { quickItems, type QuickAction, type QuickItem } from './quickItems';
 
 interface QuickAddProps {
@@ -26,6 +27,7 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
   /** The item Enter runs; none (-1) until something is typed or an arrow moves, so A then Enter does nothing by surprise. */
   const [active, setActive] = useState(-1);
   const listRef = useRef<HTMLUListElement>(null);
+  const moved = usePointerMoved();
   const items = useMemo(() => quickItems(query, types, actions), [query, types, actions]);
   const index = Math.min(active, items.length - 1);
 
@@ -94,7 +96,7 @@ export default function QuickAdd({ types, actions, connectFrom, onAdd, onClose }
                 id={domId(item)}
                 role="option"
                 aria-selected={on}
-                onMouseEnter={() => setActive(i)}
+                onMouseMove={(e) => moved(e) && setActive(i)}
                 onClick={() => run(item)}
                 className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${on ? 'bg-pop-yellow text-on-accent' : ''}`}
               >

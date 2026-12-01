@@ -49,7 +49,8 @@ interface InspectorProps {
   /** Applies a text edit to the document. */
   onEdit: (edit: Edit) => void;
   /** Deletes the node or connection from the text. */
-  onDelete: () => void;
+  /** Left out for what can't be deleted here (a practice problem's own component): no button that would refuse. */
+  onDelete?: () => void;
   onClose: () => void;
   /** Takes the node down in the live what-if, or brings it back up (`down`): the right-click menu's item, for touch screens. */
   onSimulateDown?: () => void;
@@ -85,15 +86,17 @@ export default function Inspector({ diagram, node, edge, labels = [], capacity, 
             {down ? <Power size={16} /> : <PowerOff size={16} />}
           </button>
         )}
-        <button
-          type="button"
-          aria-label={`Delete ${title}`}
-          title="Delete"
-          onClick={onDelete}
-          className={`${iconButton} text-red-700 dark:text-red-300`}
-        >
-          <Trash2 size={16} />
-        </button>
+        {onDelete && (
+          <button
+            type="button"
+            aria-label={`Delete ${title}`}
+            title="Delete"
+            onClick={onDelete}
+            className={`${iconButton} text-red-700 dark:text-red-300`}
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
         <button type="button" aria-label="Close settings" onClick={onClose} className={iconButton}>
           <X size={16} />
         </button>
@@ -380,6 +383,8 @@ function TextField({ label, value, unit, placeholder, inputMode, disabled, onCom
           placeholder={placeholder}
           disabled={disabled}
           aria-invalid={invalid || undefined}
+          // Nothing typed since it was written: Ctrl/Cmd+Z here is the diagram's (historyKey).
+          data-unedited={text === value || undefined}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
           onKeyDown={(e) => {

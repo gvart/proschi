@@ -54,10 +54,15 @@ export const useConnectHint = () => useHint(CONNECT_HINT_KEY);
 /** Whether the right-click hint (MenuHint) was already dismissed (or a right-click menu opened) in this browser. */
 export const useMenuHint = () => useHint(MENU_HINT_KEY);
 
-/** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) on the canvas, outside fields: `undo`, `redo` or nothing. */
+/**
+ * Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) on the canvas, outside fields: `undo`, `redo` or nothing. A field
+ * with nothing typed since it was written (`data-unedited`, a settings field) counts as outside: the browser's own
+ * undo would clear it while the code kept what it wrote.
+ */
 export function historyKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; target: EventTarget | null }): 'undo' | 'redo' | null {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-  if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return null;
+  const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]');
+  if (field && !field.hasAttribute('data-unedited')) return null;
   const key = e.key.toLowerCase();
   if (key === 'z') return e.shiftKey ? 'redo' : 'undo';
   if (key === 'y' && !e.shiftKey) return 'redo';
