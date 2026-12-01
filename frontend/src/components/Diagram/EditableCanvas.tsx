@@ -16,16 +16,16 @@ import { prompt } from '../../design/dialogs';
 import { FIT_VIEW_OPTIONS, useFitOnChange } from './useFitOnChange';
 import Inspector from './Inspector';
 import { TECH_DRAG_TYPE } from './Palette';
-import { AddAfterPicker, CanvasMenu, ConnectHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from './CanvasEditing';
+import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from './CanvasEditing';
 import { addPickerTitle, canvasMenuSections, connectFinderLabel, type CanvasMenuSections } from './canvasMenu';
 import { addComponent, nameNode, namedElsewhere } from './addFlow';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
 import FlowsPanel, { type StepPick } from './FlowsPanel';
 import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
-import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
+import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from './CanvasTools';
-import { finderItemsOf, useKeepInView, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { finderItemsOf, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePinDrag, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -122,6 +122,9 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (refocus) canvasRef.current?.focus({ preventScroll: true });
   }, []);
   const [hintSeen, dismissHint] = useConnectHint();
+  const [menuHintSeen, dismissMenuHint] = useMenuHint();
+  /** A touch screen: a long press, not a right-click, opens the menu. */
+  const touch = phone || (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
   const [docked, setDocked] = usePaletteOpen(paletteKey);
   const [sheet, setSheet] = useState(false);
   const [paletteFocus, setPaletteFocus] = useState(false);
@@ -238,6 +241,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const [quick, setQuick] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  useLongPress(canvasRef, true);
+  const menuHint = !viewOnly && !menuHintSeen && !!node && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
   /**
    * Keeps the keys on the canvas. A selected connection is drawn again (React Flow lifts it), so the focus
    * a click gave it falls to the page and Delete never reached the canvas; a removed one takes it along too.
@@ -516,6 +521,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   /** Opens the right-click menu at a screen point, for `target`. */
   const openMenu = (x: number, y: number, target: CanvasMenuState['target'], label: string) => {
     setAddAfter(null);
+    dismissMenuHint();
     setMenu({ x, y, target, label });
   };
   /** The right-click menu of a node or connection: of the whole selection when it is part of several selected, else of it alone. */
@@ -681,7 +687,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         ref={canvasRef}
         tabIndex={-1}
         data-canvas-focus
-        className={`relative h-full min-w-0 flex-1 outline-hidden ${viewOnly ? '' : 'pc-editable'}`}
+        className={`relative h-full min-w-0 flex-1 outline-hidden [-webkit-touch-callout:none] ${viewOnly ? '' : 'pc-editable'}`}
         data-layout-busy={layoutBusy || undefined}
         onDragOver={(e) => {
           if (viewOnly || !e.dataTransfer.types.includes(TECH_DRAG_TYPE)) return;
@@ -787,7 +793,13 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
                 </>
               )
             }
-            hint={!viewOnly && !hintSeen && nodes.length >= 2 && edges.length === 0 && <ConnectHint onDismiss={dismissHint} />}
+            hint={
+              !viewOnly && !hintSeen && nodes.length >= 2 && edges.length === 0 ? (
+                <ConnectHint onDismiss={dismissHint} />
+              ) : (
+                !phone && menuHint
+              )
+            }
             right={
               nodes.length > 0 &&
               (canOverlay || pinned || diagram.legend) && (
@@ -795,11 +807,15 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
               )
             }
           />
-          {notice && (
-            <Panel position="bottom-center">
-              <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
-                {notice}
-              </p>
+          {(notice || (phone && menuHint)) && (
+            <Panel position="bottom-center" className="flex flex-col items-center gap-2">
+              {/* On a phone the top bar has no room to spare: the hint would push the diagram under it. */}
+              {phone && menuHint}
+              {notice && (
+                <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
+                  {notice}
+                </p>
+              )}
             </Panel>
           )}
         </ReactFlow>

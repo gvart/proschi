@@ -220,9 +220,19 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
   useEffect(() => {
     if (empty) return onClose(true);
     const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose(false);
+    // Escape closes it wherever the focus is (a finger lifted after a long press may have moved it).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || ref.current?.contains(e.target as Node)) return;
+      e.stopPropagation();
+      onClose(true);
+    };
     document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey, true);
     ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    return () => document.removeEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
   }, [onClose, empty]);
   // Kept on screen near the right and bottom edges, measured before paint.
   useLayoutEffect(() => {
@@ -290,18 +300,45 @@ export function CanvasMenu({ menu, sections, onClose }: { menu: CanvasMenuState;
   );
 }
 
-/** Shown once there are two components and none was connected yet: how to connect them. */
-export function ConnectHint({ onDismiss }: { onDismiss: () => void }) {
+/** A small, dismissible tip over the canvas (in its top bar), shown at the moment what it teaches is useful. */
+function CanvasHint({ icon, children, onDismiss }: { icon: ReactNode; children: ReactNode; onDismiss: () => void }) {
   return (
-    <div role="note" className="pointer-events-auto flex max-w-[20rem] items-start gap-2 rounded-sm border-bw-1 border-ink bg-surface py-2 pl-3 pr-1 text-sm text-ink shadow-brutal-sm">
-      <Cable size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-      <p className="min-w-0 flex-1">
-        <span className="font-semibold">Connect two components:</span> drag from the dot under one to the other.
-      </p>
+    <div role="note" className="pointer-events-auto flex w-max max-w-[min(20rem,calc(100vw-2rem))] items-start gap-2 rounded-sm border-bw-1 border-ink bg-surface py-2 pl-3 pr-1 text-sm text-ink shadow-brutal-sm">
+      <span className="mt-0.5 shrink-0" aria-hidden="true">
+        {icon}
+      </span>
+      <p className="min-w-0 flex-1">{children}</p>
       <button type="button" aria-label="Dismiss the hint" onClick={onDismiss} className={`${iconButton} !h-7 !w-7`}>
         <X size={14} />
       </button>
     </div>
+  );
+}
+
+/** Shown once there are two components and none was connected yet: how to connect them. */
+export function ConnectHint({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <CanvasHint icon={<Cable size={16} />} onDismiss={onDismiss}>
+      <span className="font-semibold">Connect two components:</span> drag from the dot under one to the other.
+    </CanvasHint>
+  );
+}
+
+/** Shown when a component is first selected, until a right-click menu is opened: where the rest of its actions are. */
+export function MenuHint({ touch, onDismiss }: { touch: boolean; onDismiss: () => void }) {
+  return (
+    <CanvasHint icon={<MousePointerClick size={16} />} onDismiss={onDismiss}>
+      {touch ? (
+        <>
+          <span className="font-semibold">Press and hold</span> anything for more actions.
+        </>
+      ) : (
+        <>
+          <span className="font-semibold">Right-click for more:</span> rename, change type, connect, copy and more, on a component, a connection or the
+          canvas. Press <kbd className="font-sans font-semibold">?</kbd> for every key.
+        </>
+      )}
+    </CanvasHint>
   );
 }
 
@@ -360,7 +397,7 @@ export function EmptyCanvas({ children, viewOnly = false }: { children?: ReactNo
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
       <div className="max-w-xs rounded-sm border-bw-1 border-dashed border-ink/40 px-5 py-4 text-center text-sm text-muted">
         <p className="font-semibold text-ink">{viewOnly ? 'Describe your design in code' : 'Drag a component here'}</p>
-        <p className="mt-1">{viewOnly ? 'The diagram draws itself as you type; switch to Visual to build it on the canvas.' : 'Components are under Add component, top left.'}</p>
+        <p className="mt-1">{viewOnly ? 'The diagram draws itself as you type; switch to Visual to build it on the canvas.' : 'Components are under Add component, top left, or right-click the canvas.'}</p>
         {viewOnly && (
           <p className="mt-1">
             For example <code className="rounded-sm bg-ink/5 px-1 font-mono">api -&gt; db</code>

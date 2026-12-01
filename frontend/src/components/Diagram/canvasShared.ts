@@ -8,8 +8,80 @@ import type { FindItem } from './nodeSearch';
 /**
  * The canvas behaviour both editable canvases share (the editor's DiagramView
  * and practice's EditableCanvas): the load overlay's state and wiring, dragging
- * to pin and the node finder's list. Their controls are in CanvasTools.tsx.
+ * to pin, a long press for the right-click menu and the node finder's list. Their controls are in CanvasTools.tsx.
  */
+
+/** How long a finger rests, in ms, before it opens the right-click menu, and how far it may wander meanwhile, in px. */
+const LONG_PRESS = { ms: 500, slop: 10 };
+
+/**
+ * Touch has no right-click: a finger held still on the canvas opens the same menu (a `contextmenu` event where it
+ * rests, which React Flow's handlers take). Moving cancels it, so dragging and panning are untouched. A browser
+ * that opens its own on a long press (Android) does it once: the event that follows is dropped.
+ */
+export function useLongPress(ref: RefObject<HTMLElement | null>, enabled: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { x: number; y: number } | null = null;
+    /** When ours fired, so the browser's own that follows is dropped. */
+    let firedAt = 0;
+    const cancel = () => {
+      clearTimeout(timer);
+      start = null;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || !e.isPrimary) return cancel();
+      const target = e.target as Element;
+      if (target.closest('input, textarea, button, [role="menu"], [role="dialog"], .react-flow__handle')) return;
+      start = { x: e.clientX, y: e.clientY };
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!start) return;
+        const at = document.elementFromPoint(start.x, start.y);
+        if (!at || !el.contains(at)) return cancel();
+        firedAt = Date.now();
+        // The finger lifting may still click: that would select what is under it, undoing a selection the menu is for.
+        const swallow = (c: MouseEvent) => {
+          if (Date.now() - firedAt < 1000) {
+            c.preventDefault();
+            c.stopPropagation();
+          }
+        };
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 1000);
+        at.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: start.x, clientY: start.y, button: 2 }));
+        start = null;
+      }, LONG_PRESS.ms);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS.slop) cancel();
+    };
+    const onNative = (e: MouseEvent) => {
+      if (!e.isTrusted) return;
+      // The browser's own long press: ours is not needed, or already opened the menu.
+      if (start) cancel();
+      else if (Date.now() - firedAt < 1000) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    el.addEventListener('pointerdown', onDown, true);
+    el.addEventListener('pointermove', onMove, true);
+    el.addEventListener('pointerup', cancel, true);
+    el.addEventListener('pointercancel', cancel, true);
+    el.addEventListener('contextmenu', onNative, true);
+    return () => {
+      cancel();
+      el.removeEventListener('pointerdown', onDown, true);
+      el.removeEventListener('pointermove', onMove, true);
+      el.removeEventListener('pointerup', cancel, true);
+      el.removeEventListener('pointercancel', cancel, true);
+      el.removeEventListener('contextmenu', onNative, true);
+    };
+  }, [ref, enabled]);
+}
 
 /** "Overlay: load", remembered under `key`: on unless this viewer turned it off. */
 export function useOverlayOn(key: string): [boolean, () => void] {

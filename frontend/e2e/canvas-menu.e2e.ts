@@ -218,3 +218,55 @@ test.describe('the practice canvas', () => {
     await expect(page.getByRole('menu', { name: 'Canvas actions' }).getByRole('menuitem', { name: /Add component here/ })).toBeVisible();
   });
 });
+
+test.describe('first-time hints', () => {
+  test('selecting a component says where the rest of its actions are, until a right-click menu is opened', async ({ page }) => {
+    await open(page);
+    const hint = page.getByRole('note').filter({ hasText: 'Right-click for more' });
+    await expect(hint).toHaveCount(0);
+    await node(page, 'Orders API').click();
+    await expect(hint).toBeVisible();
+    await node(page, 'Orders API').click({ button: 'right' });
+    await expect(hint).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await waitForCanvas(page, 3);
+    await node(page, 'Orders API').click();
+    await expect(page.getByRole('region', { name: 'Orders API settings' })).toBeVisible();
+    await expect(hint).toHaveCount(0);
+  });
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  /** Holds a finger still at a point for `ms`, as a long press does. */
+  async function longPress(page: Page, x: number, y: number, ms = 700) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(ms);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  test('a long press opens the menu of a component, and of the empty canvas', async ({ page }) => {
+    await open(page);
+    const box = (await node(page, 'Orders API').boundingBox())!;
+    await longPress(page, box.x + box.width / 2, box.y + box.height / 2);
+    const menu = page.getByRole('menu', { name: 'Orders API actions' });
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    const at = await emptySpot(page);
+    await longPress(page, at.x, at.y);
+    await expect(page.getByRole('menu', { name: 'Canvas actions' })).toBeVisible();
+  });
+
+  test('a short tap only selects', async ({ page }) => {
+    await open(page);
+    const box = (await node(page, 'Orders API').boundingBox())!;
+    await longPress(page, box.x + box.width / 2, box.y + box.height / 2, 100);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+});

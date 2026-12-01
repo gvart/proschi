@@ -33,18 +33,26 @@ export function useMapOpen(): [boolean, (open: boolean) => void] {
 }
 
 const CONNECT_HINT_KEY = 'proschi.canvas.connectHint';
+const MENU_HINT_KEY = 'proschi.canvas.menuHint';
 
-/** Whether the connect hint was already dismissed (or a connection made) in this browser. */
-export function useConnectHint(): [boolean, () => void] {
-  const [seen, setSeen] = useState(() => loadJson<boolean>(CONNECT_HINT_KEY, false));
+/** Whether the hint remembered under `key` was already dismissed (or what it teaches done) in this browser. */
+function useHint(key: string): [boolean, () => void] {
+  const [seen, setSeen] = useState(() => loadJson<boolean>(key, false));
   return [
     seen,
     () => {
+      if (seen) return;
       setSeen(true);
-      saveJson(CONNECT_HINT_KEY, true);
+      saveJson(key, true);
     },
   ];
 }
+
+/** Whether the connect hint was already dismissed (or a connection made) in this browser. */
+export const useConnectHint = () => useHint(CONNECT_HINT_KEY);
+
+/** Whether the right-click hint (MenuHint) was already dismissed (or a right-click menu opened) in this browser. */
+export const useMenuHint = () => useHint(MENU_HINT_KEY);
 
 /** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) on the canvas, outside fields: `undo`, `redo` or nothing. */
 export function historyKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; target: EventTarget | null }): 'undo' | 'redo' | null {
