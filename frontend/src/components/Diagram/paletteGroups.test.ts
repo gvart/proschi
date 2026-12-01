@@ -52,4 +52,12 @@ describe('typeChoices', () => {
     expect(typeChoices(diagram.types ?? [], 'store').some((g) => g.id === 'design')).toBe(false);
     expect(typeChoices([], 'redis').find((g) => g.id === 'caches')?.choices[0].name).toBe('Redis');
   });
+
+  it('puts first the group with a name the search starts, so the top row is what Enter takes', () => {
+    for (const q of ['redis', 'red', 'cache']) {
+      const top = typeChoices([], q)[0].choices[0].name;
+      expect(top.toLowerCase().startsWith(q), `${q}: ${top}`).toBe(true);
+      expect(top).toBe(firstMatch(paletteGroups(q), q)?.techStack);
+    }
+  });
 });

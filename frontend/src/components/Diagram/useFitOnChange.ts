@@ -107,6 +107,8 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   });
   /** The `edited` of the last fit; and whether the pane was hidden since (shown again, it is fitted as ever). */
   const fittedEdited = useRef(edited);
+  /** The last fit kept the view for an edit (a delete, its undo): the layout settling after it keeps it too. */
+  const held = useRef(false);
   const hiddenSince = useRef(false);
   /** The `still` of the last fit, to tell a change of it, which is fitted before paint. */
   const fittedStill = useRef(still);
@@ -136,7 +138,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     fittedKey.current = key;
     fittedStill.current = still;
     const byEdit = editedRef.current !== undefined && editedRef.current !== fittedEdited.current && !hiddenSince.current;
-    fittedEdited.current = editedRef.current;
+    const sameEdit = editedRef.current !== undefined && editedRef.current === fittedEdited.current && !hiddenSince.current;
+    const wasHeld = held.current;
+    held.current = false;
     hiddenSince.current = false;
     if ((glideOnly || coverOnly) && movedByHand(store.getState().transform, target.current)) return;
     const ms = now ? 0 : glideOnly && !reduced ? GLIDE_MS : duration;
@@ -150,6 +154,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const follow = !!addedId && ids.has(addedId) && kept && (!before.has(addedId) || added.current === addedId);
     added.current = follow ? addedId : undefined;
     fittedIds.current = ids;
+    // The edit is seen once its nodes are (a fit for a bar closing may come between the text and its layout).
+    const sameIds = ids.size === before.size && [...ids].every((id) => before.has(id));
+    if (!sameIds) fittedEdited.current = editedRef.current;
     const free = height - top - bottom;
     const covered = (top || bottom) && free > height / 4;
     // Beside a floating panel only while that leaves a usable strip; past that the panel is the reader's focus.
@@ -163,19 +170,28 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
       const [y0, y1] = [covered ? top : 0, (covered ? top : 0) + freeHeight];
       return whole ? left >= 0 && right <= freeWidth && top_ >= y0 && bottom_ <= y1 : right > 0 && left < freeWidth && bottom_ > y0 && top_ < y1;
     };
+    // The same nodes of the same text, laid out again (its layout settling): a view kept for the edit stays kept.
+    if (wasHeld && sameEdit && sameIds) {
+      held.current = true;
+      gone.current = lost;
+      return;
+    }
     // Only taken away by an edit (a delete): the view stays while what is left is in sight (a fit would zoom it about).
     if (byEdit && ids.size < before.size && [...ids].every((id) => before.has(id)) && inSight(getNodesBounds(nodes, nodeOrigin), false)) {
       gone.current = new Set([...before].filter((id) => !ids.has(id)));
+      held.current = true;
       return;
     }
     const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
     const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
-    // What a delete took, back (its undo) where the reader can see it: the view stays as it is.
-    if (byEdit && arrived.length > 0 && arrived.every((n) => lost.has(n.id)) && inSight(getNodesBounds(arrived, nodeOrigin), true)) {
+    // What a delete took, back (its undo): the view stays as it is, where it was deleted from (a selection the sheet
+    // would cover is panned clear by useKeepInView, not zoomed).
+    if (byEdit && arrived.length > 0 && arrived.every((n) => lost.has(n.id))) {
       // Not an addition to follow (the last added, deleted and back): a later fit of the same nodes mustn't move it.
       added.current = undefined;
+      held.current = true;
       return;
     }
     // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.

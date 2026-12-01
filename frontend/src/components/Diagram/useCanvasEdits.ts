@@ -197,7 +197,16 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
       return false;
     }
     // Each component that can't go (a use case uses it) stays, and the rest goes: one edit, and a notice of what stayed.
-    const blocked: { id: string; why: string }[] = [];
+    const blocked: { id: string; why: string; name?: string }[] = [];
+    // So does a connection a use case's step goes along: its ends stay (they are in the use case), and so must it.
+    const nameOf = (id: string) => blocked.find((b) => b.id === id)?.name ?? diagram.nodes.find((n) => n.id === id)?.name ?? id;
+    const going = edges.filter((e) => {
+      const use = diagram.useCases.find((u) =>
+        u.scenarios.some((sc) => sc.steps.some((st) => (st.fromServiceId === e.source && st.toServiceId === e.target) || (st.fromServiceId === e.target && st.toServiceId === e.source))),
+      );
+      if (use) blocked.push({ id: e.id, name: `the connection ${nameOf(e.source)} → ${nameOf(e.target)}`, why: `Used in the use case “${use.name}”; remove those steps first.` });
+      return !use;
+    });
     // removeNode only sees this document's use cases.
     for (const id of nodes) {
       const usedElsewhere = diagram.useCases.find((u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((st) => st.fromServiceId === id || st.toServiceId === id)));
@@ -205,7 +214,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     }
     // Edge ids count duplicates across every file; the text edit needs this document's own ids.
     const rootEdges = parse(source).diagram.edges;
-    const rootIds = edges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
+    const rootIds = going.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
     let next = removeConnections(source, rootIds);
     for (const id of nodes) {
       if (blocked.some((b) => b.id === id)) continue;
@@ -213,24 +222,26 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
       if (result.error !== undefined) blocked.push({ id, why: result.error });
       else next = result.source;
     }
-    if (blocked.length > 0 && blocked.length === nodes.length && edges.length === 0) {
+    if (blocked.length > 0 && blocked.length === nodes.length + edges.length - going.length && going.length === 0) {
       onNotice(blocked[0].why);
       return false;
     }
     apply(() => next);
-    const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
     // In practice the imported file is the problem's own: said so, rather than its file name.
     const keptWhat = (start: boolean) => `${kept === 1 ? (start ? 'One item' : 'one item') : `${kept} items`} ${fixedImports ? `that ${kept === 1 ? 'comes' : 'come'} with the problem` : `of ${keptFile}`}`;
     const keptNote = kept > 0 && keptFile ? ` ${keptWhat(true)} ${kept === 1 ? 'stays' : 'stay'} too.` : '';
-    if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}${keptNote}`);
+    if (blocked.length > 0) {
+      const stays = blocked.length === 1 ? (blocked[0].name ? `${blocked[0].name} stays` : `“${nameOf(blocked[0].id)}” stays`) : `${blocked.length} items stay`;
+      onNotice(`Deleted the rest; ${stays}. ${blocked[0].why}${keptNote}`);
+    }
     else if (kept > 0 && keptFile) onNotice(`Deleted; ${keptWhat(false)} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
     else {
       // Said as duplicate and paste say theirs, with the way back.
       const what =
-        nodes.length + edges.length > 1
-          ? edges.length === 0 && nodes.every((id) => diagram.nodes.find((n) => n.id === id)?.kind === 'component')
+        nodes.length + going.length > 1
+          ? going.length === 0 && nodes.every((id) => diagram.nodes.find((n) => n.id === id)?.kind === 'component')
             ? `${nodes.length} components`
-            : `${nodes.length + edges.length} items`
+            : `${nodes.length + going.length} items`
           : nodes.length === 1
             ? `“${nameOf(nodes[0])}”`
             : 'a connection';

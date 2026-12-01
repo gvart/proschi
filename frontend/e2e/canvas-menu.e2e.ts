@@ -181,6 +181,33 @@ test.describe('selecting several', () => {
     await expect(notice).toBeVisible();
   });
 
+  test('deleting a pinned component, and its undo, leave the view where it was', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page);
+    const box = (await node(page, 'Shop').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2 + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => editorText(page)).toMatch(/"Shop" \[Browser\] pos /);
+    await page.getByRole('button', { name: 'Fit View' }).click();
+    await page.waitForTimeout(600);
+    await node(page, 'Shop').click();
+    await page.waitForTimeout(600);
+    const view = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform));
+    // The same zoom, and at most the nudge that keeps the diagram clear of the selection bar as it goes.
+    const same = (a: DOMMatrix, b: DOMMatrix) => a.a === b.a && Math.abs(a.e - b.e) <= 30 && Math.abs(a.f - b.f) <= 30;
+    const before = await view();
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(2);
+    await page.waitForTimeout(800);
+    expect(same(await view(), before), `${await view()} vs ${before}`).toBe(true);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await page.waitForTimeout(800);
+    expect(same(await view(), before), `${await view()} vs ${before}`).toBe(true);
+  });
+
   test('the delete notice goes once Ctrl/Cmd+Z undoes the delete', async ({ page }) => {
     await open(page);
     const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });
@@ -486,6 +513,17 @@ test.describe('selecting several', () => {
     const pink = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--c-pink').trim().split(/\s+/).join(', ')})`);
     await expect.poll(() => edge.locator('.react-flow__edge-path').evaluate((p) => getComputedStyle(p).stroke)).toBe(pink);
     await expect.poll(() => edge.locator('.pc-edge-head').evaluate((p) => getComputedStyle(p).fill)).toBe(pink);
+  });
+
+  test('a connection a use case goes along stays through a delete, with the components at its ends', async ({ page }) => {
+    await open(page, `${SOURCE}usecase "Buy" {\n  client -> api\n}\n`);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await edgeLabel(page, 'HTTP').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('Delete');
+    // Nothing could go: the notice says why.
+    await expect(page.getByRole('status').filter({ hasText: /Used in the use case “Buy”/ })).toBeVisible();
+    await expect.poll(() => editorText(page)).toMatch(/^client -> api : HTTP$/m);
   });
 
   test('Delete removes what it can and says what a use case keeps', async ({ page }) => {
