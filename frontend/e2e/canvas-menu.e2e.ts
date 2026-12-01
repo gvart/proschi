@@ -251,6 +251,15 @@ test.describe('selecting several', () => {
     await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
   });
 
+  test('a new diagram gives the canvas the keys', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'New diagram' }).click();
+    await expect(canvasNodes(page)).toHaveCount(0);
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('Escape in a settings field puts back what was typed, then gives the canvas the keys', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

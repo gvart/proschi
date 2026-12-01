@@ -745,6 +745,16 @@ export default function Playground() {
       openDoc((s) => addDocIn(s, BLANK_SOURCE, folder));
       setDrawer(false);
       setFilesPeek(false);
+      // Once it is drawn, its keys are the new diagram's: the canvas (or the code, in Code mode), not the button or
+      // menu that made it, unless they went to a field or a dialog meanwhile.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const active = document.activeElement;
+          if (active && active !== document.body && active.closest('input, textarea, [contenteditable], [role="dialog"]')) return;
+          if (!visual && !window.matchMedia('(pointer: coarse)').matches) return focusCodeRef.current();
+          [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
+        }),
+      );
     },
     renameFile: (id, base) =>
       changeFiles((s) => {
