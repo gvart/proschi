@@ -208,6 +208,43 @@ test.describe('selecting several', () => {
     expect(same(await view(), before), `${await view()} vs ${before}`).toBe(true);
   });
 
+  test('deleting the last pinned component of the starter diagram, and its undo, keep the zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('app/');
+    await page.evaluate(() => localStorage.setItem('proschi.editor.mode', 'visual'));
+    await page.reload();
+    await layoutSettled(page);
+    const start = await canvasNodes(page).count();
+    await page.locator('.react-flow__pane').click({ position: { x: 40, y: 400 } });
+    await page.keyboard.press('a');
+    await page.keyboard.type('queue');
+    await page.keyboard.press('Enter');
+    await page.locator('.pc-node__name-field').press('Escape');
+    await expect(canvasNodes(page)).toHaveCount(start + 1);
+    await layoutSettled(page);
+    const added = canvasNodes(page).last();
+    const box = (await added.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 60, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => editorText(page)).toMatch(/ pos -?\d+,-?\d+/);
+    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    await added.click();
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: 'Fit View' }).click();
+    await page.waitForTimeout(600);
+    const before = await zoom();
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(start);
+    await page.waitForTimeout(800);
+    expect(await zoom()).toBe(before);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(start + 1);
+    await page.waitForTimeout(800);
+    expect(await zoom()).toBe(before);
+  });
+
   test('after a delete that kept the view, a resize fits the diagram again', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

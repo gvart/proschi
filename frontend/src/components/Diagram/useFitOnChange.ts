@@ -178,8 +178,11 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     /** Some of `box` on the pane at all, under its bars and sheet too. */
     const onPane = (box: Rect) => (box.x + box.width) * zoomNow + tx > 0 && box.x * zoomNow + tx < width && (box.y + box.height) * zoomNow + ty > 0 && box.y * zoomNow + ty < height;
     // The same nodes of the same text, laid out again (its layout settling), what is left still in sight: a view kept
-    // for the edit stays kept. Not a fit for the pane alone (a resize, a panel, the phone's sheet): that one fits.
-    if (wasHeld && sameEdit && sameIds && !glideOnly && !coverOnly && inSight(getNodesBounds(nodes, nodeOrigin), false)) {
+    // for the edit stays kept. So for a bar over the pane going with it (the selection's), while all of it stays in
+    // sight. Not a fit for the pane itself (a resize, a panel), nor a sheet that covers some of it: those fit.
+    const settling = !glideOnly && !coverOnly && inSight(getNodesBounds(nodes, nodeOrigin), false);
+    const uncovered = coverOnly && !glideOnly && inSight(getNodesBounds(nodes, nodeOrigin), true);
+    if (wasHeld && sameEdit && sameIds && (settling || uncovered)) {
       held.current = true;
       gone.current = lost;
       return;
