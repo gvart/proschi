@@ -1,0 +1,36 @@
+frontend/e2e/canvas-parity.e2e.ts
+  s_0526d2c5f3549d::t_b796923b670ebe 130-138
+frontend/src/components/Diagram/useCanvasEdits.ts
+  s_0526d2c5f3549d::t_b483bb7a3c4e78 111-113,117
+  s_0526d2c5f3549d::t_af26779888197e 20,30-32,89
+  s_0526d2c5f3549d::t_54c26169ddd920 114-116
+  s_0526d2c5f3549d::t_882995334f585d 7-19,21-29,33-35,84,94-95,99-100,105-106,108-109
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_cba63a6f407dd3 417,420,554,613
+frontend/e2e/canvas-overlap.e2e.ts
+  s_0526d2c5f3549d::t_0d657d75f9bee5 59-71
+  s_0526d2c5f3549d::t_135776fb4db47a 111-122
+frontend/src/components/Playground/Playground.tsx
+  s_0526d2c5f3549d::t_78ce56ce5efb01 175-189,667-668,751-753
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_cba63a6f407dd3 23,95-97,471,492
+frontend/e2e/canvas-editing.e2e.ts
+  s_0526d2c5f3549d::t_866b6a35c9c1b7 68,70-76,80,82-83
+  s_0526d2c5f3549d::t_172cdbbaae6e79 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a7e2f5f2cf4444e96fe6caf0f7db9c6c102cc847",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
