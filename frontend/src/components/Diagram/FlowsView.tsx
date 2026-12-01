@@ -24,6 +24,9 @@ interface FlowsViewProps {
 }
 
 /** Keys that belong to a control with its own letter keys (a select's type-ahead, a menu): F there is not the switch. */
+/** Keys that, pressed alone, aren't something done in the view. */
+const MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'CapsLock']);
+
 const OWN_KEYS = '[role="combobox"], [role="menu"], [role="dialog"], [role="listbox"]:not([data-sequence])';
 
 export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: FlowsViewProps) {
@@ -55,7 +58,7 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
       else onRedo();
       return;
     }
-    if (onToggle && !e.defaultPrevented && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target) && !(e.target as Element).closest?.(OWN_KEYS)) {
+    if (onToggle && !e.defaultPrevented && !e.repeat && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingIn(e.target) && !(e.target as Element).closest?.(OWN_KEYS)) {
       e.preventDefault();
       setByKey(!shown);
       onToggle();
@@ -73,7 +76,7 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
           data-testid="flows-view"
           data-by-key={byKey || undefined}
           // Anything else done in the view (another key, a click) ends F's way back.
-          onKeyDownCapture={(e) => byKey && !(e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) && setByKey(false)}
+          onKeyDownCapture={(e) => byKey && !MODIFIERS.has(e.key) && !(e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) && setByKey(false)}
           onPointerDownCapture={() => byKey && setByKey(false)}
           className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col">
           {view}

@@ -26,13 +26,13 @@ interface TypePickerProps {
  */
 /**
  * The choice the highlight starts on as a name is typed (the list stays grouped): the name typed, else the first that
- * starts with it, else the first with a word that does, else the first.
+ * starts with it, else the first with words that do ("api gateway": AWS API Gateway), else the first.
  */
 function bestMatch(choices: readonly TypeChoice[], query: string): number {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
   const names = choices.map((c) => c.name.toLowerCase());
-  for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => n.split(/[\s/-]+/).some((w) => w.startsWith(q))]) {
+  for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => ` ${n.replace(/[/-]/g, ' ')}`.includes(` ${q}`)]) {
     const i = names.findIndex(fits);
     if (i >= 0) return i;
   }

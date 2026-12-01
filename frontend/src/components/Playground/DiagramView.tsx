@@ -242,11 +242,14 @@ export default function DiagramView({
   // An empty diagram opens on its starter: its Flows would have nothing to show (a new diagram after one left in Flows).
   const noComponents = !!flows && flows.diagram.nodes.length === 0;
   const flowsOpen = canAdd && !!flows && flowsShown && !noComponents;
+  // Forgotten only for a diagram that really has none: editable here (not Code mode's view), and its text nothing but a
+  // title and comments (imports still loading, or text not parsed yet, leave it empty for a moment).
+  const forgetFlows = noComponents && canAdd && !viewOnly && !/^[ \t]*(?!#|title\b)\S/m.test(flows.source);
   useEffect(() => {
-    if (noComponents && flowsShown) setFlowsShown(false);
+    if (forgetFlows && flowsShown) setFlowsShown(false);
     // setFlowsShown is new each render (it saves the choice too).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noComponents, flowsShown]);
+  }, [forgetFlows, flowsShown]);
   const onFlowsShown = flows?.onShown;
   // A phone's Flows list has no tabs of its own: the page's scenario bar stays there.
   useEffect(() => onFlowsShown?.(flowsOpen && !phone), [flowsOpen, phone, onFlowsShown]);

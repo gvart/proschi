@@ -292,6 +292,23 @@ test.describe('selecting several', () => {
     await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
   });
 
+  test('Flows stays the view to come back to when the code is emptied for a moment', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Flows', exact: true }).click();
+    await expect(page.getByTestId('flows-view')).toBeVisible();
+    await setMode(page, 'code');
+    const text = await editorText(page);
+    const editor = codeEditor(page);
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(800);
+    await page.keyboard.insertText(text);
+    await expect.poll(() => editorText(page)).toBe(text);
+    await setMode(page, 'visual');
+    await expect(page.getByTestId('flows-view')).toBeVisible();
+  });
+
   test('Escape in a settings field puts back what was typed, then gives the canvas the keys', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

@@ -1524,7 +1524,7 @@ function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; 
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           // [data-by-key]: FlowsView's mark while nothing but F happened since F showed the view.
-          const toggle = e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !!e.currentTarget.closest('[data-by-key]');
+          const toggle = e.key === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && !!e.currentTarget.closest('[data-by-key]');
           if ((e.key !== 'Escape' && !toggle) || value !== '') return;
           e.preventDefault();
           e.stopPropagation();
