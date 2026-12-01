@@ -160,6 +160,23 @@ test.describe('the view', () => {
     }
     await page.waitForTimeout(400);
     expect(await zoom()).toBeGreaterThanOrEqual(Math.min(start, 0.75) - 0.01);
+
+    // A resized window keeps to the copies rather than fitting them all small again.
+    await page.setViewportSize({ width: 1300, height: 860 });
+    await page.waitForTimeout(800);
+    expect(await zoom()).toBeGreaterThanOrEqual(0.74);
+
+    // Zoomed in closer than a fit would go, a duplicate keeps that zoom.
+    await page.getByRole('button', { name: 'zoom in' }).click();
+    await page.getByRole('button', { name: 'zoom in' }).click();
+    await page.waitForTimeout(400);
+    const close = await zoom();
+    expect(close).toBeGreaterThan(1.1);
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(14);
+    await layoutSettled(page);
+    await page.waitForTimeout(400);
+    expect(await zoom()).toBeCloseTo(close, 2);
   });
 
   test('a resized window fits the diagram again', async ({ page }) => {

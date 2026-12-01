@@ -84,6 +84,8 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   /** The nodes of the last fit, to tell an addition; and the node it followed (see `added`). */
   const fittedIds = useRef<ReadonlySet<string>>(new Set());
   const added = useRef<string | undefined>(undefined);
+  /** The nodes the last fit went to rather than fitting all (an addition, see ADD_MIN_ZOOM): a resize keeps to them. */
+  const followed = useRef<readonly string[]>([]);
   /** The `still` of the last fit, to tell a change of it, which is fitted before paint. */
   const fittedStill = useRef(still);
 
@@ -130,7 +132,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
     const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
-    const newcomers = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
+    const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
+    // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.
+    const newcomers = arrived.length > 0 ? arrived : glideOnly ? nodes.filter((n) => followed.current.includes(n.id)) : [];
     // Too small to read after an addition: the view keeps its zoom (a readable one at least) and goes to what was
     // added, in the middle of the free part, unless that is in sight already.
     const readable =
@@ -138,7 +142,8 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
         ? (() => {
             const box = getNodesBounds(newcomers, nodeOrigin);
             const [tx, ty, now] = state.transform;
-            const zoom = Math.min(Math.max(now, ADD_MIN_ZOOM), maxZoom, FIT_MAX_ZOOM);
+            // The reader's zoom stays, closer in too; only one too small to read goes up to ADD_MIN_ZOOM.
+            const zoom = now >= ADD_MIN_ZOOM ? Math.min(now, maxZoom) : Math.min(ADD_MIN_ZOOM, maxZoom);
             const offsetY = covered ? top : 0;
             const inSight =
               zoom === now && box.x * now + tx >= 0 && (box.x + box.width) * now + tx <= freeWidth && box.y * now + ty >= offsetY && (box.y + box.height) * now + ty <= offsetY + freeHeight;
@@ -146,6 +151,7 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
             return { x: freeWidth / 2 - (box.x + box.width / 2) * zoom, y: freeHeight / 2 - (box.y + box.height / 2) * zoom, zoom };
           })()
         : viewport;
+    followed.current = readable === viewport ? [] : newcomers.map((n) => n.id);
     const next = covered ? { ...readable, y: readable.y + top } : readable;
     target.current = { ...next, at: performance.now() + (ms ?? 0) };
     if (now) {

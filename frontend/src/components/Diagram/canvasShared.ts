@@ -334,7 +334,7 @@ const LINE_STEP = 24;
 /**
  * The connections drawn in the canvas `root`, as thin boxes along their
  * straight runs, in flow coordinates (an edge path's own): what clearSpot
- * keeps a new component off, so it covers no line or label.
+ * keeps a new component off, so it covers no line.
  */
 export function connectionLines(root: ParentNode | null | undefined): Obstacle[] {
   const lines: Obstacle[] = [];
@@ -450,10 +450,16 @@ export function usePanTo(top: number): (id: string) => void {
  */
 export function useBoxedEdgesOnly(): () => void {
   const store = useStoreApi();
+  // A frame later: the canvas is controlled, so the box's last selection changes come back through its props first.
   return useRef(() => {
-    const { getNodes, edges, unselectNodesAndEdges } = store.getState();
-    const boxed = new Set(getNodes().filter((n) => n.selected).map((n) => n.id));
-    const leaving = edges.filter((e) => e.selected && !(boxed.has(e.source) && boxed.has(e.target)));
-    if (leaving.length > 0) unselectNodesAndEdges({ nodes: [], edges: leaving });
+    requestAnimationFrame(() => letGo(store));
   }).current;
+}
+
+/** Deselects the selected connections without both ends among the selected nodes. */
+function letGo(store: ReturnType<typeof useStoreApi>) {
+  const { getNodes, edges, unselectNodesAndEdges } = store.getState();
+  const boxed = new Set(getNodes().filter((n) => n.selected).map((n) => n.id));
+  const leaving = edges.filter((e) => e.selected && !(boxed.has(e.source) && boxed.has(e.target)));
+  if (leaving.length > 0) unselectNodesAndEdges({ nodes: [], edges: leaving });
 }

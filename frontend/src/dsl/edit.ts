@@ -145,7 +145,9 @@ export function retargetConnection(source: string, edgeId: string, from: string,
 /**
  * The text of the nodes `ids` and of the connections between them, as pasteNodes
  * takes it (and as it would be written in code). Groups, systems and what
- * imported files declare are left out.
+ * imported files declare are left out. A group's member comes out of its
+ * group, so its `pos` (the group's own coordinates) is left behind: the
+ * layout places the copy.
  */
 export function copyNodes(source: string, ids: Iterable<string>): string {
   const { diagram } = parse(source);
@@ -153,10 +155,12 @@ export function copyNodes(source: string, ids: Iterable<string>): string {
   const lines = source.split('\n');
   const out: string[] = [];
   const copied = new Set<string>();
+  const unpin: string[] = [];
   for (const node of diagram.nodes) {
     if (!wanted.has(node.id) || node.kind === 'group' || node.kind === 'system' || node.loc.file !== undefined) continue;
     out.push(node.implicit ? node.id : lines[node.loc.line - 1].trim());
     copied.add(node.id);
+    if (node.parent && node.position) unpin.push(node.id);
   }
   for (const edge of diagram.edges) {
     if (edge.loc.file !== undefined || edge.sourcePort || edge.targetPort || !copied.has(edge.source) || !copied.has(edge.target)) continue;
@@ -165,7 +169,8 @@ export function copyNodes(source: string, ids: Iterable<string>): string {
     statement[0] = statement[0].trim();
     out.push(statement.join('\n'));
   }
-  return out.length > 0 ? `${out.join('\n')}\n` : '';
+  if (out.length === 0) return '';
+  return unpin.reduce((text, id) => clearPosition(text, id), `${out.join('\n')}\n`);
 }
 
 /** `id` when no node has it yet, else the same with the next free number: `api` → `api2`, `api2` → `api3`. */

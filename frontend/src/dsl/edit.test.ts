@@ -377,6 +377,10 @@ describe('copy, paste and duplicate', () => {
     expect(parse(duplicateNodes('y "Year 2024"', ['y']).source).diagram.nodes.map((n) => n.name)).toEqual(['Year 2024', 'Year 2024 2']);
   });
 
+  it('copies a pinned member of a group without its pos, which only meant something inside the group', () => {
+    expect(copyNodes('group g pos 1000,1000 {\n  a [REST API] pos 500,500\n}', ['a'])).toBe('a [REST API]\n');
+  });
+
   it('keeps the ids when pasting into a diagram that does not use them', () => {
     expect(pasteNodes('x', 'api\ndb\napi -> db\n', { offset: { x: 0, y: 0 } })).toEqual({ source: 'x\napi\ndb\napi -> db\n', ids: ['api', 'db'] });
   });

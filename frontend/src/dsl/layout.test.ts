@@ -66,15 +66,16 @@ describe('layoutDiagram', () => {
     expect(freePlace(box, [pinned, box], 'RIGHT')).toEqual({ x: 0, y: 100 });
   });
 
-  it('finds a free place quickly among hundreds of hand-placed components', () => {
+  it('finds a free place quickly among a thousand hand-placed components', () => {
     // Off any grid, as dragged components are: every edge a different candidate.
     let seed = 7;
     const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const others = Array.from({ length: 400 }, () => ({ position: { x: Math.round(next() * 6000), y: Math.round(next() * 4000) }, width: 240, height: 60 }));
-    const box = { position: { x: 3000, y: 2000 }, width: 240, height: 60 };
+    const others = Array.from({ length: 1000 }, () => ({ position: { x: Math.round(next() * 9000), y: Math.round(next() * 6000) }, width: 240, height: 60 }));
+    const box = { position: { x: 4500, y: 3000 }, width: 240, height: 60 };
     const start = performance.now();
     const at = freePlace(box, others);
-    expect(performance.now() - start).toBeLessThan(150);
+    // Seconds before the best-first search; well under a tenth of that now, with room for a busy machine.
+    expect(performance.now() - start).toBeLessThan(500);
     const clear = others.every((o) => at.x >= o.position.x + o.width + 40 || o.position.x >= at.x + box.width + 40 || at.y >= o.position.y + o.height + 40 || o.position.y >= at.y + box.height + 40);
     expect(clear).toBe(true);
   });
