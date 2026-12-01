@@ -1,0 +1,52 @@
+frontend/e2e/canvas-overlap.e2e.ts
+  s_0526d2c5f3549d::t_922b20c31dca26 87-89,91,97
+  s_0526d2c5f3549d::t_529bb0e89c6cb5 85-86,90,92-96,98-103
+frontend/src/dsl/autoLayout.ts
+  s_0526d2c5f3549d::t_ae277412252400 1162-1163,1172-1173,1178-1180,1183-1184,1239
+  s_0526d2c5f3549d::t_6fb3c06ee5c8f4 1187-1192,1195-1237
+frontend/src/components/Playground/DiagramView.tsx
+  s_0526d2c5f3549d::t_ba9124c8829a47 17,331
+frontend/src/components/Diagram/canvasShared.ts
+  s_0526d2c5f3549d::t_a40df4c052cca0 6,330-366,370-372,374,379
+  s_0526d2c5f3549d::t_fc91aa89aea0c1 393,395,414-419
+  s_0526d2c5f3549d::t_309e4543528b9b 400-407
+frontend/src/components/Diagram/useCanvasEdits.ts
+  s_0526d2c5f3549d::t_309e4543528b9b 108-109,116-117,217-218
+  s_0526d2c5f3549d::t_fc91aa89aea0c1 99
+frontend/src/dsl/edit.ts
+  s_0526d2c5f3549d::t_309e4543528b9b 242-244
+frontend/src/dsl/layout.test.ts
+  s_0526d2c5f3549d::t_309e4543528b9b 56
+  s_0526d2c5f3549d::t_98aa2d7cde0f5c 69-81
+frontend/src/dsl/edit.test.ts
+  s_0526d2c5f3549d::t_cf87b07ee6969e 375-379
+frontend/src/components/Diagram/EditableCanvas.tsx
+  s_0526d2c5f3549d::t_ba9124c8829a47 28,111,277
+  s_0526d2c5f3549d::t_2564ed3dd75cca 2
+plugin/hooks/raster.cjs
+  s_18b57982fdff93::t_9d5906e5f6a492 1-3,5-7,9,18-20,22,24,26,34,49,51,63-65,90,92,100,103-104,106,109,115,1453-1454,1465-1466,1468-1472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "15aff279c8b6d3275be3dcaf2fb7b5653aa4fcc4",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    },
+    "s_18b57982fdff93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e1ab462-0691-4e8e-96cc-a5aaadd71285",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
