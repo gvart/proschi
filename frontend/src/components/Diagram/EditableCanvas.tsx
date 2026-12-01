@@ -679,8 +679,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     finishNameRef.current = finishName;
   });
   const nodeActions = useMemo<NodeActions | null>(
-    () => (viewOnly ? null : { editing, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: (id, at) => setAddAfter({ from: id, ...at }) }),
-    [editing, viewOnly],
+    () => (viewOnly ? null : { editing, fresh: !!editing && editing === lastAdded, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: (id, at) => setAddAfter({ from: id, ...at }) }),
+    [editing, lastAdded, viewOnly],
   );
 
   return (

@@ -45,6 +45,9 @@ export function FlowsView({ phone, view, onToggle, onUndo, onRedo, children }: F
     const step = historyKey(e);
     if (step) {
       e.preventDefault();
+      // From a settings field (one not typed in): the diagram's undo, so the canvas takes the keys; the field may go
+      // with the selection the undo changes, which would leave them on the page.
+      if ((e.target as Element).closest?.('input, textarea')) columnRef.current?.querySelector<HTMLElement>('[data-canvas-focus]')?.focus({ preventScroll: true });
       if (step === 'undo') onUndo();
       else onRedo();
       return;

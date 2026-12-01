@@ -55,7 +55,9 @@ export function useZenMode(): ZenMode {
       requestAnimationFrame(() => {
         const active = document.activeElement;
         if (active && active !== document.body && !active.closest('[inert]')) return;
-        const work = [...document.querySelectorAll<HTMLElement>('.cm-content, [data-canvas-focus]')].find((el) => el.getClientRects().length > 0 && !el.closest('[inert]'));
+        // Not the code on a touch screen, where that opens the on-screen keyboard.
+        const coarse = window.matchMedia('(pointer: coarse)').matches;
+        const work = [...document.querySelectorAll<HTMLElement>(coarse ? '[data-canvas-focus]' : '.cm-content, [data-canvas-focus]')].find((el) => el.getClientRects().length > 0 && !el.closest('[inert]'));
         work?.focus({ preventScroll: true });
       });
   }, []);

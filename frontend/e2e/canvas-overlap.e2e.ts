@@ -293,15 +293,14 @@ test.describe('the view', () => {
     expect(left).toBeGreaterThanOrEqual(pane.x);
   });
 
-  test('after additions, none of the components is left under the open legend', async ({ page }) => {
+  test('after additions, none of the components is left under the legend open on a first view', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    // A first view, where the legend shows open by itself (from the next one on it starts folded).
+    await page.addInitScript(() => localStorage.setItem('proschi.editor.mode', 'visual'));
     await page.goto('app/');
-    await page.evaluate(() => localStorage.setItem('proschi.editor.mode', 'visual'));
-    await page.reload();
     await waitForCanvas(page, 3);
     await layoutSettled(page);
     const legend = page.locator('.pc-legend');
-    if ((await legend.getAttribute('open')) === null) await legend.locator('summary').click();
     await expect(legend.getByText('Bottleneck')).toBeVisible();
     await canvasNodes(page).filter({ hasText: 'User' }).click();
     await page.keyboard.press('Escape');
@@ -323,6 +322,17 @@ test.describe('the view', () => {
       card,
     );
     expect(under).toEqual([]);
+    // Here there was no room but its own: it folded. Opened again by the reader, it stays open through the next fit
+    // (folding it is theirs now).
+    await expect(legend).not.toHaveAttribute('open');
+    await legend.locator('summary').click();
+    await expect(legend.getByText('Bottleneck')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await addFromPalette(page, 'cdn', 'CDN');
+    await expect(canvasNodes(page)).toHaveCount(6);
+    await layoutSettled(page);
+    await page.waitForTimeout(500);
+    await expect(legend.getByText('Bottleneck')).toBeVisible();
   });
 
   test('a resized window fits the diagram again', async ({ page }) => {

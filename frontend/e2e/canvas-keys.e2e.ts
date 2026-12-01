@@ -62,6 +62,19 @@ test.describe('the command bar', () => {
     await expect(page.locator('.pc-node__name-field')).toHaveCount(0);
   });
 
+  test('Ctrl/Cmd+Z while renaming a component already there leaves the diagram alone', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('+');
+    await expect.poll(() => editorText(page)).toMatch(/^api "Orders API" \[REST API\] x2$/m);
+    const after = await editorText(page);
+    await page.keyboard.press('F2');
+    await expect(page.locator('.pc-node__name-field')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(300);
+    expect(await editorText(page)).toBe(after);
+  });
+
   test('a pointer resting over the list doesn’t take the highlight from the first match as the list changes', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

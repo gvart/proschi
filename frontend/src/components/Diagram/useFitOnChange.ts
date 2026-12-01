@@ -233,7 +233,7 @@ const CARD_GAP = 12;
  * `view` (offsets from the pane's free part, `offsetY` below its top) moved so none of `boxes`, in flow coordinates, is
  * under a card over the pane (the legend): to the card's left, else below it, where that keeps `room` (what the fit
  * shows) in the free part; else, given `beside` (a fit into a narrower width), fitted beside the card while that stays
- * readable (ADD_MIN_ZOOM); else the card, a <details>, is folded. Each card is looked at once: there is one legend at a time.
+ * readable (ADD_MIN_ZOOM); else the card, a <details>, is folded. The cards (the load legend, a diagram's own legend) are looked at once each, in order.
  */
 function uncover(view: Viewport, boxes: Rect[], room: Rect, root: HTMLElement, pane: HTMLElement, offsetY: number, height: number, beside?: (width: number) => Viewport): Viewport {
   const origin = pane.getBoundingClientRect();
@@ -258,8 +258,12 @@ function uncover(view: Viewport, boxes: Rect[], room: Rect, root: HTMLElement, p
     else {
       const narrower = beside?.(left - CARD_GAP);
       if (narrower && narrower.zoom >= ADD_MIN_ZOOM) return narrower;
-      // No room either way: the card folds to its title (the legend's own toggle, remembered as the reader's would be).
-      if (el instanceof HTMLDetailsElement && el.open) el.open = false;
+      // No room either way: the card folds to its title, unless the reader opened it here (data-keep-open); marked, so
+      // the legend doesn't remember the fold as the reader's.
+      if (el instanceof HTMLDetailsElement && el.open && !el.hasAttribute('data-keep-open')) {
+        el.dataset.autoFold = '1';
+        el.open = false;
+      }
     }
   }
   return { ...view, x, y };

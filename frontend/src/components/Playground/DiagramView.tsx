@@ -479,8 +479,8 @@ export default function DiagramView({
   const readOnly = playing || viewOnly || crumbs.length > 1;
   const nodeActions = useMemo<NodeActions | null>(
     // While a Flows step is picked, a click on a node picks it: no "+" to land on instead.
-    () => (readOnly ? null : { editing, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
-    [readOnly, editing, canAdd],
+    () => (readOnly ? null : { editing, fresh: !!editing && editing === lastAdded, onName: (id, name) => finishNameRef.current(id, name), onAddAfter: canAdd ? (id, at) => setAddAfter({ from: id, ...at }) : undefined }),
+    [readOnly, editing, lastAdded, canAdd],
   );
 
   const deleteSelection = () => {

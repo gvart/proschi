@@ -230,6 +230,27 @@ test.describe('selecting several', () => {
     await expect(owner).toHaveValue('');
   });
 
+  test('Ctrl/Cmd+Z from a settings field that closes it leaves the canvas the keys', async ({ page }) => {
+    await open(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('a');
+    await page.keyboard.type('kafka');
+    await page.keyboard.press('Enter');
+    await expect(canvasNodes(page)).toHaveCount(count + 1);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await node(page, 'Shop').click();
+    await page.getByRole('tab', { name: 'Selection' }).click();
+    const owner = page.getByRole('textbox', { name: 'Owner team' });
+    await owner.click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(count);
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('Escape in a settings field puts back what was typed, then gives the canvas the keys', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();
