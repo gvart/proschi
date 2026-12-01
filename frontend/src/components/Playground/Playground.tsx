@@ -1013,8 +1013,15 @@ export default function Playground() {
     // The code shown: a team file's when one is open (the root's editor is hidden then).
     focusCodeRef.current = () => (team ? teamEditorRef : editorRef).current?.focus();
   });
-  const undoCanvas = useCallback(() => void editorRef.current?.undo(), []);
-  const redoCanvas = useCallback(() => void editorRef.current?.redo(), []);
+  // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo makes it stale.
+  const undoCanvas = useCallback(() => {
+    setNotice(null);
+    editorRef.current?.undo();
+  }, [setNotice]);
+  const redoCanvas = useCallback(() => {
+    setNotice(null);
+    editorRef.current?.redo();
+  }, [setNotice]);
 
   const connectNodes = (from: string, to: string) => {
     if (systems.focusFile || importedNodes.has(from) || importedNodes.has(to)) return setNotice(`Declared in ${systems.focusFile ?? importedNodes.get(from) ?? importedNodes.get(to)}; connect it there.`);

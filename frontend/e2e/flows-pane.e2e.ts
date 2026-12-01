@@ -89,6 +89,24 @@ test.describe('the Flows view', () => {
     await expect(field).toHaveCount(0);
   });
 
+  test('with no use case yet, F again goes back to the diagram until a name is typed', async ({ page }) => {
+    await page.goto(link('web "Web" [Web App]\napi "API" [REST API]\nweb -> api\n'));
+    await waitForCanvas(page, 2);
+    await canvasNodes(page).first().click();
+    await page.keyboard.press('f');
+    const field = page.getByLabel('Name the first use case');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('f');
+    await expect(switchTo(page, 'Architecture')).toHaveAttribute('aria-pressed', 'true');
+    await expect(field).toHaveCount(0);
+    // Typed in, F is a letter of the name.
+    await page.keyboard.press('f');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('Buy');
+    await page.keyboard.press('f');
+    await expect(field).toHaveValue('Buyf');
+  });
+
   test('takes the whole canvas column and draws the use case as lanes and numbered messages', async ({ page }) => {
     await openEditor(page);
     const canvas = (await page.locator('.react-flow').first().boundingBox())!;

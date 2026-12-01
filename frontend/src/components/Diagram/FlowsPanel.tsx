@@ -1499,7 +1499,7 @@ const slotKeyOf = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : '
 
 /**
  * The view with no use case yet: one field to name the first, with the problem's own names as one-click chips.
- * Escape in the empty field goes back to the diagram (the field has the focus, so F types into it).
+ * Escape in the empty field goes back to the diagram, and so does F until a name is typed (Shift+F types a capital).
  */
 function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; onAdd: (name: string) => boolean; onLeave: () => void }) {
   const [value, setValue] = useState('');
@@ -1522,7 +1522,8 @@ function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; 
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== 'Escape' || value !== '') return;
+          const toggle = e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey;
+          if ((e.key !== 'Escape' && !toggle) || value !== '') return;
           e.preventDefault();
           e.stopPropagation();
           onLeave();

@@ -171,6 +171,17 @@ test.describe('selecting several', () => {
     await expect(canvasNodes(page)).toHaveCount(3);
   });
 
+  test('the delete notice goes once Ctrl/Cmd+Z undoes the delete', async ({ page }) => {
+    await open(page);
+    const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });
+    await node(page, 'Shop').click();
+    await page.keyboard.press('Delete');
+    await expect(notice).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await expect(notice).toHaveCount(0, { timeout: 1000 });
+  });
+
   test('the same notice said again shows its full time again', async ({ page }) => {
     await open(page);
     const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });

@@ -173,6 +173,15 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   }, [said, setNotice]);
 
   const imported = useMemo(() => new Map(diagram.nodes.filter((n) => n.loc.file !== undefined).map((n) => [n.id, n.loc.file!])), [diagram]);
+  // A notice is about the edit before ("Deleted …; ⌘+Z undoes."): an undo or redo makes it stale.
+  const undo = () => {
+    setNotice(null);
+    onUndo();
+  };
+  const redo = () => {
+    setNotice(null);
+    onRedo();
+  };
   const edits = useCanvasEdits({ source, diagram, apply: (edit) => onChange(edit(source)), imported, onNotice: setNotice, fixedImports: true });
   const [miniMap, setMiniMap] = useMiniMap();
   /** The node finder: to jump to a node, or to pick the one to connect `from` to. */
@@ -383,8 +392,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
       useCase={flowsUseCase}
       onUseCase={setFlowsUseCase}
       onClose={toggleFlows}
-      onUndo={onUndo}
-      onRedo={onRedo}
+      onUndo={undo}
+      onRedo={redo}
       onShow={phone ? showOnCanvas : undefined}
       layout={phone ? 'phone' : 'pane'}
     />
@@ -692,7 +701,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
 
   return (
     // Ctrl/Cmd+Z in Code mode too: the view-only diagram edits nothing, but undoes and redoes the code it shows.
-    <FlowsView phone={phone} view={flowsPanel} onToggle={flows ? toggleFlows : undefined} onUndo={onUndo} onRedo={onRedo}>
+    <FlowsView phone={phone} view={flowsPanel} onToggle={flows ? toggleFlows : undefined} onUndo={undo} onRedo={redo}>
       <PaletteDock
         open={railOpen}
         tab={railTab}
