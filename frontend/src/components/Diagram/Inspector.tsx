@@ -389,7 +389,11 @@ function TextField({ label, value, unit, placeholder, inputMode, disabled, onCom
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit();
-            if (e.key === 'Escape') setText(value);
+            if (e.key !== 'Escape') return;
+            // First what was typed goes; then the field is left, for the canvas's keys.
+            e.preventDefault();
+            if (text !== value) setText(value);
+            else [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
           }}
           className={`${field} w-full min-w-0 aria-[invalid]:border-fail`}
         />

@@ -640,8 +640,19 @@ export default function Playground() {
   const wasVisual = useRef(visual);
   const linkSelectionRef = useRef<(ids: string[]) => void>(() => {});
   const focusCodeRef = useRef<() => void>(() => {});
+  /** What the code's cursor sits on (linkedIds), for the switch to Visual. */
+  const cursorIdsRef = useRef<readonly string[]>([]);
   useEffect(() => {
     const switched = wasVisual.current && !visual;
+    // Switched to Visual with nothing selected: what the code's cursor sat on becomes the selection, as the selection
+    // becomes the cursor the other way.
+    if (!wasVisual.current && visual && canvasSelection.current.length === 0) {
+      const at = new Set(cursorIdsRef.current);
+      if (at.size > 0) {
+        setNodes((current) => (current.some((n) => at.has(n.id)) ? current.map((n) => (at.has(n.id) === !!n.selected ? n : { ...n, selected: at.has(n.id) })) : current));
+        setEdges((current) => (current.some((e) => at.has(e.id)) ? current.map((e) => (at.has(e.id) === !!e.selected ? e : { ...e, selected: at.has(e.id) })) : current));
+      }
+    }
     wasVisual.current = visual;
     const ids = [...canvasSelection.current];
     if (!switched) return;
@@ -988,6 +999,7 @@ export default function Playground() {
   };
   useLayoutEffect(() => {
     linkSelectionRef.current = linkSelection;
+    cursorIdsRef.current = linkedIds;
     // The code shown: a team file's when one is open (the root's editor is hidden then).
     focusCodeRef.current = () => (team ? teamEditorRef : editorRef).current?.focus();
   });

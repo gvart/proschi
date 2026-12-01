@@ -76,6 +76,18 @@ test.describe('editor modes', () => {
       await expect(codeEditor(page)).toBeFocused();
     });
 
+    test('switching to Visual selects the component the code’s cursor is on', async ({ page }) => {
+      await page.goto('app/');
+      await waitForCanvas(page);
+      await layoutSettled(page);
+      await setMode(page, 'code');
+      await codeEditor(page).getByText('"Notes DB"').click();
+      await expect(page.locator('.react-flow__node.pc-linked')).toContainText('Notes DB');
+      await setMode(page, 'visual');
+      await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+      await expect(page.locator('.react-flow__node.selected')).toContainText('Notes DB');
+    });
+
     test('View code shows the source read-only, with no completion, and copies it', async ({ page }) => {
       await mockClipboard(page);
       await page.goto('app/');

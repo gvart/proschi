@@ -212,6 +212,21 @@ test.describe('selecting several', () => {
     await expect(owner).toHaveValue('');
   });
 
+  test('Escape in a settings field puts back what was typed, then gives the canvas the keys', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.getByRole('tab', { name: 'Selection' }).click();
+    const owner = page.getByRole('textbox', { name: 'Owner team' });
+    await owner.fill('half');
+    await owner.press('Escape');
+    await expect(owner).toHaveValue('');
+    await expect(owner).toBeFocused();
+    await owner.press('Escape');
+    await expect(owner).not.toBeFocused();
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('undo and redo select again what was selected at that point', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

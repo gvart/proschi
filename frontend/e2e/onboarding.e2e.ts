@@ -47,6 +47,15 @@ test.describe('editor tour', () => {
     await expect(editorTour(page)).toHaveCount(0);
   });
 
+  test('closing it on a first visit gives the canvas the keys', async ({ page }) => {
+    await page.goto('app/');
+    await expect(editorTour(page)).toBeVisible();
+    await waitForCanvas(page, FIRST_RUN_NODES);
+    await editorTour(page).getByRole('button', { name: 'Close tour' }).click();
+    await page.keyboard.press('a');
+    await expect(page.getByRole('dialog', { name: 'Command bar' })).toBeVisible();
+  });
+
   test('Next stays where it first shows on every step', async ({ page }) => {
     await page.goto('app/');
     await waitForCanvas(page, FIRST_RUN_NODES);
