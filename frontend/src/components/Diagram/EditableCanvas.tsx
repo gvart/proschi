@@ -31,6 +31,7 @@ import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connecti
 import NodeFinder from './NodeFinder';
 import QuickAdd from './QuickAdd';
 import { canvasActions, promptUseCase } from './quickItems';
+import { CanvasNotice } from './CanvasNotice';
 
 /**
  * A laid-out canvas that edits its document's text: drag components in from
@@ -853,11 +854,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           />
           {notice && (
             <Panel position="bottom-center" className="flex flex-col items-center gap-2">
-              {notice && (
-                <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
-                  {notice}
-                </p>
-              )}
+              {notice && <CanvasNotice text={notice} onUndo={undo} />}
             </Panel>
           )}
         </ReactFlow>

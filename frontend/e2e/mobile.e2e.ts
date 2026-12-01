@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, loadReferenceSolution, sectionLink, setPracticeGoal, test } from './fixtures';
+import lz from 'lz-string';
+import { expect, loadReferenceSolution, sectionLink, setPracticeGoal, test, waitForCanvas } from './fixtures';
 import { mockProfile, PROFILE } from './profile';
 
 /**
@@ -361,6 +362,22 @@ test.describe('editor diagram on a phone', () => {
     for (const other of [page.getByRole('button', { name: 'Add component' }), page.locator('.react-flow__controls')]) {
       expect(overlap(box, (await other.boundingBox())!), `the selection bar overlaps ${await other.getAttribute('class')}`).toBe(false);
     }
+  });
+
+  test('a delete says how to undo it with a button, not a key', async ({ page }) => {
+    await page.goto(`app/#code=${lz.compressToEncodedURIComponent('web "Web" [Web App]\napi "API" [REST API]\nweb -> api\n')}`);
+    await waitForCanvas(page, 2);
+    await page.locator('.react-flow__node').filter({ hasText: 'API' }).last().click();
+    const count = await page.locator('.react-flow__node').count();
+    const settings = page.getByTestId('palette-dock').getByRole('region', { name: /settings$/ });
+    await settings.getByRole('button', { name: /^Delete / }).click();
+    await expect(page.locator('.react-flow__node')).toHaveCount(count - 1);
+    const notice = page.getByRole('status').filter({ hasText: /^Deleted / });
+    await expect(notice).toBeVisible();
+    await expect(notice).not.toContainText('Z undoes');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.locator('.react-flow__node')).toHaveCount(count);
+    await expect(notice).toHaveCount(0);
   });
 
   test('a settings field stays above the on-screen keyboard', async ({ page }) => {

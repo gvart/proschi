@@ -34,6 +34,7 @@ import { PLAYBACK_EDGE_TYPES, type PlaybackView } from '../UseCases/playbackView
 import { exportImage, fileNameFor, type PngScale } from './exportDiagram';
 import { iconButton } from './ui';
 import type { Crumb } from './useSystemView';
+import { CanvasNotice } from '../Diagram/CanvasNotice';
 
 const nodeTypes = {
   componentNode: ComponentNode,
@@ -1170,11 +1171,7 @@ export default function DiagramView({
         {/* With the settings open, Delete is in their header; this bar covers several items or closed settings. */}
         {(notice || barShown) && (
           <Panel position="bottom-center" className="flex flex-col items-center gap-2">
-            {notice && (
-              <p role="status" className="rounded-sm border-bw-1 border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-paper shadow-brutal-sm">
-                {notice}
-              </p>
-            )}
+            {notice && <CanvasNotice text={notice} onUndo={playing ? undefined : onUndo} />}
             {barShown && (
               <div ref={clearToasts} role="toolbar" aria-label="Selection" className="flex items-center gap-1 rounded-full border-bw-1 border-ink bg-surface py-1 pl-4 pr-1 shadow-brutal-sm">
                 <span className="max-w-[10rem] truncate pr-1 text-sm font-semibold text-ink">
