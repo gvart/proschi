@@ -1,0 +1,31 @@
+frontend/e2e/canvas-overlap.e2e.ts
+  s_0526d2c5f3549d::t_970ad167d64177 163-179
+frontend/src/components/Diagram/useFitOnChange.ts
+  s_0526d2c5f3549d::t_b6fb62c0eabefc 87-88,135-137,145-146,154
+frontend/src/dsl/edit.test.ts
+  s_0526d2c5f3549d::t_4bbe8b3960db86 380-383
+frontend/src/dsl/layout.test.ts
+  s_0526d2c5f3549d::t_28c447a52c3a55 69,73-74,77-78
+frontend/src/components/Diagram/canvasShared.ts
+  s_0526d2c5f3549d::t_acf1dad5973ed3 337,453,455,458,460
+  s_0526d2c5f3549d::t_28c447a52c3a55 459,461-464
+  s_0526d2c5f3549d::t_fa10f4f4294dd7 465
+frontend/src/dsl/edit.ts
+  s_0526d2c5f3549d::t_4bbe8b3960db86 148-150,158,163,172-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "deaac564abe23455a7ee93be30cdbff645dc099e",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
