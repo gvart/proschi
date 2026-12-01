@@ -672,6 +672,7 @@ function Canvas({ source, diagram, onChange: write, onUndo, onRedo, nodes, edges
     right: cover,
     inset: barInset ? { top: barInset } : undefined,
     added: lastAdded,
+    edited: diagram,
   });
   const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(edits.resetLayout, !!layoutBusy, pinned, fitAll);

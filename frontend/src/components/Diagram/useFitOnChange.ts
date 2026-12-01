@@ -48,6 +48,12 @@ interface FitOptions {
    * it treats an addition, so a fit too small to read keeps them in view at a readable zoom instead.
    */
   focus?: readonly string[];
+  /**
+   * What the canvas edits (its diagram, new with each change of the text). Components taken away along with a new one
+   * (a delete, an undo) leave the view as it is while what is left is in sight, and so does their undo bringing them
+   * back in sight; without it (a read-only canvas, a system folded, another version) the fit goes on as ever.
+   */
+  edited?: unknown;
 }
 
 const GLIDE_MS = 300;
@@ -65,7 +71,7 @@ const MIN_FIT_WIDTH = 160;
  * and when the pane is shown again its resize observer corrects that a moment
  * later; fitting in between would centre the diagram in the wrong box.
  */
-export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '', focus }: FitOptions = {}): { fitAll: () => void } {
+export function useFitOnChange(key: string, { duration, wrapper, inset, glide = '', right: rightInset, added: addedId, still = '', focus, edited }: FitOptions = {}): { fitAll: () => void } {
   const { setViewport } = useReactFlow();
   const store = useStoreApi();
   const measured = useNodesInitialized();
@@ -89,14 +95,19 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   /** The nodes of the last fit, to tell an addition; and the node it followed (see `added`). */
   const fittedIds = useRef<ReadonlySet<string>>(new Set());
   const added = useRef<string | undefined>(undefined);
-  /** The nodes the last fit saw taken away (a delete): back again (its undo), in sight, they leave the view too. */
+  /** The nodes a fit saw taken away by an edit (a delete): back again (its undo), in sight, they leave the view too. */
   const gone = useRef<ReadonlySet<string>>(new Set());
   /** The nodes the last fit went to rather than fitting all (an addition, see ADD_MIN_ZOOM): a resize keeps to them. */
   const followed = useRef<readonly string[]>([]);
   const focusRef = useRef(focus);
+  const editedRef = useRef(edited);
   useLayoutEffect(() => {
     focusRef.current = focus;
+    editedRef.current = edited;
   });
+  /** The `edited` of the last fit; and whether the pane was hidden since (shown again, it is fitted as ever). */
+  const fittedEdited = useRef(edited);
+  const hiddenSince = useRef(false);
   /** The `still` of the last fit, to tell a change of it, which is fitted before paint. */
   const fittedStill = useRef(still);
 
@@ -108,6 +119,7 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     // A hidden pane has no size; fitting it would produce NaN. Fit again when it is shown, even if nothing else changed.
     if (wrapper && !wrapper.current?.offsetWidth) {
       fitted.current = undefined;
+      hiddenSince.current = true;
       return;
     }
     const state = store.getState();
@@ -123,6 +135,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     fittedBase.current = baseKey;
     fittedKey.current = key;
     fittedStill.current = still;
+    const byEdit = editedRef.current !== undefined && editedRef.current !== fittedEdited.current && !hiddenSince.current;
+    fittedEdited.current = editedRef.current;
+    hiddenSince.current = false;
     if ((glideOnly || coverOnly) && movedByHand(store.getState().transform, target.current)) return;
     const ms = now ? 0 : glideOnly && !reduced ? GLIDE_MS : duration;
     const nodes = getNodes().filter((n) => !n.hidden);
@@ -135,28 +150,33 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const follow = !!addedId && ids.has(addedId) && kept && (!before.has(addedId) || added.current === addedId);
     added.current = follow ? addedId : undefined;
     fittedIds.current = ids;
-    // Only taken away (a delete): what is left stays where it was, and so does the view (a fit would zoom it about).
-    const lost = gone.current;
-    gone.current = new Set();
-    if (ids.size < before.size && [...ids].every((id) => before.has(id))) {
-      gone.current = new Set([...before].filter((id) => !ids.has(id)));
-      return;
-    }
     const free = height - top - bottom;
     const covered = (top || bottom) && free > height / 4;
     // Beside a floating panel only while that leaves a usable strip; past that the panel is the reader's focus.
     const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
     const freeHeight = covered ? free : height;
+    const lost = gone.current;
+    gone.current = new Set();
+    const [tx, ty, zoomNow] = state.transform;
+    const inSight = (box: Rect, whole: boolean) => {
+      const [left, right, top_, bottom_] = [box.x * zoomNow + tx, (box.x + box.width) * zoomNow + tx, box.y * zoomNow + ty, (box.y + box.height) * zoomNow + ty];
+      const [y0, y1] = [covered ? top : 0, (covered ? top : 0) + freeHeight];
+      return whole ? left >= 0 && right <= freeWidth && top_ >= y0 && bottom_ <= y1 : right > 0 && left < freeWidth && bottom_ > y0 && top_ < y1;
+    };
+    // Only taken away by an edit (a delete): the view stays while what is left is in sight (a fit would zoom it about).
+    if (byEdit && ids.size < before.size && [...ids].every((id) => before.has(id)) && inSight(getNodesBounds(nodes, nodeOrigin), false)) {
+      gone.current = new Set([...before].filter((id) => !ids.has(id)));
+      return;
+    }
     const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
     const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
     // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
     // What a delete took, back (its undo) where the reader can see it: the view stays as it is.
-    if (arrived.length > 0 && arrived.every((n) => lost.has(n.id))) {
-      const box = getNodesBounds(arrived, nodeOrigin);
-      const [tx, ty, zoom] = state.transform;
-      const offsetY = covered ? top : 0;
-      if (box.x * zoom + tx >= 0 && (box.x + box.width) * zoom + tx <= freeWidth && box.y * zoom + ty >= offsetY && (box.y + box.height) * zoom + ty <= offsetY + freeHeight) return;
+    if (byEdit && arrived.length > 0 && arrived.every((n) => lost.has(n.id)) && inSight(getNodesBounds(arrived, nodeOrigin), true)) {
+      // Not an addition to follow (the last added, deleted and back): a later fit of the same nodes mustn't move it.
+      added.current = undefined;
+      return;
     }
     // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.
     const stay = focusRef.current?.length ? focusRef.current : followed.current;

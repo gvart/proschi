@@ -387,19 +387,23 @@ test.describe('editor diagram on a phone', () => {
     await page.waitForTimeout(800);
     await page.getByRole('button', { name: 'Zoom In' }).click();
     await page.waitForTimeout(500);
-    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
-    const before = await zoom();
+    // The whole transform: a re-fit that only pans moves the view too.
+    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).toString());
     await page.locator('.react-flow__node').filter({ hasText: 'Cache' }).last().click();
     const settings = page.getByTestId('palette-dock').getByRole('region', { name: /settings$/ });
+    await expect(settings).toBeVisible();
+    // Measured with the sheet up (selecting it may pan it clear of the sheet).
+    await page.waitForTimeout(800);
+    const before = await zoom();
     await settings.getByRole('button', { name: /^Delete / }).click();
     await expect(page.locator('.react-flow__node')).toHaveCount(4);
     await page.waitForTimeout(800);
-    expect(await zoom()).toBeCloseTo(before, 2);
+    expect(await zoom()).toBe(before);
     // Its undo too, the component back where it was.
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.locator('.react-flow__node')).toHaveCount(5);
     await page.waitForTimeout(800);
-    expect(await zoom()).toBeCloseTo(before, 2);
+    expect(await zoom()).toBe(before);
   });
 
   test('a settings field stays above the on-screen keyboard', async ({ page }) => {

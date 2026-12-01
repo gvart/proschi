@@ -241,6 +241,19 @@ test.describe('canvas keys', () => {
     await expect(canvasNodes(page)).toHaveCount(count);
   });
 
+  test('one Backspace too many among the first keys after T leaves the component', async ({ page }) => {
+    await open(page);
+    const count = await canvasNodes(page).count();
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('r');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(canvasNodes(page)).toHaveCount(count);
+  });
+
   test('T then a name picks the type of that name, not the first in the list', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

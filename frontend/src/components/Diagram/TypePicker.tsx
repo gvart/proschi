@@ -30,7 +30,7 @@ interface TypePickerProps {
  * starts with it, else the first with words that do ("api gateway": AWS API Gateway), else the first.
  */
 function bestMatch(choices: readonly TypeChoice[], query: string): number {
-  const q = query.trim().toLowerCase().replace(/[/-]/g, ' ').replace(/\s+/g, ' ');
+  const q = query.toLowerCase().replace(/[/-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!q) return 0;
   const names = choices.map((c) => c.name.toLowerCase());
   for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => ` ${n.replace(/[/-]/g, ' ')}`.includes(` ${q}`)]) {

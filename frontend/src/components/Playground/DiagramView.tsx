@@ -892,6 +892,7 @@ export default function DiagramView({
     still: phone ? railKey : undefined,
     added: lastAdded,
     focus: selectedNodeIds,
+    edited: diagram,
   });
   const boxedEdgesOnly = useBoxedEdgesOnly();
   const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);

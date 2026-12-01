@@ -525,10 +525,10 @@ export const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
 export const noticeTime = (text: string) => (text.endsWith(UNDO_HINT) ? 8000 : 4000);
 
 /** Keys that, pressed alone, neither join nor end the type-ahead. */
-const TYPE_AHEAD_MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'AltGraph', 'CapsLock']);
+const TYPE_AHEAD_MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'AltGraph', 'CapsLock', 'Dead', 'Process']);
 
 /** The keys typed after T, before the type search takes the focus (startTypeAhead). */
-let typeAhead: { keys: string; stop: () => void } | null = null;
+let typeAhead: { keys: string; typed: boolean; stop: () => void } | null = null;
 
 /**
  * Keeps the letters typed from now until a field takes the focus (or 2 s), for takeTypeAhead: T opens the type search
@@ -538,10 +538,12 @@ export function startTypeAhead(): void {
   typeAhead?.stop();
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return stop();
-    if (TYPE_AHEAD_MODIFIERS.has(e.key)) return;
-    // Backspace takes back a letter kept (not the component selected); any other key ends the keeping and is its own.
+    if (TYPE_AHEAD_MODIFIERS.has(e.key) || e.isComposing) return;
+    // Backspace takes back a letter kept, never the component selected once a letter was typed (held, or one too many);
+    // any other key ends the keeping and is its own.
     const letter = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (!letter && !(e.key === 'Backspace' && state.keys)) return stop();
+    if (letter) state.typed = true;
+    if (!letter && !(e.key === 'Backspace' && (state.typed || e.repeat))) return stop();
     e.preventDefault();
     e.stopPropagation();
     state.keys = letter ? state.keys + e.key : state.keys.slice(0, -1);
@@ -552,7 +554,7 @@ export function startTypeAhead(): void {
     clearTimeout(timer);
     if (typeAhead === state) typeAhead = null;
   };
-  const state = { keys: '', stop };
+  const state = { keys: '', typed: false, stop };
   typeAhead = state;
   window.addEventListener('keydown', onKey, true);
 }
