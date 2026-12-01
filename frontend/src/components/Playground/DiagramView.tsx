@@ -623,7 +623,6 @@ export default function DiagramView({
   };
   const fit = () => fitAll();
   const selectAll = () => selectOnly(...nodes.filter((n) => !n.hidden).map((n) => n.id));
-  /** The right-click menu's items for what it was opened on. */
   /** What can be done to everything selected: its menu, and the Selection tab's actions. */
   const selectionSections = (): CanvasMenuSections => {
     if (viewOnly || crumbs.length > 1) return [];
@@ -637,6 +636,7 @@ export default function DiagramView({
     });
   };
   const manyLabel = selectionLabel(selection.nodes.length, selection.edges.length);
+  /** The right-click menu's items for what it was opened on. */
   const menuSections = (): CanvasMenuSections => {
     if (!menu) return [];
     const target = menu.target;
@@ -840,7 +840,7 @@ export default function DiagramView({
     still: phone ? railKey : undefined,
     added: lastAdded,
   });
-  const relayout = useRelayoutFit(onResetLayout, layoutBusy, fitAll);
+  const relayout = useRelayoutFit(onResetLayout, layoutBusy, hasPinnedNodes, fitAll);
   const panTo = usePanTo(barInset);
   useKeepInView(playing ? undefined : singleNode?.id, railOpen);
 

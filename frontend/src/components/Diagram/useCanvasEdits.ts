@@ -66,7 +66,10 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const clip = clipboard.current;
     if (!clip) return undefined;
     clip.pastes++;
-    return addOnCanvas((src, options) => pasteNodes(src, clip.text, options), clip.pastes);
+    const ids = addOnCanvas((src, options) => pasteNodes(src, clip.text, options), clip.pastes);
+    // In place of "Copied…", which would stay up as if nothing happened.
+    if (ids?.length) onNotice(`Pasted ${ids.length === 1 ? 'a component' : `${ids.length} components`}; ${MOD_KEY}+Z undoes.`);
+    return ids;
   };
   const duplicate = (ids: string[]) => {
     const own = ids.filter((id) => !imported.has(id));
@@ -146,28 +149,31 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
       if (keptFile) onNotice(elsewhere(keptFile, 'delete'));
       return false;
     }
+    // Each component that can't go (a use case uses it) stays, and the rest goes: one edit, and a notice of what stayed.
+    const blocked: { id: string; why: string }[] = [];
     // removeNode only sees this document's use cases.
-    const usedElsewhere = diagram.useCases.find(
-      (u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((s) => nodes.includes(s.fromServiceId) || nodes.includes(s.toServiceId))),
-    );
-    if (usedElsewhere) {
-      onNotice(`Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.`);
-      return false;
+    for (const id of nodes) {
+      const usedElsewhere = diagram.useCases.find((u) => u.loc.file && u.scenarios.some((sc) => sc.steps.some((st) => st.fromServiceId === id || st.toServiceId === id)));
+      if (usedElsewhere) blocked.push({ id, why: `Used in the use case "${usedElsewhere.name}" in ${usedElsewhere.loc.file}; remove those steps first.` });
     }
     // Edge ids count duplicates across every file; the text edit needs this document's own ids.
     const rootEdges = parse(source).diagram.edges;
     const rootIds = edges.flatMap((e) => rootEdges.filter((r) => r.loc.line === e.loc.line).map((r) => r.id));
     let next = removeConnections(source, rootIds);
     for (const id of nodes) {
+      if (blocked.some((b) => b.id === id)) continue;
       const result = removeNode(next, id);
-      if (result.error !== undefined) {
-        onNotice(result.error);
-        return false;
-      }
-      next = result.source;
+      if (result.error !== undefined) blocked.push({ id, why: result.error });
+      else next = result.source;
+    }
+    if (blocked.length > 0 && blocked.length === nodes.length && edges.length === 0) {
+      onNotice(blocked[0].why);
+      return false;
     }
     apply(() => next);
-    if (kept > 0 && keptFile) onNotice(`Deleted; ${kept === 1 ? 'one item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
+    const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
+    if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}`);
+    else if (kept > 0 && keptFile) onNotice(`Deleted; ${kept === 1 ? 'one item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
     return true;
   };
   /** Whether there is a copy to paste. */

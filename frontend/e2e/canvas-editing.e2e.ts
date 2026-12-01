@@ -65,14 +65,14 @@ test.describe('canvas editing, copy and paste', () => {
     await page.keyboard.press('ControlOrMeta+c');
     await expect(page.getByRole('status').filter({ hasText: 'Copied 2 components' })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+v');
-    await expect.poll(() => editorText(page)).toContain('api2 "API" [REST API] pos 40,40\ndb2 "Orders DB" [PostgreSQL] pos 40,260\napi2 -> db2 : reads\n');
+    await expect.poll(() => editorText(page)).toContain('api2 "API 2" [REST API] pos 40,40\ndb2 "Orders DB 2" [PostgreSQL] pos 40,260\napi2 -> db2 : reads\n');
     await expect(canvasNodes(page)).toHaveCount(5);
     // Only the connection between the copied components came along.
     expect(await editorText(page)).not.toContain('api2 -> cache');
 
     // A second paste lands a step further; one Ctrl+Z takes a whole paste back.
     await page.keyboard.press('ControlOrMeta+v');
-    await expect.poll(() => editorText(page)).toContain('api3 "API" [REST API] pos 80,80');
+    await expect.poll(() => editorText(page)).toContain('api3 "API 3" [REST API] pos 80,80');
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(() => editorText(page)).not.toContain('api3');
     expect(await editorText(page)).toContain('api2 -> db2');
@@ -84,10 +84,10 @@ test.describe('canvas editing', () => {
     await newDiagram(page, PINNED, 3);
     await node(page, 'Cache').click();
     await page.keyboard.press('ControlOrMeta+d');
-    await expect.poll(() => editorText(page)).toContain('cache2 "Cache" [Redis] pos 340,40');
+    await expect.poll(() => editorText(page)).toContain('cache2 "Cache 2" [Redis] pos 340,40');
     await expect(canvasNodes(page)).toHaveCount(4);
     // The copy is selected: its settings are open.
-    await expect(page.getByRole('region', { name: 'Cache settings' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Cache 2 settings' })).toBeVisible();
     // In the code editor the same keys are the editor's own.
     const before = await editorText(page);
     await setMode(page, 'code');
@@ -148,7 +148,7 @@ test.describe('canvas editing', () => {
 
     menu = await open('Sessions');
     await menu.getByRole('menuitem', { name: /Duplicate/ }).click();
-    await expect.poll(() => editorText(page)).toMatch(/^cache2 "Sessions" \[Redis\]$/m);
+    await expect.poll(() => editorText(page)).toMatch(/^cache2 "Sessions 2" \[Redis\]$/m);
 
     // In Visual mode the code is View code's: it opens on the declaration.
     menu = await open('API');

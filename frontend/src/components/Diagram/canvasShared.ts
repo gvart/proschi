@@ -330,40 +330,51 @@ const NEW_COMPONENT = { width: 240, height: 60 };
 /**
  * Where a component asked for at `at` (its top-left corner: Add component
  * here, a palette drop) goes: there, or the nearest place clear of the
- * top-level components drawn now, so it never lands on one. Groups are not in
- * the way: a component may go on one.
+ * components drawn now (inside groups too), so it never lands on one. Groups
+ * are not in the way: a component may go on one.
  */
 export function clearSpot(at: { x: number; y: number }, nodes: readonly Node[]): { x: number; y: number } {
   const others = nodes
-    .filter((n) => !n.parentNode && n.type !== 'groupNode')
+    .filter((n) => !n.hidden && n.type !== 'groupNode')
     .map((n) => ({ position: n.positionAbsolute ?? n.position, width: n.width ?? NEW_COMPONENT.width, height: n.height ?? NEW_COMPONENT.height }));
-  return freePlace({ position: at, ...NEW_COMPONENT }, others, 'DOWN', 24);
+  // The layout's own gap, so the layout never takes the new (pinned) component for one on its neighbours.
+  return freePlace({ position: at, ...NEW_COMPONENT }, others);
 }
 
 /**
  * Laying out again (R, Auto-layout, the menu) moves everything, and the view
- * would keep looking where nothing is now: once that layout has landed (`busy`
- * went on and off again), it fits it. Returns `reset` doing so.
+ * would keep looking where nothing is now: it fits the new layout once that
+ * has landed. Laying out again unpins every node, so the layout to wait for is
+ * the first one with nothing `pinned`: from when it starts (`busy`) until it
+ * is done. A layout still running from before doesn't count, and a wait that
+ * never ends (nothing changed) is dropped after a while, so a later edit never
+ * jumps the view. Returns `reset` doing so.
  */
-export function useRelayoutFit(reset: () => void, busy: boolean, fitAll: () => void): () => void {
-  const pending = useRef<'asked' | 'busy' | null>(null);
+export function useRelayoutFit(reset: () => void, busy: boolean, pinned: boolean, fitAll: () => void): () => void {
+  const pending = useRef<{ stage: 'asked' | 'unpinned' | 'laying out'; until: number } | null>(null);
   const latest = useRef({ reset, fitAll });
   useLayoutEffect(() => {
     latest.current = { reset, fitAll };
   });
   useEffect(() => {
-    if (!pending.current) return;
-    if (busy) pending.current = 'busy';
-    else if (pending.current === 'busy') {
+    const wait = pending.current;
+    if (!wait) return;
+    if (performance.now() > wait.until) pending.current = null;
+    else if (wait.stage === 'asked' && !pinned) wait.stage = 'unpinned';
+    else if (wait.stage === 'unpinned' && busy) wait.stage = 'laying out';
+    else if (wait.stage === 'laying out' && !busy) {
       pending.current = null;
       requestAnimationFrame(() => latest.current.fitAll());
     }
-  }, [busy]);
+  }, [busy, pinned]);
   return useRef(() => {
-    pending.current = 'asked';
+    pending.current = { stage: 'asked', until: performance.now() + RELAYOUT_WAIT_MS };
     latest.current.reset();
   }).current;
 }
+
+/** How long useRelayoutFit waits for its layout before giving up. */
+const RELAYOUT_WAIT_MS = 10_000;
 
 /** The zoom Find brings a node to when the view is smaller than that: readable, as after an addition. */
 const FIND_MIN_ZOOM = 0.75;

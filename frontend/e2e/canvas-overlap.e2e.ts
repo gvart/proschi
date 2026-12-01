@@ -21,7 +21,7 @@ async function open(page: Page, source: string, count: number) {
 /** The pairs of components whose boxes overlap, by name. */
 async function overlaps(page: Page): Promise<string[]> {
   return page.locator('.react-flow__node').evaluateAll((nodes) => {
-    const boxes = nodes.filter((n) => !n.classList.contains('react-flow__node-group')).map((n) => ({ name: n.textContent ?? '', box: n.getBoundingClientRect() }));
+    const boxes = nodes.filter((n) => !n.classList.contains('react-flow__node-groupNode')).map((n) => ({ name: n.textContent ?? '', box: n.getBoundingClientRect() }));
     const hits: string[] = [];
     for (const [i, a] of boxes.entries())
       for (const b of boxes.slice(i + 1)) {

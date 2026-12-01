@@ -569,16 +569,20 @@ export default function Playground() {
    */
   const selectionAt = useRef(new Map<string, ReadonlySet<string>>());
   /** Set by an undo or redo (from the canvas or the code): the text it returned to and the selection that text had. */
-  const pendingRestore = useRef<{ text: string; ids: ReadonlySet<string> } | null>(null);
+  const pendingRestore = useRef<{ text: string; ids: ReadonlySet<string>; until: number } | null>(null);
   const sourceRef = useRef(source);
   sourceRef.current = source;
   /** What an undo or redo to `source` brings back, if anything. */
-  const restoring = (): ReadonlySet<string> | undefined => (pendingRestore.current?.text === sourceRef.current ? pendingRestore.current.ids : undefined);
+  const restoring = (): ReadonlySet<string> | undefined => {
+    const pending = pendingRestore.current;
+    // Its layout normally lands in a moment; one that failed must not bring an old selection back on a later re-layout.
+    return pending && pending.text === sourceRef.current && performance.now() < pending.until ? pending.ids : undefined;
+  };
   const selectedIn = (items: readonly { id: string; selected?: boolean }[]) => new Set(items.filter((item) => item.selected).map((item) => item.id));
   /** The code editor's change: an undo or redo restores the selection its text had. */
   const onSourceChange = (next: string, history: boolean) => {
     const ids = history ? selectionAt.current.get(next) : undefined;
-    pendingRestore.current = ids ? { text: next, ids } : null;
+    pendingRestore.current = ids ? { text: next, ids, until: performance.now() + 15_000 } : null;
     typeSource(next);
   };
 

@@ -125,13 +125,13 @@ export function addPickerTitle(at: AddAfterState, nameOf: (id: string) => string
   return 'Add a component here';
 }
 
-/** The node finder's heading while it picks what to connect `froms` to. */
 /** What several selected items are, by kind: "3 components", "2 components, 1 connection". */
 export function selectionLabel(nodes: number, edges: number): string {
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   return [nodes > 0 && count(nodes, 'component'), edges > 0 && count(edges, 'connection')].filter(Boolean).join(', ');
 }
 
+/** The node finder's heading while it picks what to connect `froms` to. */
 export function connectFinderLabel(froms: readonly string[], nameOf: (id: string) => string): string {
   return froms.length === 1 ? `Connect ${nameOf(froms[0])} to` : `Connect ${froms.length} components to`;
 }

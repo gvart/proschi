@@ -95,7 +95,7 @@ test.describe('the practice canvas', () => {
     const menu = page.getByRole('menu', { name: 'Shortener API actions' });
     await expect(menu.getByRole('menuitem', { name: 'Unpin position' })).toHaveCount(0);
     await menu.getByRole('menuitem', { name: /Duplicate/ }).click();
-    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API" \[REST API\]/m);
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2" \[REST API\]/m);
     await waitForCanvas(page, 3);
     await layoutSettled(page);
 
@@ -118,7 +118,7 @@ test.describe('the practice canvas', () => {
     await openProblem(page);
     await node(page, 'Shortener API').click();
     await page.keyboard.press('ControlOrMeta+d');
-    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API"/m);
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2"/m);
     await layoutSettled(page);
     await page.locator('.react-flow__pane').click({ position: { x: 30, y: 300 } });
     await page.keyboard.press('/');

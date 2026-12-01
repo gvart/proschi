@@ -71,7 +71,6 @@ export function OverlayTools({ overlay, canOverlay, onToggleOverlay, whatIfContr
   );
 }
 
-/** The minimap's button in the canvas controls; the minimap is for wide screens, on a phone it would cover the diagram. */
 /** React Flow's fit button, but fitting below the canvas's top bar and beside its panels (useFitOnChange's fitAll). */
 export function FitButton({ onFit }: { onFit: () => void }) {
   return (
@@ -81,6 +80,7 @@ export function FitButton({ onFit }: { onFit: () => void }) {
   );
 }
 
+/** The minimap's button in the canvas controls; the minimap is for wide screens, on a phone it would cover the diagram. */
 export function MiniMapButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
   return (
     <ControlButton className="[&>svg]:!fill-none aria-pressed:!bg-pop-yellow aria-pressed:!text-on-accent" onClick={onToggle} aria-label="Minimap" aria-pressed={shown} title={shown ? 'Hide the minimap' : 'Show the minimap'}>

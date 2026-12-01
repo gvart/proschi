@@ -362,9 +362,14 @@ describe('copy, paste and duplicate', () => {
     expect(ids).toEqual(['api2', 'db2']);
     expect(source).toBe(
       'api "API" [REST API] @web\ndb [PostgreSQL] pos 100,200\ncache [Redis]\napi -> db : reads\napi -> cache\n' +
-        'api2 "API" [REST API] @web\ndb2 [PostgreSQL] pos 140,240\napi2 -> db2 : reads\n\nusecase "Read" {\n  api -> db\n}\n',
+        'api2 "API 2" [REST API] @web\ndb2 [PostgreSQL] pos 140,240\napi2 -> db2 : reads\n\nusecase "Read" {\n  api -> db\n}\n',
     );
     expect(parse(source).diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+  });
+
+  it('numbers a copy whose name the diagram already shows, past the numbers taken', () => {
+    const { source } = duplicateNodes('q "Queue"\nq2 "Queue 2"', ['q']);
+    expect(parse(source).diagram.nodes.map((n) => n.name)).toEqual(['Queue', 'Queue 2', 'Queue 3']);
   });
 
   it('keeps the ids when pasting into a diagram that does not use them', () => {

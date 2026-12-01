@@ -185,7 +185,8 @@ export interface PasteOptions {
 
 /**
  * Adds the nodes and connections of `snippet` (see copyNodes), giving each node
- * an id no node uses yet (`api` → `api2`) and its connections the new ids.
+ * an id no node uses yet (`api` → `api2`) and its connections the new ids. A
+ * name the diagram already shows gets the next free number (`"API"` → `"API 2"`).
  * Returns the new ids in the snippet's order.
  */
 export function pasteNodes(source: string, snippet: string, options: PasteOptions = {}): { source: string; ids: string[] } {
@@ -232,6 +233,17 @@ export function pasteNodes(source: string, snippet: string, options: PasteOption
   for (const node of diagram.nodes) {
     const id = renamed.get(node.id);
     if (id && node.position) result = setNodePosition(result, id, { x: node.position.x + offset.x, y: node.position.y + offset.y });
+  }
+  // A copy named like a component already there is told apart: "API" → "API 2" (the next number free).
+  const names = new Set(parse(source).diagram.nodes.map((n) => n.name));
+  for (const node of diagram.nodes) {
+    const id = renamed.get(node.id);
+    if (!id || node.implicit || node.name === node.id || !names.has(node.name)) continue;
+    const stem = node.name.replace(/ \d+$/, '');
+    let n = 2;
+    while (names.has(`${stem} ${n}`)) n++;
+    names.add(`${stem} ${n}`);
+    result = renameNode(result, id, `${stem} ${n}`);
   }
   return { source: result, ids: [...renamed.values()] };
 }

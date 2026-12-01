@@ -172,6 +172,47 @@ test.describe('selecting several', () => {
     await expect(page.locator('.react-flow__edge.selected')).toHaveCount(1);
   });
 
+  test('a duplicate is told apart by its name', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page).filter({ hasText: /^Orders API 2/ })).toHaveCount(1);
+    await expect.poll(() => editorText(page)).toMatch(/^api2 "Orders API 2" \[REST API\]/m);
+  });
+
+  test('a paste says so, in place of the copy’s notice', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('ControlOrMeta+c');
+    await expect(page.getByRole('status').filter({ hasText: /^Copied a component/ })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect(page.getByRole('status').filter({ hasText: /^Pasted a component/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^Copied/ })).toHaveCount(0);
+  });
+
+  test('a selected connection is drawn in the selection colour, its arrowhead too', async ({ page }) => {
+    await open(page);
+    await edgeLabel(page, 'HTTP').click();
+    const edge = page.locator('.react-flow__edge.selected');
+    await expect(edge).toHaveCount(1);
+    const pink = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--c-pink').trim().split(/\s+/).join(', ')})`);
+    await expect.poll(() => edge.locator('.react-flow__edge-path').evaluate((p) => getComputedStyle(p).stroke)).toBe(pink);
+    await expect.poll(() => edge.locator('.pc-edge-head').evaluate((p) => getComputedStyle(p).fill)).toBe(pink);
+  });
+
+  test('Delete removes what it can and says what a use case keeps', async ({ page }) => {
+    await open(page, `${SOURCE}cache "Cache" [Redis]\nusecase "Buy" {\n  client -> api\n}\n`);
+    await expect(canvasNodes(page)).toHaveCount(4);
+    await node(page, 'Orders API').click();
+    await node(page, 'Cache').click({ modifiers: ['Shift'] });
+    await page.keyboard.press('Delete');
+    await expect(canvasNodes(page)).toHaveCount(3);
+    await expect(node(page, 'Orders API')).toHaveCount(1);
+    await expect(page.getByRole('status').filter({ hasText: 'Deleted the rest; “Orders API” stays.' })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvasNodes(page)).toHaveCount(4);
+  });
+
   test('Ctrl/Cmd+A selects every component', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();

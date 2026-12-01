@@ -544,7 +544,6 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     setSettingsClosed(false);
     setSelectionTab(true);
   };
-  /** The right-click menu's items for what it was opened on. */
   /** What can be done to everything selected: its menu, and the Selection tab's actions. */
   const selectionSections = (): CanvasMenuSections => {
     if (viewOnly) return [];
@@ -558,6 +557,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     });
   };
   const manyLabel = selectionLabel(live.nodes.length, live.edges.length);
+  /** The right-click menu's items for what it was opened on. */
   const menuSections = (): CanvasMenuSections => {
     if (!menu) return [];
     const target = menu.target;
@@ -632,7 +632,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     inset: barInset ? { top: barInset } : undefined,
     added: lastAdded,
   });
-  const relayout = useRelayoutFit(edits.resetLayout, !!layoutBusy, fitAll);
+  const relayout = useRelayoutFit(edits.resetLayout, !!layoutBusy, pinned, fitAll);
   const panTo = usePanTo(barInset);
   useKeepInView(current?.kind === 'node' ? current.id : undefined, railOpen);
   // A component just added keeps its settings closed (the palette stays for the next add), but where the Selection

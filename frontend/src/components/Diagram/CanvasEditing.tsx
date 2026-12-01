@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Blocks, Boxes, Cable, MousePointerClick, Workflow, X } from 'lucide-react';
 import { MenuItem } from '../Playground/Menu';
 import { iconButton, toolButton } from '../Playground/ui';
@@ -178,20 +178,33 @@ export function PaletteDock({ open, phone, onAdd, onClose, focus, tab, onTab, se
 /** The Selection tab with several items selected: what they are, and what can be done to all of them (their menu's items). */
 export function SelectionMany({ label, sections, onClose }: { label: string; sections: CanvasMenuSections; onClose: () => void }) {
   const items = sections.flatMap((group) => group.filter((item): item is CanvasMenuItem => !!item));
+  const id = useId();
+  // The button goes with what it did (Delete, Duplicate): the canvas takes the keys back, as after its menu.
+  const run = (item: CanvasMenuItem) => {
+    item.run();
+    requestAnimationFrame(() => {
+      // Unless the action opened something of its own (Connect all to…'s finder).
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest('[aria-label="Selection actions"]')) return;
+      [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0)?.focus({ preventScroll: true });
+    });
+  };
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-ink/15 py-1 pl-3 pr-1">
-        <p className="font-semibold text-ink">{label} selected</p>
+        <h2 id={id} className="font-semibold text-ink">
+          {label} selected
+        </h2>
         <button type="button" aria-label="Close the panel" title="Close the panel" onClick={onClose} className={iconButton}>
           <X size={16} />
         </button>
       </div>
-      <div role="group" aria-label="Selection actions" className="flex flex-col gap-1 p-2">
+      <div role="group" aria-label="Selection actions" aria-describedby={id} className="flex flex-col gap-1 p-2">
         {items.map((item) => (
           <button
             key={item.label}
             type="button"
-            onClick={item.run}
+            onClick={() => run(item)}
             className={`flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-semibold hover:bg-ink/5 ${item.danger ? 'text-red-700 dark:text-red-300' : 'text-ink'}`}
           >
             <span className="flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">

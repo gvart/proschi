@@ -13,9 +13,14 @@
   stroke: rgb(var(--c-muted));
   stroke-width: 2;
 }
+/* Over the edge's own colour (a tag's, the load overlay's), which is inline: a selected connection always shows. */
 .react-flow .react-flow__edge.selected .react-flow__edge-path,
 .react-flow .react-flow__edge:focus .react-flow__edge-path {
-  stroke: rgb(var(--c-pink));
+  stroke: rgb(var(--c-pink)) !important;
+}
+.react-flow .react-flow__edge.selected .pc-edge-head,
+.react-flow .react-flow__edge:focus .pc-edge-head {
+  fill: rgb(var(--c-pink)) !important;
 }
 .react-flow .react-flow__edge-textbg {
   fill: rgb(var(--c-paper));
