@@ -1,0 +1,20 @@
+frontend/src/components/Diagram/useFitOnChange.ts
+  s_0526d2c5f3549d::t_8c36bc48e170e3 190-192
+  s_0526d2c5f3549d::t_1d859911528e62 193-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1309e7e27417232d31715c96851d1b746ec8c17d",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
