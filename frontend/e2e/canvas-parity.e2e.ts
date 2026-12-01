@@ -80,7 +80,7 @@ test.describe('the practice canvas', () => {
     const at = () => node(page, 'Visitor').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
     const before = await at();
     await drag(page, 'Visitor', -150, 0);
-    await expect(page.getByRole('status').filter({ hasText: '"Visitor" is part of problem.proschi' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '"Visitor" comes with the problem' })).toBeVisible();
     await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(3);
     expect(await editorText(page)).not.toMatch(/^visitor .*pos/m);
 
@@ -133,14 +133,14 @@ test.describe('the practice canvas', () => {
     await node(page, 'Shortener API').click({ modifiers: ['Shift'] });
     await page.keyboard.press('ControlOrMeta+d');
     await expect.poll(() => editorText(page)).toMatch(/^api2 "Shortener API 2"/m);
-    await expect(page.getByRole('status').filter({ hasText: /“Visitor” is part of .*, so not copied/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '“Visitor” comes with the problem, so not copied.' })).toBeVisible();
   });
 
   test('Ctrl+D on the problem’s own visitor alone says why it isn’t copied', async ({ page }) => {
     await openProblem(page);
     await node(page, 'Visitor').click();
     await page.keyboard.press('ControlOrMeta+d');
-    await expect(page.getByRole('status').filter({ hasText: /^“Visitor” is part of .*, so not copied\.$/ })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /^“Visitor” comes with the problem, so not copied\.$/ })).toBeVisible();
   });
 
   test('has the minimap toggle', async ({ page }) => {

@@ -209,7 +209,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     onMove: edits.move,
     restore: (back) => setDrag((d) => ({ of: nodes, at: new Map([...d.at].filter(([id]) => !back.has(id))) })),
     onNotice: setNotice,
-    lockedNotice: (id, file) => `"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" is part of ${file}; it stays where the layout puts it.`,
+    lockedNotice: (id) => `"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" comes with the problem; it stays where the layout puts it.`,
   });
   // A selection the text no longer has (deleted, or renamed in the code) is dropped.
   const live = useMemo<Selection>(
@@ -388,7 +388,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     const target = diagram.nodes.find((n) => n.id === id);
     if (!target) return;
     const file = imported.get(id);
-    if (file) return setNotice(`"${target.name}" is part of ${file}; it stays.`);
+    if (file) return setNotice(`"${target.name}" comes with the problem; it stays.`);
     if (target.kind === 'component' && nodes.find((n) => n.id === id)?.type === 'componentNode') return setEditing(id);
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: target.name, confirmLabel: 'Rename' });
     if (name !== null) onChange(renameNode(source, id, name));
@@ -403,7 +403,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   /** Says why a node of the problem's file can't be changed here; true when it can. */
   const ownNode = (id: string) => {
     const file = imported.get(id);
-    if (file) setNotice(`"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" is part of ${file}; it stays.`);
+    if (file) setNotice(`"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" comes with the problem; it stays.`);
     return !file;
   };
   /** The canvas's keys (canvasEditState.ts); false when the key is left to the browser (Ctrl+C or Tab with nothing selected). */

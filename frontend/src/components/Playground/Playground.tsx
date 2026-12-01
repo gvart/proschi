@@ -1526,6 +1526,7 @@ export default function Playground() {
                       <ReactFlowProvider>
                         <SystemActionsContext.Provider value={systemActions}>
                         <DiagramView
+                          docKey={docState.currentId ?? undefined}
                           nodes={pv.nodes}
                           playback={pv}
                           overlay={overlay}

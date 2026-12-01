@@ -55,6 +55,8 @@ export interface DiagramViewProps {
   onNodesChange: (update: (nodes: Node[]) => Node[]) => void;
   onEdgesChange: (update: (edges: Edge[]) => Edge[]) => void;
   title?: string;
+  /** The document shown: another one starts on the Components tab, not a Selection tab left open in the last. */
+  docKey?: string;
   hasPinnedNodes: boolean;
   onMoveNodes: (moved: { id: string; position: { x: number; y: number } }[]) => void;
   onConnectNodes: (from: string, to: string) => void;
@@ -170,6 +172,7 @@ export default function DiagramView({
   onNodesChange,
   onEdgesChange,
   title,
+  docKey,
   hasPinnedNodes,
   onMoveNodes,
   onConnectNodes,
@@ -302,6 +305,11 @@ export default function DiagramView({
    * clicking away does not open and close the rail (and move the canvas) every time.
    */
   const [selectionTab, setSelectionTab] = useState(false);
+  const [tabDoc, setTabDoc] = useState(docKey);
+  if (tabDoc !== docKey) {
+    setTabDoc(docKey);
+    setSelectionTab(false);
+  }
   const selectionShown = !viewOnly && !playing && (showSettings || (selectionTab && canAdd));
   const railTab: RailTab = selectionShown ? 'selection' : 'components';
   // Opened by a selection alone, the rail waits for the click to finish (useLateOpen) before it narrows the canvas.

@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { getNodesBounds, getViewportForBounds, useNodesInitialized, useReactFlow, useStore, useStoreApi } from 'reactflow';
 
 const PADDING = 0.15;
 /** Fitting never zooms in past this, so a diagram of two nodes is not blown up to fill the pane. */
 export const FIT_MAX_ZOOM = 1.1;
 /**
- * After components are added, fitting never zooms out below this, so they stay readable; the view
- * pans to the newest one instead of shrinking the whole diagram.
+ * After components are added (one, or a paste's or a duplicate's several), fitting never zooms out
+ * below this, so they stay readable; the view pans to them instead of shrinking the whole diagram,
+ * and stays put when they are in sight already.
  */
 export const ADD_MIN_ZOOM = 0.75;
 /** For `<ReactFlow fitView fitViewOptions>`, the first fit before this hook takes over. */
@@ -70,7 +71,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   const bottom = Math.max(0, Math.round(inset?.bottom ?? 0));
   const right = Math.max(0, Math.round(rightInset ?? 0));
   const baseKey = `${key}|${top}|${bottom}`;
-  const fitKey = `${baseKey}|${right}|${glide}|${still}`;
+  // A resized window re-fits like a glide (not the pane alone: a panel opening beside it must not move the view).
+  const resized = useWindowResizes();
+  const fitKey = `${baseKey}|${right}|${glide}|${still}|${resized}`;
   const fitted = useRef<string | undefined>(undefined);
   /** The base key of the last fit, to tell a glide-only change. */
   const fittedBase = useRef<string | undefined>(undefined);
@@ -125,14 +128,22 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
     const freeHeight = covered ? free : height;
     const viewport = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, freeHeight, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
-    const newest = added.current ? nodes.find((n) => n.id === added.current) : undefined;
-    // Too small to read after an addition: the newest node at a readable zoom, in the middle of the free part.
+    const newest = added.current ? nodes.filter((n) => n.id === added.current) : [];
+    // Added to the nodes there were (a paste's or a duplicate's copies): followed as the newest one is.
+    const newcomers = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
+    // Too small to read after an addition: the view keeps its zoom (a readable one at least) and goes to what was
+    // added, in the middle of the free part, unless that is in sight already.
     const readable =
-      newest && viewport.zoom < ADD_MIN_ZOOM
+      newcomers.length > 0 && viewport.zoom < ADD_MIN_ZOOM
         ? (() => {
-            const at = newest.positionAbsolute ?? newest.position;
-            const zoom = Math.min(ADD_MIN_ZOOM, maxZoom);
-            return { x: freeWidth / 2 - (at.x + (newest.width ?? 0) / 2) * zoom, y: freeHeight / 2 - (at.y + (newest.height ?? 0) / 2) * zoom, zoom };
+            const box = getNodesBounds(newcomers, nodeOrigin);
+            const [tx, ty, now] = state.transform;
+            const zoom = Math.min(Math.max(now, ADD_MIN_ZOOM), maxZoom, FIT_MAX_ZOOM);
+            const offsetY = covered ? top : 0;
+            const inSight =
+              zoom === now && box.x * now + tx >= 0 && (box.x + box.width) * now + tx <= freeWidth && box.y * now + ty >= offsetY && (box.y + box.height) * now + ty <= offsetY + freeHeight;
+            if (inSight) return { x: tx, y: ty - offsetY, zoom: now };
+            return { x: freeWidth / 2 - (box.x + box.width / 2) * zoom, y: freeHeight / 2 - (box.y + box.height / 2) * zoom, zoom };
           })()
         : viewport;
     const next = covered ? { ...readable, y: readable.y + top } : readable;
@@ -174,6 +185,24 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     return () => cancelAnimationFrame(frame);
   }, [fitKey, measured, sized, paneSize]);
   return { fitAll };
+}
+
+/** How often the window was resized, settled (counted once it stops for a moment). */
+function useWindowResizes(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let timer = 0;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setCount((n) => n + 1), 150);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+  return count;
 }
 
 /** Whether the view is not where the last fit left it (after its glide): the reader zoomed or panned since. */

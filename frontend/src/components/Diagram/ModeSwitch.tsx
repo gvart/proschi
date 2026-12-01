@@ -28,6 +28,12 @@ export default function ModeSwitch({ compact = false, problems = 0, className = 
       setEditorMode(next);
       if (next !== 'visual') return;
       requestAnimationFrame(() => {
+        // The code's text selection stays behind in the hidden editor, and Safari types into it even with the focus
+        // elsewhere: a key the canvas doesn't use would edit the code. Let it go.
+        const selection = window.getSelection();
+        const anchor = selection?.anchorNode;
+        const at = anchor && (anchor instanceof Element ? anchor : anchor.parentElement);
+        if (at && at.getClientRects().length === 0) selection.removeAllRanges();
         // Unless something else took the focus meanwhile (the command bar the canvas's A opened).
         const active = document.activeElement as HTMLElement | null;
         if (active && active !== document.body && !active.closest('[data-mode-switch]') && active.getClientRects().length > 0) return;

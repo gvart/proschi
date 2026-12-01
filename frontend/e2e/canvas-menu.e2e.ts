@@ -212,6 +212,28 @@ test.describe('selecting several', () => {
     await expect(page.locator('.react-flow__edge.selected')).toHaveCount(0);
   });
 
+  test('a new diagram does not open on a Selection tab left open, with nothing selected', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    const tabs = page.getByRole('tablist', { name: 'Canvas panel' });
+    await expect(tabs.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(selected(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: 'New diagram' }).click();
+    await expect(canvasNodes(page)).toHaveCount(0);
+    await expect(page.getByText('Nothing selected')).toHaveCount(0);
+  });
+
+  test('Duplicate in the Selection tab says what it did, in place of the last notice', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await page.getByRole('group', { name: 'Selection actions' }).getByRole('button', { name: /Duplicate/ }).click();
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await expect(page.getByRole('status').filter({ hasText: /^Duplicated 2 components; .*Z undoes\.$/ })).toBeVisible();
+  });
+
   test('a duplicate is told apart by its name', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();
@@ -437,7 +459,7 @@ test.describe('the practice canvas', () => {
     await node(page, 'Redis').click({ modifiers: ['Shift'] });
     await page.keyboard.press('Delete');
     const notice = page.locator('p[role="status"]');
-    await expect(notice).toHaveText('Deleted; one item of problem.proschi stays.');
+    await expect(notice).toHaveText('Deleted; one item that comes with the problem stays.');
     await expect(node(page, 'Redis')).toHaveCount(0);
     await expect(node(page, 'Visitor')).toHaveCount(1);
   });

@@ -147,6 +147,28 @@ test.describe('the console', () => {
 });
 
 test.describe('the view', () => {
+  test('duplicates keep a readable zoom rather than shrinking the diagram each time', async ({ page }) => {
+    await open(page, CHAIN, 5);
+    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    const start = await zoom();
+    await canvasNodes(page).filter({ hasText: 'Notes API' }).click();
+    // Eight copies in the API's row: fitting them all would need well under half the zoom.
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('ControlOrMeta+d');
+      await expect(canvasNodes(page)).toHaveCount(6 + i);
+      await layoutSettled(page);
+    }
+    await page.waitForTimeout(400);
+    expect(await zoom()).toBeGreaterThanOrEqual(Math.min(start, 0.75) - 0.01);
+  });
+
+  test('a resized window fits the diagram again', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, CHAIN.replace('worker -> db', 'worker -> db\ndb2 "Archive" [S3]\nworker -> db2\ncache "Cache" [Redis]\napi -> cache'), 7);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect.poll(() => offScreen(page), { timeout: 5000 }).toEqual([]);
+  });
+
   test('a narrow window folds the pinned diagrams list, so the canvas keeps its room', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, CHAIN, 5);

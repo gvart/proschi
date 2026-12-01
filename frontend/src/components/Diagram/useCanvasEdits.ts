@@ -59,7 +59,7 @@ interface CanvasEditsOptions {
 
 export function useCanvasEdits({ source, diagram, apply, imported, onNotice, lockedIn, fixedImports = false }: CanvasEditsOptions) {
   /** Why something of `file` is left as it is, and where to `change` it when the reader can. */
-  const elsewhere = (file: string, change: string) => (fixedImports ? `That is part of ${file}; it stays.` : `Declared in ${file}; ${change} it there.`);
+  const elsewhere = (file: string, change: string) => (fixedImports ? 'That comes with the problem; it stays.' : `Declared in ${file}; ${change} it there.`);
   /** What Ctrl/Cmd+C on the canvas copied (see copyNodes), and how often it was pasted since, so each paste lands a step further. */
   const clipboard = useRef<{ text: string; pastes: number } | null>(null);
 
@@ -111,12 +111,14 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     // Some (or all) were left out as another file's: say which, rather than leave the reader to count.
     const left = ids.filter((id) => imported.has(id));
     if (added && left.length > 0 && (added.length > 0 || own.length === 0)) {
-      const what = left.length === 1 ? `“${diagram.nodes.find((n) => n.id === left[0])?.name ?? left[0]}” is` : `${left.length} components are`;
+      const one = left.length === 1;
+      const who = one ? `“${diagram.nodes.find((n) => n.id === left[0])?.name ?? left[0]}”` : `${left.length} components`;
       const files = [...new Set(left.map((id) => imported.get(id)))];
       const file = files.length === 1 ? files[0] : 'other files';
       const done = added.length > 0 ? 'Duplicated the rest; ' : '';
-      onNotice(done + (fixedImports ? `${what} part of ${file}, so not copied.` : `${what} declared in ${file}: duplicate there.`));
+      onNotice(done + (fixedImports ? `${who} ${one ? 'comes' : 'come'} with the problem, so not copied.` : `${who} ${one ? 'is' : 'are'} declared in ${file}: duplicate there.`));
     } else if (added?.length === 0) onNotice('Groups and systems are duplicated in the code.');
+    else if (added) onNotice(`Duplicated ${added.length === 1 ? 'a component' : `${added.length} components`}; ${MOD_KEY}+Z undoes.`);
     return added;
   };
   /** Moves an end of a connection to another node (an edge's end dragged onto it). */
@@ -214,9 +216,11 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     }
     apply(() => next);
     const nameOf = (id: string) => diagram.nodes.find((n) => n.id === id)?.name ?? id;
-    const keptNote = kept > 0 && keptFile ? ` ${kept === 1 ? 'One item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'} too.` : '';
+    // In practice the imported file is the problem's own: said so, rather than its file name.
+    const keptWhat = (start: boolean) => `${kept === 1 ? (start ? 'One item' : 'one item') : `${kept} items`} ${fixedImports ? `that ${kept === 1 ? 'comes' : 'come'} with the problem` : `of ${keptFile}`}`;
+    const keptNote = kept > 0 && keptFile ? ` ${keptWhat(true)} ${kept === 1 ? 'stays' : 'stay'} too.` : '';
     if (blocked.length > 0) onNotice(`Deleted the rest; ${blocked.length === 1 ? `“${nameOf(blocked[0].id)}” stays` : `${blocked.length} components stay`}. ${blocked[0].why}${keptNote}`);
-    else if (kept > 0 && keptFile) onNotice(`Deleted; ${kept === 1 ? 'one item' : `${kept} items`} of ${keptFile} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
+    else if (kept > 0 && keptFile) onNotice(`Deleted; ${keptWhat(false)} ${kept === 1 ? 'stays' : 'stay'}${fixedImports ? '' : ' (delete in that file)'}.`);
     return true;
   };
   /** Whether there is a copy to paste. */
