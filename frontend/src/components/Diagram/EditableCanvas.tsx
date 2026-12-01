@@ -25,7 +25,7 @@ import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from './CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads, noticeTime } from './canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads, noticeTime, startTypeAhead } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -485,6 +485,7 @@ function Canvas({ source, diagram, onChange: write, onUndo, onRedo, nodes, edges
           setSettingsClosed(false);
           setSelectionTab(true);
           setTypeRequest({ id: node.id, n: (typeRequest?.n ?? 0) + 1 });
+          startTypeAhead();
         }
         return true;
       case 'more':

@@ -6,6 +6,7 @@ import type { Diagram } from '../../dsl/types';
 import { opsMostSpecificFirst, typeTableOf } from '../../dsl/typesys/vocabulary';
 import { getTechStackIcon } from '../../utils/iconMapping';
 import { eyebrow, field } from '../Playground/ui';
+import { takeTypeAhead } from './canvasShared';
 import { typeChoices, type TypeChoice } from './paletteGroups';
 import { statusRank } from './stepLabel';
 
@@ -41,10 +42,14 @@ function bestMatch(choices: readonly TypeChoice[], query: string): number {
 
 export default function TypePicker({ types, current, onPick, onClose }: TypePickerProps) {
   const id = useId();
-  const [query, setQuery] = useState('');
+  // What was typed after T before this took the focus is the search.
+  const [query, setQuery] = useState(takeTypeAhead);
   const groups = useMemo(() => typeChoices(types, query), [types, query]);
   // It opens on the type the component has, so Enter keeps it and the arrows move from it.
-  const [active, setActive] = useState(() => Math.max(0, groups.flatMap((g) => g.choices).findIndex((c) => c.name === current)));
+  const [active, setActive] = useState(() => {
+    const choices = groups.flatMap((g) => g.choices);
+    return query ? bestMatch(choices, query) : Math.max(0, choices.findIndex((c) => c.name === current));
+  });
   const choices = groups.flatMap((g) => g.choices);
   const index = Math.min(active, Math.max(choices.length - 1, 0));
   const optionId = (c: TypeChoice) => `${id}-${c.name.replace(/\W+/g, '_')}`;

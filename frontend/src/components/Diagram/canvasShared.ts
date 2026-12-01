@@ -523,3 +523,37 @@ export const UNDO_HINT = `; ${MOD_KEY}+Z undoes.`;
 
 /** How long a canvas notice stays: one with an Undo longer, time to read it and reach the button (on a phone too). */
 export const noticeTime = (text: string) => (text.endsWith(UNDO_HINT) ? 8000 : 4000);
+
+/** The keys typed after T, before the type search takes the focus (startTypeAhead). */
+let typeAhead: { keys: string; stop: () => void } | null = null;
+
+/**
+ * Keeps the letters typed from now until a field takes the focus (or 2 s), for takeTypeAhead: T opens the type search
+ * a moment later (the first time, the settings take a while to draw), and what is typed meanwhile is its search.
+ */
+export function startTypeAhead(): void {
+  typeAhead?.stop();
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return stop();
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    state.keys += e.key;
+  };
+  const timer = setTimeout(() => stop(), 2000);
+  const stop = () => {
+    window.removeEventListener('keydown', onKey, true);
+    clearTimeout(timer);
+    if (typeAhead === state) typeAhead = null;
+  };
+  const state = { keys: '', stop };
+  typeAhead = state;
+  window.addEventListener('keydown', onKey, true);
+}
+
+/** The letters kept since startTypeAhead, and the keeping ends. */
+export function takeTypeAhead(): string {
+  const keys = typeAhead?.keys ?? '';
+  typeAhead?.stop();
+  return keys;
+}

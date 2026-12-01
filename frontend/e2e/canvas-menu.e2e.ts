@@ -192,6 +192,17 @@ test.describe('selecting several', () => {
     await expect(notice).toHaveCount(0, { timeout: 1000 });
   });
 
+  test('the selection bar shows what several selected are in full', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await edgeLabel(page, 'HTTP').click({ modifiers: ['Shift'] });
+    await edgeLabel(page, 'SQL').click({ modifiers: ['Shift'] });
+    const label = page.getByRole('toolbar', { name: 'Selection' }).locator('span').first();
+    await expect(label).toHaveText(/^3 components, 2 connections$/);
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test('the same notice said again shows its full time again', async ({ page }) => {
     await open(page);
     const notice = page.getByRole('status').filter({ hasText: /^Deleted “Shop”/ });

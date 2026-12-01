@@ -258,10 +258,14 @@ function NodeFields({
 
 /** The component's type: a button that opens the type picker. */
 function TypeField({ node, diagram, readOnly, request, onDone, onEdit }: { node: DiagramNode; diagram: Diagram; readOnly: boolean; request?: number; onDone?: () => void; onEdit: (edit: Edit) => void }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
+  // A request (T) opens it in the same render as the field, not an effect's pass later: the search takes the focus
+  // before the keys typed straight after T (the first time, the settings take a while to draw).
+  const [open, setOpen] = useState(!!request);
+  const [asked, setAsked] = useState(request);
+  if (request !== asked) {
+    setAsked(request);
     if (request) setOpen(true);
-  }, [request]);
+  }
   const type = node.resolvedType;
   const name = type?.name ?? (node.techStack === 'Rectangle' ? '' : node.techStack);
   const icon = type?.icon ?? node.techStack;

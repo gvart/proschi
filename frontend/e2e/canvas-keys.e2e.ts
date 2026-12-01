@@ -209,6 +209,14 @@ test.describe('canvas keys', () => {
     await expect.poll(() => editorText(page)).toMatch(/^api -> redis : RESP$/m);
   });
 
+  test('the first T after a load keeps every key typed straight after it', async ({ page }) => {
+    await open(page);
+    await node(page, 'Orders API').click();
+    await page.keyboard.press('t');
+    await page.keyboard.type('redis', { delay: 40 });
+    await expect(page.getByRole('combobox', { name: 'Search types' })).toHaveValue('redis');
+  });
+
   test('T then a name picks the type of that name, not the first in the list', async ({ page }) => {
     await open(page);
     await node(page, 'Orders API').click();

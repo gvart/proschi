@@ -14,7 +14,7 @@ import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, startTypeAhead } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
@@ -566,6 +566,7 @@ export default function DiagramView({
         setClosedSettings(null);
         setSelectionTab(true);
         setTypeRequest({ id: node.id, n: (typeRequest?.n ?? 0) + 1 });
+        startTypeAhead();
         return true;
       case 'more':
       case 'fewer':
@@ -1184,7 +1185,8 @@ export default function DiagramView({
             {notice && <CanvasNotice text={notice} onUndo={playing ? undefined : onUndo} />}
             {barShown && (
               <div ref={clearToasts} role="toolbar" aria-label="Selection" className="flex items-center gap-1 rounded-full border-bw-1 border-ink bg-surface py-1 pl-4 pr-1 shadow-brutal-sm">
-                <span className="max-w-[10rem] truncate pr-1 text-sm font-semibold text-ink">
+                {/* A name can be long; "3 components, 2 connections" is never longer than this. */}
+                <span className={`${barSingle ? 'max-w-[10rem]' : 'max-w-[16rem]'} truncate pr-1 text-sm font-semibold text-ink`}>
                   {barSingle ? (barSingle.data?.name ?? barSingle.id) : selectionLabel(barSelection.nodes.length, barSelection.edges.length)}
                 </span>
                 {barSingle && (
