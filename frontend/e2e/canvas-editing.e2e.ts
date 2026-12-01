@@ -61,7 +61,7 @@ test.describe('canvas editing, copy and paste', () => {
     await newDiagram(page, PINNED, 3);
     await node(page, 'API').click();
     await multiSelectClick(node(page, 'Orders DB'));
-    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 selected');
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 components');
     await page.keyboard.press('ControlOrMeta+c');
     await expect(page.getByRole('status').filter({ hasText: 'Copied 2 components' })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+v');

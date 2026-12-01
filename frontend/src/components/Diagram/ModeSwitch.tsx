@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Code2, Shapes } from 'lucide-react';
 import { MOD_KEY } from '../Playground/modKey';
 import { isModeShortcut, useEditorMode, type EditorMode } from './editorMode';
@@ -21,7 +21,22 @@ interface ModeSwitchProps {
  * page shows one at a time.
  */
 export default function ModeSwitch({ compact = false, problems = 0, className = '' }: ModeSwitchProps) {
-  const [mode, setMode] = useEditorMode();
+  const [mode, setEditorMode] = useEditorMode();
+  /** Switches, and in Visual gives the canvas the keys: the button or the hidden code would keep them otherwise. */
+  const setMode = useCallback(
+    (next: EditorMode) => {
+      setEditorMode(next);
+      if (next !== 'visual') return;
+      requestAnimationFrame(() => {
+        // Unless something else took the focus meanwhile (the command bar the canvas's A opened).
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active !== document.body && !active.closest('[data-mode-switch]') && active.getClientRects().length > 0) return;
+        const canvas = [...document.querySelectorAll<HTMLElement>('[data-canvas-focus]')].find((el) => el.getClientRects().length > 0);
+        canvas?.focus({ preventScroll: true });
+      });
+    },
+    [setEditorMode],
+  );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isModeShortcut(e)) return;
@@ -33,7 +48,7 @@ export default function ModeSwitch({ compact = false, problems = 0, className = 
   }, [mode, setMode]);
 
   return (
-    <div role="radiogroup" aria-label="Editor mode" data-tour="mode" className={`inline-flex shrink-0 rounded-sm border-bw-1 border-ink bg-paper p-0.5 ${className}`}>
+    <div role="radiogroup" aria-label="Editor mode" data-tour="mode" data-mode-switch className={`inline-flex shrink-0 rounded-sm border-bw-1 border-ink bg-paper p-0.5 ${className}`}>
       {MODES.map(({ id, label, title, Icon }) => {
         const badge = id === 'code' && mode === 'visual' && problems > 0;
         return (

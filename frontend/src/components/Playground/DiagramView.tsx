@@ -17,8 +17,8 @@ import { CanvasMiniMap, CanvasTopBar, MiniMapButton, OverlayTools } from '../Dia
 import { canvasEscape, clearSpot, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePinDrag, useTopBarInset } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
-import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
-import { addPickerTitle, canvasMenuSections, connectFinderLabel, type CanvasMenuSections } from '../Diagram/canvasMenu';
+import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
+import { addPickerTitle, canvasMenuSections, connectFinderLabel, selectionLabel, type CanvasMenuSections } from '../Diagram/canvasMenu';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from '../Diagram/canvasEditState';
 import Inspector from '../Diagram/Inspector';
@@ -603,7 +603,7 @@ export default function DiagramView({
   /** The right-click menu of a node or connection: of the whole selection when it is part of several selected, else of it alone. */
   const openItemMenu = (x: number, y: number, kind: 'node' | 'edge', id: string, label: string) => {
     const ids = [...selection.nodes, ...selection.edges].map((item) => item.id);
-    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, `${ids.length} selected`);
+    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, manyLabel);
     selectOnly(id);
     setClosedSettings(null);
     openMenu(x, y, { kind, id }, label);
@@ -615,7 +615,7 @@ export default function DiagramView({
     if (!wrapper || playing) return;
     const ids = [...selection.nodes, ...selection.edges].map((item) => item.id);
     const { x, y } = menuPoint(wrapper, ids.length === 1 ? ids[0] : undefined);
-    if (ids.length > 1) return openMenu(x, y, { kind: 'selection' }, `${ids.length} selected`);
+    if (ids.length > 1) return openMenu(x, y, { kind: 'selection' }, manyLabel);
     if (singleNode) return openMenu(x, y, { kind: 'node', id: singleNode.id }, singleNode.data?.name ?? singleNode.id);
     const edge = selection.edges[0];
     if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
@@ -624,6 +624,19 @@ export default function DiagramView({
   const fit = () => void fitView({ ...FIT_VIEW_OPTIONS, duration: 300 });
   const selectAll = () => selectOnly(...nodes.filter((n) => !n.hidden).map((n) => n.id));
   /** The right-click menu's items for what it was opened on. */
+  /** What can be done to everything selected: its menu, and the Selection tab's actions. */
+  const selectionSections = (): CanvasMenuSections => {
+    if (viewOnly || crumbs.length > 1) return [];
+    const ids = selection.nodes.map((n) => n.id);
+    const connectable = selection.nodes.filter((n) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === n.id)?.kind ?? '')).map((n) => n.id);
+    return canvasMenuSections('selection', {
+      copy: ids.length > 0 ? () => onCopyNodes(ids) : undefined,
+      duplicate: ids.length > 0 ? () => duplicate(ids) : undefined,
+      connectTo: canAdd && connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
+      remove: deleteSelection,
+    });
+  };
+  const manyLabel = selectionLabel(selection.nodes.length, selection.edges.length);
   const menuSections = (): CanvasMenuSections => {
     if (!menu) return [];
     const target = menu.target;
@@ -640,17 +653,7 @@ export default function DiagramView({
     }
     // Code mode, playback and a system's own design (drilled into) only look.
     const looks = viewOnly || crumbs.length > 1;
-    if (target.kind === 'selection') {
-      if (looks) return [];
-      const ids = selection.nodes.map((n) => n.id);
-      const connectable = selection.nodes.filter((n) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === n.id)?.kind ?? '')).map((n) => n.id);
-      return canvasMenuSections('selection', {
-        copy: ids.length > 0 ? () => onCopyNodes(ids) : undefined,
-        duplicate: ids.length > 0 ? () => duplicate(ids) : undefined,
-        connectTo: canAdd && connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
-        remove: deleteSelection,
-      });
-    }
+    if (target.kind === 'selection') return selectionSections();
     const jumpToCode = () => onJumpToCode(target.id);
     if (target.kind === 'edge') {
       const edge = diagram.edges.find((e) => e.id === target.id);
@@ -937,7 +940,16 @@ export default function DiagramView({
       open={railOpen}
       tab={railTab}
       onTab={showTab}
-      selection={selectionShown ? inspector || <SelectionEmpty onClose={() => setSelectionTab(false)} /> : undefined}
+      selection={
+        selectionShown
+          ? inspector ||
+            (selectionCount > 1 ? (
+              <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+            ) : (
+              <SelectionEmpty onClose={() => setSelectionTab(false)} />
+            ))
+          : undefined
+      }
       phone={phone}
       focus={paletteFocus}
       onAdd={(tech) => addComponent(tech, undefined, chainFrom)}
@@ -1013,7 +1025,7 @@ export default function DiagramView({
         onSelectionContextMenu={(event) => {
           if (playing) return;
           event.preventDefault();
-          openMenu(event.clientX, event.clientY, { kind: 'selection' }, `${selectionCount} selected`);
+          openMenu(event.clientX, event.clientY, { kind: 'selection' }, manyLabel);
         }}
         onPaneContextMenu={(event) => {
           event.preventDefault();
@@ -1108,7 +1120,7 @@ export default function DiagramView({
             {hasSelection && !showSettings && (
               <div ref={clearToasts} role="toolbar" aria-label="Selection" className="flex items-center gap-1 rounded-full border-bw-1 border-ink bg-surface py-1 pl-4 pr-1 shadow-brutal-sm">
                 <span className="max-w-[10rem] truncate pr-1 text-sm font-semibold text-ink">
-                  {singleNode ? (singleNode.data?.name ?? singleNode.id) : `${selectionCount} selected`}
+                  {singleNode ? (singleNode.data?.name ?? singleNode.id) : manyLabel}
                 </span>
                 {singleNode && (
                   <button

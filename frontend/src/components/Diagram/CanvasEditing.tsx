@@ -175,6 +175,42 @@ export function PaletteDock({ open, phone, onAdd, onClose, focus, tab, onTab, se
   );
 }
 
+/** The Selection tab with several items selected: what they are, and what can be done to all of them (their menu's items). */
+export function SelectionMany({ label, sections, onClose }: { label: string; sections: CanvasMenuSections; onClose: () => void }) {
+  const items = sections.flatMap((group) => group.filter((item): item is CanvasMenuItem => !!item));
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b border-ink/15 py-1 pl-3 pr-1">
+        <p className="font-semibold text-ink">{label} selected</p>
+        <button type="button" aria-label="Close the panel" title="Close the panel" onClick={onClose} className={iconButton}>
+          <X size={16} />
+        </button>
+      </div>
+      <div role="group" aria-label="Selection actions" className="flex flex-col gap-1 p-2">
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.run}
+            className={`flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-semibold hover:bg-ink/5 ${item.danger ? 'text-red-700 dark:text-red-300' : 'text-ink'}`}
+          >
+            <span className="flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
+              {item.icon}
+            </span>
+            <span className="flex-1">{item.label}</span>
+            {item.keys && (
+              <kbd aria-hidden="true" className="font-sans text-xs text-muted">
+                {item.keys}
+              </kbd>
+            )}
+          </button>
+        ))}
+      </div>
+      <p className="px-4 text-xs text-muted">Shift-click a component to add it or take it out; drag on the canvas with Shift to select an area.</p>
+    </div>
+  );
+}
+
 /** The Selection tab with nothing selected. */
 export function SelectionEmpty({ onClose }: { onClose: () => void }) {
   return (

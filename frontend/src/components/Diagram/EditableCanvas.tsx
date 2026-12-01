@@ -16,8 +16,8 @@ import { prompt } from '../../design/dialogs';
 import { FIT_VIEW_OPTIONS, useFitOnChange } from './useFitOnChange';
 import Inspector from './Inspector';
 import { TECH_DRAG_TYPE } from './Palette';
-import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from './CanvasEditing';
-import { addPickerTitle, canvasMenuSections, connectFinderLabel, type CanvasMenuSections } from './canvasMenu';
+import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, EmptyCanvas, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from './CanvasEditing';
+import { addPickerTitle, canvasMenuSections, connectFinderLabel, selectionLabel, type CanvasMenuSections } from './canvasMenu';
 import { addComponent, nameNode, namedElsewhere } from './addFlow';
 import { NodeActionsContext, type NodeActions } from '../Canvas/nodeActions';
 import FlowsPanel, { type StepPick } from './FlowsPanel';
@@ -523,7 +523,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   /** The right-click menu of a node or connection: of the whole selection when it is part of several selected, else of it alone. */
   const openItemMenu = (x: number, y: number, kind: 'node' | 'edge', id: string, label: string) => {
     const ids = [...live.nodes, ...live.edges];
-    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, `${ids.length} selected`);
+    if (ids.length > 1 && ids.includes(id)) return openMenu(x, y, { kind: 'selection' }, manyLabel);
     select({ kind, id });
     openMenu(x, y, { kind, id }, label);
   };
@@ -533,7 +533,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     if (!canvas) return;
     const { x, y } = menuPoint(canvas, current?.id);
     if (viewOnly) return openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
-    if (count > 1) return openMenu(x, y, { kind: 'selection' }, `${count} selected`);
+    if (count > 1) return openMenu(x, y, { kind: 'selection' }, manyLabel);
     if (node) return openMenu(x, y, { kind: 'node', id: node.id }, node.name);
     if (edge) return openMenu(x, y, { kind: 'edge', id: edge.id }, edgeName(edge));
     openMenu(x, y, { kind: 'pane', at: screenToFlowPosition({ x, y }) }, 'Canvas');
@@ -545,6 +545,19 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     setSelectionTab(true);
   };
   /** The right-click menu's items for what it was opened on. */
+  /** What can be done to everything selected: its menu, and the Selection tab's actions. */
+  const selectionSections = (): CanvasMenuSections => {
+    if (viewOnly) return [];
+    const ids = live.nodes;
+    const connectable = ids.filter((id) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === id)?.kind ?? ''));
+    return canvasMenuSections('selection', {
+      copy: ids.length > 0 ? () => edits.copy(ids) : undefined,
+      duplicate: ids.length > 0 ? () => selectNew(edits.duplicate(ids)) : undefined,
+      connectTo: connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
+      remove,
+    });
+  };
+  const manyLabel = selectionLabel(live.nodes.length, live.edges.length);
   const menuSections = (): CanvasMenuSections => {
     if (!menu) return [];
     const target = menu.target;
@@ -559,16 +572,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         layout: pinned ? edits.resetLayout : undefined,
       });
     }
-    if (target.kind === 'selection') {
-      const ids = live.nodes;
-      const connectable = ids.filter((id) => ['component', 'system'].includes(diagram.nodes.find((d) => d.id === id)?.kind ?? ''));
-      return canvasMenuSections('selection', {
-        copy: ids.length > 0 ? () => edits.copy(ids) : undefined,
-        duplicate: ids.length > 0 ? () => selectNew(edits.duplicate(ids)) : undefined,
-        connectTo: connectable.length > 0 ? () => setFinder({ connectFrom: connectable }) : undefined,
-        remove,
-      });
-    }
+    if (target.kind === 'selection') return selectionSections();
     if (target.kind === 'edge') {
       const target_ = diagram.edges.find((e) => e.id === target.id);
       if (!target_) return [];
@@ -670,7 +674,16 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         open={railOpen}
         tab={railTab}
         onTab={showTab}
-        selection={selectionShown ? inspector || <SelectionEmpty onClose={() => setSelectionTab(false)} /> : undefined}
+        selection={
+          selectionShown
+            ? inspector ||
+              (count > 1 ? (
+                <SelectionMany label={manyLabel} sections={selectionSections()} onClose={() => setSelectionTab(false)} />
+              ) : (
+                <SelectionEmpty onClose={() => setSelectionTab(false)} />
+              ))
+            : undefined
+        }
         phone={phone}
         focus={paletteFocus}
         onAdd={(tech) => add(tech, { from: chainFrom })}
@@ -750,7 +763,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
           }}
           onSelectionContextMenu={(e) => {
             e.preventDefault();
-            if (!viewOnly) openMenu(e.clientX, e.clientY, { kind: 'selection' }, `${count} selected`);
+            if (!viewOnly) openMenu(e.clientX, e.clientY, { kind: 'selection' }, manyLabel);
           }}
           onPaneContextMenu={(e) => {
             e.preventDefault();

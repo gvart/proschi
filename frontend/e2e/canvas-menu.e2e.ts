@@ -58,6 +58,19 @@ async function expectCanvasKeys(page: Page) {
 }
 
 test.describe('the canvas keeps its keys', () => {
+  test('after a switch back to Visual, by the button or Ctrl/Cmd+\\', async ({ page }) => {
+    await open(page);
+    const modes = page.getByRole('radiogroup', { name: 'Editor mode' });
+    await modes.getByRole('radio', { name: /Code/ }).click();
+    await modes.getByRole('radio', { name: /Visual/ }).click();
+    await expectCanvasKeys(page);
+    await page.keyboard.press('ControlOrMeta+\\');
+    await expect(modes.getByRole('radio', { name: /Code/ })).toBeChecked();
+    await page.keyboard.press('ControlOrMeta+\\');
+    await expect(modes.getByRole('radio', { name: /Visual/ })).toBeChecked();
+    await expectCanvasKeys(page);
+  });
+
   test('the top bar takes the pointer only on its buttons, not across the canvas', async ({ page }) => {
     await open(page);
     // A point in the bar's row, past its buttons (and before any tools on its right).
@@ -263,12 +276,25 @@ test.describe('the right-click menu', () => {
     await expect(canvasNodes(page)).toHaveCount(5);
   });
 
+  test('the Selection tab and the bar name several selected, and act on them all', async ({ page }) => {
+    await open(page);
+    await node(page, 'Shop').click();
+    await node(page, 'Orders API').click({ modifiers: ['Shift'] });
+    await edgeLabel(page, 'HTTP').click({ modifiers: ['Shift'] });
+    const panel = page.getByRole('group', { name: 'Selection actions' });
+    await expect(page.getByText('2 components, 1 connection selected')).toBeVisible();
+    await expect(panel.getByRole('button')).toHaveText([/Copy/, /Duplicate/, /Connect all to/, /Delete/]);
+    await panel.getByRole('button', { name: /Duplicate/ }).click();
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 components');
+  });
+
   test('several selected share one menu: Delete removes them all', async ({ page }) => {
     await open(page);
     await node(page, 'Shop').click();
     await node(page, 'Orders API').click({ modifiers: ['Shift'] });
     await node(page, 'Orders API').click({ button: 'right' });
-    const menu = page.getByRole('menu', { name: '2 selected actions' });
+    const menu = page.getByRole('menu', { name: '2 components actions' });
     await expect(menu.getByRole('menuitem')).toHaveText([/Copy/, /Duplicate/, /Connect all to/, /Delete/]);
     await menu.getByRole('menuitem', { name: /Delete/ }).click();
     await expect(canvasNodes(page)).toHaveCount(1);
