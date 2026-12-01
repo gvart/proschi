@@ -1,0 +1,24 @@
+frontend/e2e/onboarding.e2e.ts
+  s_0526d2c5f3549d::t_a469f9a00ca235 53,57,62,139-146
+frontend/src/onboarding/EditorTour.tsx
+  s_0526d2c5f3549d::t_119b1eef400cf2 92-95,134
+  s_0526d2c5f3549d::t_508ae35d0934b4 42,91,96-106,108-133
+docs/impl/visual-editor-ux.md
+  s_0526d2c5f3549d::t_f802e055149a5c 33-36,47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e85cf74312433266b3e945c79a5bef9e35b7914b",
+  "prompts": {},
+  "sessions": {
+    "s_0526d2c5f3549d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "048b4bde-0dd1-4f10-99d1-0b8d65ffa70b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Vladlen Gladis <vladlen.gladis@deliveryhero.com>"
+    }
+  }
+}
