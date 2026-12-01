@@ -210,6 +210,12 @@ test.describe('selecting several', () => {
     await expect(page.getByRole('toolbar', { name: 'Selection' })).toContainText('2 components');
     await expect(page.getByRole('toolbar', { name: 'Selection' })).not.toContainText('connection');
     await expect(page.locator('.react-flow__edge.selected')).toHaveCount(0);
+
+    // The keys keep working after the box selection is duplicated (its focused frame goes away).
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(5);
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect(canvasNodes(page)).toHaveCount(7);
   });
 
   test('a new diagram does not open on a Selection tab left open, with nothing selected', async ({ page }) => {

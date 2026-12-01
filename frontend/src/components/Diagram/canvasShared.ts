@@ -463,3 +463,29 @@ function letGo(store: ReturnType<typeof useStoreApi>) {
   const leaving = edges.filter((e) => e.selected && !(boxed.has(e.source) && boxed.has(e.target)));
   if (leaving.length > 0) unselectNodesAndEdges({ nodes: [], edges: leaving });
 }
+
+/**
+ * The canvas takes the focus back when what had it inside the canvas goes away (React Flow's frame around a box
+ * selection, drawn anew when a duplicate or a paste replaces the selection, or a deleted node), which would leave
+ * the keys on the page body.
+ */
+export function useKeepCanvasFocus(canvas: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const root = canvas.current;
+    if (!root) return;
+    let last: Element | null = null;
+    const onFocus = (e: FocusEvent) => {
+      last = e.target as Element;
+    };
+    const observer = new MutationObserver(() => {
+      if (last && !last.isConnected && (document.activeElement === document.body || !document.activeElement)) root.focus({ preventScroll: true });
+      if (last && !last.isConnected) last = null;
+    });
+    root.addEventListener('focusin', onFocus);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => {
+      root.removeEventListener('focusin', onFocus);
+      observer.disconnect();
+    };
+  }, [canvas]);
+}

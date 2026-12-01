@@ -135,20 +135,27 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const arrived = newest.length > 0 ? newest : before.size > 0 && kept ? nodes.filter((n) => !before.has(n.id)) : [];
     // A re-fit for the window alone (a resize, a phone's address bar) stays with what the last fit went to.
     const newcomers = arrived.length > 0 ? arrived : glideOnly ? nodes.filter((n) => followed.current.includes(n.id)) : [];
-    // Too small to read after an addition: the view keeps its zoom (a readable one at least) and goes to what was
-    // added, in the middle of the free part, unless that is in sight already.
+    // Too small to read after an addition: the view stays as it is when what was added is in sight; else it goes to
+    // ADD_MIN_ZOOM around the whole diagram, moved only as far as keeps what was added in view.
     const readable =
       newcomers.length > 0 && viewport.zoom < ADD_MIN_ZOOM
         ? (() => {
             const box = getNodesBounds(newcomers, nodeOrigin);
             const [tx, ty, now] = state.transform;
-            // The reader's zoom stays, closer in too; only one too small to read goes up to ADD_MIN_ZOOM.
-            const zoom = now >= ADD_MIN_ZOOM ? Math.min(now, maxZoom) : Math.min(ADD_MIN_ZOOM, maxZoom);
             const offsetY = covered ? top : 0;
             const inSight =
-              zoom === now && box.x * now + tx >= 0 && (box.x + box.width) * now + tx <= freeWidth && box.y * now + ty >= offsetY && (box.y + box.height) * now + ty <= offsetY + freeHeight;
+              now >= ADD_MIN_ZOOM && box.x * now + tx >= 0 && (box.x + box.width) * now + tx <= freeWidth && box.y * now + ty >= offsetY && (box.y + box.height) * now + ty <= offsetY + freeHeight;
             if (inSight) return { x: tx, y: ty - offsetY, zoom: now };
-            return { x: freeWidth / 2 - (box.x + box.width / 2) * zoom, y: freeHeight / 2 - (box.y + box.height / 2) * zoom, zoom };
+            const zoom = Math.min(ADD_MIN_ZOOM, maxZoom);
+            const all = getNodesBounds(nodes, nodeOrigin);
+            /** The offset centring the whole diagram on one axis, clamped so the added box (from `lo` to `hi`) stays `IN_VIEW_MARGIN` inside. */
+            const place = (size: number, allStart: number, allSize: number, lo: number, hi: number) => {
+              const centred = size / 2 - (allStart + allSize / 2) * zoom;
+              const min = size - IN_VIEW_MARGIN - hi * zoom;
+              const max = IN_VIEW_MARGIN - lo * zoom;
+              return min > max ? size / 2 - ((lo + hi) / 2) * zoom : Math.min(max, Math.max(min, centred));
+            };
+            return { x: place(freeWidth, all.x, all.width, box.x, box.x + box.width), y: place(freeHeight, all.y, all.height, box.y, box.y + box.height), zoom };
           })()
         : viewport;
     followed.current = readable === viewport ? [] : newcomers.map((n) => n.id);
@@ -192,6 +199,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   }, [fitKey, measured, sized, paneSize]);
   return { fitAll };
 }
+
+/** How far inside the view's edge an addition is kept when the view goes to it (screen pixels). */
+const IN_VIEW_MARGIN = 32;
 
 /** How often the window was resized, settled (counted once it stops for a moment). */
 function useWindowResizes(): number {

@@ -1343,7 +1343,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           </FlowsScroller>
         ) : (
           <div className="relative min-h-0 flex-1 bg-paper p-6">
-            {!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} />}
+            {!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} onLeave={onClose} />}
             {pane && <div className="absolute bottom-3 right-3">{map(false)}</div>}
           </div>
         )}
@@ -1488,7 +1488,7 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
           />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 bg-paper p-4">{!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} />}</div>
+        <div className="min-h-0 flex-1 bg-paper p-4">{!naming && <FirstUseCase suggestions={suggestions} onAdd={newUseCase} onLeave={onClose} />}</div>
       )}
       {phoneSheet}
     </section>
@@ -1497,8 +1497,11 @@ export default function FlowsPanel({ source, diagram, onChange, pick, onPick, us
 
 const slotKeyOf = (slot: Slot) => `${slot.kind}:${'line' in slot ? slot.line : 'name' in slot ? slot.name : ''}`;
 
-/** The view with no use case yet: one field to name the first, with the problem's own names as one-click chips. */
-function FirstUseCase({ suggestions, onAdd }: { suggestions: string[]; onAdd: (name: string) => boolean }) {
+/**
+ * The view with no use case yet: one field to name the first, with the problem's own names as one-click chips.
+ * Escape in the empty field goes back to the diagram (the field has the focus, so F types into it).
+ */
+function FirstUseCase({ suggestions, onAdd, onLeave }: { suggestions: string[]; onAdd: (name: string) => boolean; onLeave: () => void }) {
   const [value, setValue] = useState('');
   const id = useId();
   return (
@@ -1513,7 +1516,18 @@ function FirstUseCase({ suggestions, onAdd }: { suggestions: string[]; onAdd: (n
         Name the first use case
       </label>
       <p className="text-sm text-muted">A use case is one thing a user does, written as the requests it makes from component to component.</p>
-      <input id={id} autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Place order, then Enter" autoComplete="off" className={`w-full ${field}`} />
+      <input
+        id={id}
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || value !== '') return;
+          e.preventDefault();
+          e.stopPropagation();
+          onLeave();
+        }}
+        placeholder="e.g. Place order, then Enter" autoComplete="off" className={`w-full ${field}`} />
       {suggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1" aria-label="Use cases the problem asks for">
           <span className="mr-1 text-xs text-muted">Or one the problem asks for:</span>

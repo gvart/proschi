@@ -167,16 +167,67 @@ test.describe('the view', () => {
     expect(await zoom()).toBeGreaterThanOrEqual(0.74);
 
     // Zoomed in closer than a fit would go, a duplicate keeps that zoom.
-    await page.getByRole('button', { name: 'zoom in' }).click();
-    await page.getByRole('button', { name: 'zoom in' }).click();
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'zoom in' }).click();
     await page.waitForTimeout(400);
     const close = await zoom();
     expect(close).toBeGreaterThan(1.1);
+    // The selected copy moved to the left edge of the view, so a copy beside it fits in sight at this zoom.
+    const view = (await page.locator('.react-flow__pane').boundingBox())!;
+    const chosen = (await page.locator('.react-flow__node.selected').first().boundingBox())!;
+    const grab = await page.evaluate(({ x, y, w, h }) => {
+      for (let fy = 0.1; fy < 0.95; fy += 0.1)
+        for (let fx = 0.1; fx < 0.95; fx += 0.1) {
+          const at = { x: x + w * fx, y: y + h * fy };
+          if (document.elementFromPoint(at.x, at.y)?.classList.contains('react-flow__pane')) return at;
+        }
+      return null;
+    }, { x: view.x, y: view.y, w: view.width, h: view.height });
+    expect(grab).not.toBeNull();
+    await page.mouse.move(grab!.x, grab!.y);
+    await page.mouse.down();
+    await page.mouse.move(grab!.x + view.x + 24 - chosen.x, grab!.y + view.y + view.height * 0.3 - chosen.y, { steps: 10 });
+    await page.mouse.up();
+    // Dragged a little, so pinned: its copy goes right beside it rather than to the end of its row.
+    const pinned = (await page.locator('.react-flow__node.selected').first().boundingBox())!;
+    await page.mouse.move(pinned.x + 20, pinned.y + pinned.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(pinned.x + 60, pinned.y + pinned.height / 2 + 40, { steps: 8 });
+    await page.mouse.up();
+    await layoutSettled(page);
+    await page.waitForTimeout(400);
     await page.keyboard.press('ControlOrMeta+d');
     await expect(canvasNodes(page)).toHaveCount(14);
     await layoutSettled(page);
     await page.waitForTimeout(400);
     expect(await zoom()).toBeCloseTo(close, 2);
+    // Panned away, then an addition out of sight: the view zooms out to a readable size around the whole
+    // diagram, as much of it as fits with the new component in view, rather than keeping the close zoom.
+    const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(pane.x + pane.width / 2 - 1500, pane.y + pane.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('a');
+    await page.keyboard.type('redis');
+    await page.keyboard.press('Enter');
+    await page.locator('.pc-node__name-field').press('Escape');
+    await expect(canvasNodes(page)).toHaveCount(15);
+    await layoutSettled(page);
+    await expect.poll(zoom).toBeCloseTo(0.75, 2);
+    expect((await offScreen(page)).some((text) => text.includes('Redis'))).toBe(false);
+  });
+
+  test('R with nothing pinned still fits the diagram, so it never does nothing', async ({ page }) => {
+    await open(page, CHAIN, 5);
+    const zoom = () => page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    const fitted = await zoom();
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'zoom in' }).click();
+    await page.waitForTimeout(400);
+    expect(await zoom()).toBeGreaterThan(fitted + 0.1);
+    await page.locator('[data-canvas-focus]').focus();
+    await page.keyboard.press('r');
+    await expect.poll(zoom).toBeCloseTo(fitted, 2);
   });
 
   test('a resized window fits the diagram again', async ({ page }) => {

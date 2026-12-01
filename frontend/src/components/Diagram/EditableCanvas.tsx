@@ -25,7 +25,7 @@ import { stepEdge } from './flows';
 import { FlowsView } from './FlowsView';
 import { canvasKey, scalable, stepNode, stepReplicas, useConnectHint, useMenuHint, useMiniMap, usePaletteOpen, type CanvasKey } from './canvasEditState';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from './CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useOverlayOn, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset, withEdgeLoads, withNodeLoads } from './canvasShared';
 import { useCanvasEdits } from './useCanvasEdits';
 import { connectAll, connectAllNotice, connectableTo, ConnectAtAnyZoom, connectionLabels, newConnection, useConnectDrop } from './connect';
 import NodeFinder from './NodeFinder';
@@ -209,7 +209,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     onMove: edits.move,
     restore: (back) => setDrag((d) => ({ of: nodes, at: new Map([...d.at].filter(([id]) => !back.has(id))) })),
     onNotice: setNotice,
-    lockedNotice: (id) => `"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" comes with the problem; it stays where the layout puts it.`,
+    lockedNotice: (id) => `“${diagram.nodes.find((n) => n.id === id)?.name ?? id}” comes with the problem; it stays where the layout puts it.`,
   });
   // A selection the text no longer has (deleted, or renamed in the code) is dropped.
   const live = useMemo<Selection>(
@@ -240,6 +240,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   const [quick, setQuick] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  useKeepCanvasFocus(canvasRef);
   useLongPress(canvasRef, true);
   const menuHint = !viewOnly && !menuHintSeen && !!node && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
   /**
@@ -388,7 +389,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
     const target = diagram.nodes.find((n) => n.id === id);
     if (!target) return;
     const file = imported.get(id);
-    if (file) return setNotice(`"${target.name}" comes with the problem; it stays.`);
+    if (file) return setNotice(`“${target.name}” comes with the problem; it stays.`);
     if (target.kind === 'component' && nodes.find((n) => n.id === id)?.type === 'componentNode') return setEditing(id);
     const name = await prompt({ title: 'Rename', label: 'Display name', defaultValue: target.name, confirmLabel: 'Rename' });
     if (name !== null) onChange(renameNode(source, id, name));
@@ -403,7 +404,7 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
   /** Says why a node of the problem's file can't be changed here; true when it can. */
   const ownNode = (id: string) => {
     const file = imported.get(id);
-    if (file) setNotice(`"${diagram.nodes.find((n) => n.id === id)?.name ?? id}" comes with the problem; it stays.`);
+    if (file) setNotice(`“${diagram.nodes.find((n) => n.id === id)?.name ?? id}” comes with the problem; it stays.`);
     return !file;
   };
   /** The canvas's keys (canvasEditState.ts); false when the key is left to the browser (Ctrl+C or Tab with nothing selected). */
@@ -455,8 +456,8 @@ function Canvas({ source, diagram, onChange, onUndo, onRedo, nodes, edges, fitKe
         if (ownNode(node.id)) onChange(stepReplicas(source, node.id, key === 'more' ? 1 : -1));
         return true;
       case 'layout':
-        // Laying out again only unpins: without a pinned node the layout is already the automatic one.
-        if (!pinned) return false;
+        // Laying out again unpins, then fits; without a pinned node it only fits, so the key never does nothing.
+        if (diagram.nodes.length === 0) return false;
         relayout();
         return true;
       case 'selectAll':

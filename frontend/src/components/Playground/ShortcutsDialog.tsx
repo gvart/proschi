@@ -36,7 +36,7 @@ function shortcutSections(partner: boolean): Section[] {
         { keys: [['F2']], action: 'Rename the selected component' },
         { keys: [['T']], action: 'Change its type' },
         { keys: [['+'], ['-']], action: 'More or fewer replicas' },
-        { keys: [['R']], action: 'Lay out again, unpinning dragged components' },
+        { keys: [['R']], action: 'Lay out again, unpinning dragged components, and fit the view' },
         { keys: [[MOD_KEY, 'C']], action: 'Copy the selected components and the connections between them' },
         { keys: [[MOD_KEY, 'V']], action: 'Paste them (pinned ones a little lower right)' },
         { keys: [[MOD_KEY, 'D']], action: 'Duplicate the selection' },

@@ -14,7 +14,7 @@ import TextNode from '../Canvas/TextNode';
 import type { SystemNodeData } from '../Canvas/systemActions';
 import { TECH_DRAG_TYPE } from '../Diagram/Palette';
 import { CanvasMiniMap, CanvasTopBar, FitButton, MiniMapButton, OverlayTools } from '../Diagram/CanvasTools';
-import { canvasEscape, clearSpot, connectionLines, finderItemsOf, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
+import { canvasEscape, clearSpot, connectionLines, finderItemsOf, useKeepCanvasFocus, menuPoint, MULTI_SELECT_KEYS, useKeepInView, useLongPress, useLateOpen, useNarrow, usePanTo, usePinDrag, useBoxedEdgesOnly, useRelayoutFit, useTopBarInset } from '../Diagram/canvasShared';
 import FlowsPanel, { type StepPick } from '../Diagram/FlowsPanel';
 import { FlowsView } from '../Diagram/FlowsView';
 import { AddAfterPicker, CanvasMenu, ConnectHint, MenuHint, PaletteDock, PaletteToggle, SelectionEmpty, SelectionMany, ViewSwitch, type AddAfterState, type CanvasMenuState, type RailTab } from '../Diagram/CanvasEditing';
@@ -387,6 +387,7 @@ export default function DiagramView({
   }, []);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
+  useKeepCanvasFocus(wrapperRef);
   useLongPress(wrapperRef, !playing);
   // From the selection a render behind, as the toolbar (barSelection): the top bar it grows is observed too.
   const menuHint = canAdd && !menuHintSeen && !!barSingle && <MenuHint touch={touch} onDismiss={dismissMenuHint} />;
@@ -548,8 +549,8 @@ export default function DiagramView({
         onEdit((src) => stepReplicas(src, node.id, key === 'more' ? 1 : -1));
         return true;
       case 'layout':
-        // Laying out again only unpins: without a pinned node the layout is already the automatic one.
-        if (!hasPinnedNodes) return false;
+        // Laying out again unpins, then fits; without a pinned node it only fits, so the key never does nothing.
+        if (nodes.length === 0) return false;
         relayout();
         return true;
       case 'selectAll':

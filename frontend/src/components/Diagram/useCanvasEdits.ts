@@ -59,7 +59,9 @@ interface CanvasEditsOptions {
 
 export function useCanvasEdits({ source, diagram, apply, imported, onNotice, lockedIn, fixedImports = false }: CanvasEditsOptions) {
   /** Why something of `file` is left as it is, and where to `change` it when the reader can. */
-  const elsewhere = (file: string, change: string) => (fixedImports ? 'That comes with the problem; it stays.' : `Declared in ${file}; ${change} it there.`);
+  /** Why `what` (one item, or `count` of them) can't be changed here: it comes with the problem, or another file declares it. */
+  const elsewhere = (file: string, change: string, what = 'That', count = 1) =>
+    fixedImports ? `${what} ${count === 1 ? 'comes' : 'come'} with the problem; ${count === 1 ? 'it stays' : 'they stay'}.` : `Declared in ${file}; ${change} ${count === 1 ? 'it' : 'them'} there.`;
   /** What Ctrl/Cmd+C on the canvas copied (see copyNodes), and how often it was pasted since, so each paste lands a step further. */
   const clipboard = useRef<{ text: string; pastes: number } | null>(null);
 
@@ -140,7 +142,7 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const edge = diagram.edges.find((e) => e.id === edgeId);
     if (!edge) return undefined;
     if (lockedIn || edge.loc.file) {
-      onNotice(lockedIn ? `This is the design in ${lockedIn}; change it there.` : elsewhere(edge.loc.file!, 'change'));
+      onNotice(lockedIn ? `This is the design in ${lockedIn}; change it there.` : elsewhere(edge.loc.file!, 'change', 'That connection'));
       return undefined;
     }
     // Edge ids count duplicates across every file; the text edit needs this document's own id.
@@ -190,7 +192,8 @@ export function useCanvasEdits({ source, diagram, apply, imported, onNotice, loc
     const kept = nodeIds.length - nodes.length + edgeIds.length - edges.length;
     const keptFile = imported.get(nodeIds.find((id) => imported.has(id)) ?? '') ?? diagram.edges.find((e) => edgeIds.includes(e.id) && e.loc.file)?.loc.file;
     if (nodes.length + edges.length === 0) {
-      if (keptFile) onNotice(elsewhere(keptFile, 'delete'));
+      const what = kept > 1 ? `These ${kept} items` : nodeIds.length === 1 ? `“${diagram.nodes.find((n) => n.id === nodeIds[0])?.name ?? nodeIds[0]}”` : 'That connection';
+      if (keptFile) onNotice(elsewhere(keptFile, 'delete', what, kept));
       return false;
     }
     // Each component that can't go (a use case uses it) stays, and the rest goes: one edit, and a notice of what stayed.

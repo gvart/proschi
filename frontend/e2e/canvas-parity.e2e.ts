@@ -80,7 +80,7 @@ test.describe('the practice canvas', () => {
     const at = () => node(page, 'Visitor').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
     const before = await at();
     await drag(page, 'Visitor', -150, 0);
-    await expect(page.getByRole('status').filter({ hasText: '"Visitor" comes with the problem' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '“Visitor” comes with the problem' })).toBeVisible();
     await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(3);
     expect(await editorText(page)).not.toMatch(/^visitor .*pos/m);
 
