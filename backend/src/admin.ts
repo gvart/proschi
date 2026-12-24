@@ -1125,6 +1125,7 @@ export const TREND_RANGES = [7, 30, 90] as const;
  *   `interviewsFinished` by the day it finished;
  * - `topupOrders`: credit top-ups paid (`credits` rows of kind topup);
  * - `webhookFailures`: Polar deliveries refused (`bad_signature`) or failed (`error`);
+ * - `subscriptionsStarted`: Polar's applied `subscription.active` deliveries;
  * - `proSubscribers`: subscriptions that keep Pro, counted back from today's
  *   with the applied `subscription.active` (one more) and
  *   `subscription.revoked` (one fewer) deliveries. The webhook log is kept
@@ -1206,6 +1207,7 @@ export async function getTrends(request: Request, ctx: Ctx): Promise<Response> {
       aiCostUsd: n(st.get(day), 'cost'),
       topupOrders: n(pk.get(day), 'n'),
       webhookFailures: n(wh.get(day), 'failures'),
+      subscriptionsStarted: n(wh.get(day), 'pro_new'),
       proSubscribers: 0,
     };
   });

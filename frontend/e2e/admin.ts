@@ -55,6 +55,7 @@ export function trends(days: number) {
       aiCostUsd: Math.round(started * (0.38 + 0.08 * Math.sin(i)) * 100) / 100,
       topupOrders: (i * 7) % 11 < 3 ? 1 + (i % 2) : 0,
       webhookFailures: i % 23 === 4 ? 2 : i % 17 === 9 ? 1 : 0,
+      subscriptionsStarted: i % 13 === 0 ? 1 : 0,
       proSubscribers: Math.round(18 + 34 * g + (i % 9 === 0 ? -1 : 0)),
     };
   });
@@ -63,7 +64,30 @@ export function trends(days: number) {
     from: day(0),
     to: day(span - 1),
     points,
-    usage: { events: ['editor_open', 'practice_open'], days: points.map((p, i) => ({ day: p.day, counts: { editor_open: 30 + p.signups * 4 + (i % 7), practice_open: 12 + p.signups } })) },
+    usage: {
+      events: ['landing_view', 'editor_open', 'editor_open_guest', 'editor_open_member', 'editor_edit_guest', 'editor_edit_member', 'editor_edit_code', 'editor_edit_visual', 'practice_open', 'pricing_view', 'checkout_start'],
+      days: points.map((p, i) => {
+        const guests = 24 + p.signups * 3 + (i % 7);
+        const members = 6 + p.signups;
+        const edits = Math.round(guests / 3) + Math.round(members / 2);
+        return {
+          day: p.day,
+          counts: {
+            landing_view: 90 + p.signups * 9 + (i % 5) * 4,
+            editor_open: guests + members,
+            editor_open_guest: guests,
+            editor_open_member: members,
+            editor_edit_guest: Math.round(guests / 3),
+            editor_edit_member: Math.round(members / 2),
+            editor_edit_code: Math.round(edits * 0.6),
+            editor_edit_visual: Math.round(edits * 0.5),
+            practice_open: 12 + p.signups,
+            pricing_view: 3 + (i % 4),
+            checkout_start: i % 6 === 0 ? 1 : 0,
+          },
+        };
+      }),
+    },
   };
 }
 

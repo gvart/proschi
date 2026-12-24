@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, ChevronRight, CircleCheck, Minus, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { getCfUsage, getHealth, getOverview, getTrends, listWebhooks, RANGES, type Range, type TrendPoint } from './api';
+import { getCfUsage, getHealth, getOverview, getTrends, listWebhooks, type TrendPoint } from './api';
 import { failedDeliveries, missingSecrets } from './attention';
 import { attention as cfAttention } from './cfVerdict';
 import { listFeedback } from './feedbackApi';
@@ -8,6 +8,8 @@ import Chart from './Chart';
 import { change, periods, sum } from './chartScale';
 import { formatNumber, formatUsd, humanize } from './format';
 import { useLoad } from './hooks';
+import RangePicker from './RangePicker';
+import { parseRange } from './range';
 import { routeHash } from './route';
 import { getSignups, refusedSummary } from './signups';
 import Sparkline from './Sparkline';
@@ -50,8 +52,6 @@ const CHARTS: { key: Key; title: string; kind: 'bar' | 'line'; empty: string; fo
     { key: 'topupOrders', title: 'Credit top-up orders', kind: 'bar', empty: 'No top-up orders in this range.' },
   ],
 ];
-
-const parseRange = (param?: string): Range => (RANGES.find((r) => String(r) === param) ?? 30) as Range;
 
 /** The dashboard: KPIs against the period before, the trends behind them, and what needs attention, all for one time range. */
 export default function OverviewTab({
@@ -211,7 +211,7 @@ export default function OverviewTab({
             empty="None counted in this range."
             refetching={refetching}
           />
-          <p className="adm-footnote">Anonymous daily counts from the site (docs/PRIVACY.md, “Usage counts”).</p>
+          <p className="adm-footnote">Anonymous daily counts from the site (docs/PRIVACY.md, “Usage counts”). <a href={routeHash({ page: 'usage', param: String(range) })}>Site usage</a> has them side by side.</p>
         </Section>
       )}
 
@@ -230,19 +230,6 @@ export default function OverviewTab({
         </Section>
       )}
     </>
-  );
-}
-
-/** 7, 30 or 90 days: the one filter, above everything it scopes. */
-function RangePicker({ value, onChange }: { value: Range; onChange: (range: Range) => void }) {
-  return (
-    <div className="adm-segmented" role="group" aria-label="Time range">
-      {RANGES.map((r) => (
-        <button key={r} type="button" aria-pressed={r === value} aria-label={`Last ${r} days`} onClick={() => onChange(r)}>
-          {r} days
-        </button>
-      ))}
-    </div>
   );
 }
 

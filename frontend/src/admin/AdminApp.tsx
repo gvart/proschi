@@ -19,6 +19,7 @@ import PasskeysTab from './PasskeysTab';
 import SharesTab from './SharesTab';
 import { useLoad } from './hooks';
 import { ErrorNote, Loading } from './ui';
+import UsageTab from './UsageTab';
 import UsersTab from './UsersTab';
 import WebhooksTab from './WebhooksTab';
 
@@ -94,6 +95,9 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const inbox = useLoad(() => listFeedback({ status: 'open', kind: '', q: '', offset: 0 }), [route.page, inboxNonce]);
   let content;
   switch (route.page) {
+    case 'usage':
+      content = <UsageTab range={route.param} onRange={(days) => go({ page: 'usage', param: days })} onSignedOut={onSignedOut} />;
+      break;
     case 'health':
       content = <HealthTab onSignedOut={onSignedOut} onOpenEvents={openEvents} />;
       break;

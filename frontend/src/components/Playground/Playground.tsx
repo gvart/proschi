@@ -101,6 +101,7 @@ import { useIsPhone } from '../../onboarding/layout';
 import { useAccount } from '../../practice/useAccount';
 import AccountMenu from '../../practice/AccountMenu';
 import { track } from '../../services/metrics';
+import { useEditorCounts } from './useEditorCounts';
 import type { SystemSummary } from '../Canvas/systemSummary';
 import Banner, { type BannerMessage } from './Banner';
 import ExportMenu from './ExportMenu';
@@ -238,6 +239,11 @@ function initialMobilePane(): 'code' | 'diagram' {
 export default function Playground() {
   // An external store, so cloud sync can merge into the latest diagrams (src/playground/docStore.ts).
   const [docStore] = useState(() => createDocStore(loadInitialState()));
+  /** Short links and cloud sources, signed in on a build with accounts; `off` elsewhere. */
+  const account = useAccount(noop);
+  /** Code or Visual (components/Diagram/editorMode.ts): the code pane beside a view-only diagram, or the canvas alone. */
+  const [mode] = useEditorMode();
+  const countEdit = useEditorCounts(account.state.status, mode);
   const docState = useSyncExternalStore(docStore.subscribe, docStore.get);
   const setDocState = docStore.set;
   const current = currentDoc(docState);
@@ -253,23 +259,21 @@ export default function Playground() {
   const setSource = useCallback((next: string) => setDocState((s) => updateCurrent(s, next)), [setDocState]);
   /** The reader's own edit in the code pane (not a value set from outside, which the editor echoes back). */
   const typeSource = (next: string) => {
-    if (next !== source) track('editor_first_edit', { once: 'browser' });
+    if (next !== source) countEdit();
     setSource(next);
   };
   /** Applies a canvas edit to the current document's text. */
   const editSource = useCallback(
     (edit: (source: string) => string) => {
-      track('editor_first_edit', { once: 'browser' });
+      countEdit();
       setDocState((s) => updateCurrent(s, edit(currentDoc(s).source)));
     },
-    [setDocState],
+    [countEdit, setDocState],
   );
 
   // A link may point at a use case step; open straight into playback there.
   const [linkPlayback] = useState(() => decodeShareLink(window.location.hash)?.playback);
   const [parsedSource, setParsedSource] = useState(source);
-  /** Short links and cloud sources, signed in on a build with accounts; `off` elsewhere. */
-  const account = useAccount(noop);
   const [selectedUseCaseId, setSelectedUseCaseId] = useState<string | undefined>(linkPlayback?.useCase);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | undefined>(linkPlayback?.scenario);
   const [playing, setPlaying] = useState(!!linkPlayback);
@@ -299,8 +303,6 @@ export default function Playground() {
   const [splitLayout] = useState(() => loadJson<Layout | undefined>(SPLIT_KEY, undefined));
   /** Bumped when the splitter is let go, so the diagram re-fits its new width. */
   const [splitMoves, setSplitMoves] = useState(0);
-  /** Code or Visual (components/Diagram/editorMode.ts): the code pane beside a view-only diagram, or the canvas alone. */
-  const [mode] = useEditorMode();
   const visual = mode === 'visual';
   // Phones show one pane at a time: in Code mode the code, with a peek at the diagram (not remembered); in Visual the canvas.
   const [mobilePane, setMobilePane] = useState<'code' | 'diagram'>(initialMobilePane);
@@ -324,8 +326,6 @@ export default function Playground() {
   const backupInputRef = useRef<HTMLInputElement>(null);
   const zen = useZenMode();
   const keyboard = useKeyboardViewport();
-
-  useEffect(() => track('editor_open', { once: 'session' }), []);
 
   // Re-parse and save shortly after typing stops.
   useEffect(() => {

@@ -1742,3 +1742,59 @@
     font-size: var(--fs-16);
   }
 }
+
+/* Site usage (UsageTab.tsx): the steps from a visit to a subscription, each a bar against the largest. */
+.adm-steps {
+  display: grid;
+  gap: 14px;
+}
+
+.adm-steps__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 170px;
+  align-items: center;
+  gap: 2px 16px;
+  font-size: var(--fs-14);
+}
+
+.adm-steps__label {
+  font-weight: 600;
+}
+
+.adm-steps__track {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--adm-wash);
+}
+
+.adm-steps__track > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--adm-series-1);
+}
+
+.adm-steps__note {
+  grid-column: 2 / -1;
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 599px) {
+  .adm-steps__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .adm-steps__track,
+  .adm-steps__note {
+    grid-column: 1 / -1;
+  }
+
+  .adm-steps__track {
+    grid-row: 2;
+  }
+}
+
+/* Three short columns fit a phone, so this table never scrolls sideways. */
+.adm-scroll > .adm-usage-counts {
+  min-width: 0;
+}

@@ -8,6 +8,7 @@ import { PROVIDER_LABEL } from '../practice/account';
 import { useAccount, type Account } from '../practice/useAccount';
 import { billingEnabled, buyPlan, FREE, openPortal, PLAN_CREDITS, PRICES, productPlan, type PlanInfo, type Product } from '../services/billing';
 import { formatCredits, formatRange, type CreditEstimates, type Range } from '../services/credits';
+import { track } from '../services/metrics';
 import { useEstimates } from '../services/useCredits';
 import { formatCount, interviewsText, partnerText, planValue } from './planValue';
 import { usePlan } from './usePlan';
@@ -30,6 +31,7 @@ export default function PricingApp() {
   const signedIn = account.state.status === 'signed-in';
   const { plan } = usePlan(signedIn);
   const estimates = useEstimates(signedIn);
+  useEffect(() => track('pricing_view', { once: 'session' }), []);
   useEffect(() => {
     document.title = 'Pricing · Proschi';
   }, []);
