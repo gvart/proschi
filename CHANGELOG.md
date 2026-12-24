@@ -9,6 +9,26 @@ deployed from `main` and ships with the same changes. From 0.12.0 on,
 [release-please](https://github.com/googleapis/release-please) writes each
 section from the conventional commit titles of the merged pull requests.
 
+## [0.23.0](https://github.com/gvart/proschi/compare/tooling-v0.22.0...tooling-v0.23.0) (2026-12-24)
+
+
+### Added
+
+* "What breaks first?", a page that load tests a design until it gives out ([#252](https://github.com/gvart/proschi/issues/252)) ([4c7a1c8](https://github.com/gvart/proschi/commit/4c7a1c8f4c640e60459f52e4beaf593ccff5e215))
+* a fix plan for your own system, ranked by risk and cost ([#254](https://github.com/gvart/proschi/issues/254)) ([6976361](https://github.com/gvart/proschi/commit/6976361c478a6e57eb4101959acea859a7d6fdae))
+* **admin:** a site usage page, from visit to subscription, guests included ([#250](https://github.com/gvart/proschi/issues/250)) ([f6a77f0](https://github.com/gvart/proschi/commit/f6a77f0fa64aec2d03a9da01a9379f2d28d99519))
+* **editor:** a Flows view that is easier to use: Escape everywhere, no hint pill, a toolbar that never covers steps, replies that follow their request ([#243](https://github.com/gvart/proschi/issues/243)) ([2d6b730](https://github.com/gvart/proschi/commit/2d6b73063072167b9cb23054c32e666894fe1ceb))
+* **editor:** right-click menus, multi-select and a calmer canvas in Visual mode ([#245](https://github.com/gvart/proschi/issues/245)) ([98917e8](https://github.com/gvart/proschi/commit/98917e8512e78bd251e7cc62f3019e47eae3aa57))
+* **plugin:** promptHint option to leave the prompt.compose hook unregistered ([#240](https://github.com/gvart/proschi/issues/240)) ([390d6a3](https://github.com/gvart/proschi/commit/390d6a302f270b6cdfd04107543e759cf621e51f))
+* prepare for a job from its posting, on Pro ([#253](https://github.com/gvart/proschi/issues/253)) ([950df26](https://github.com/gvart/proschi/commit/950df26394e755129c1f0bc3bfcc1b1b30f1207f))
+
+
+### Fixed
+
+* a first visit that works, with readable home page cards, a phone canvas that fits and a tour that breaks the design ([#251](https://github.com/gvart/proschi/issues/251)) ([95df3fd](https://github.com/gvart/proschi/commit/95df3fd8bd53c494129620af6980a332e07b9aac))
+* **design:** readable text on blue, pass and fail; spacing and shadow tokens; on-brand favicon ([#235](https://github.com/gvart/proschi/issues/235)) ([5a09a6d](https://github.com/gvart/proschi/commit/5a09a6d2bc906bcfce3ee60f9a3fd3e6bef56ceb))
+* image exports keep their connections, and the first visit shows its diagram and button ([#255](https://github.com/gvart/proschi/issues/255)) ([0d18b8a](https://github.com/gvart/proschi/commit/0d18b8a1358d4b48198c420ce6ad3c5343254ee7))
+
 ## [0.22.0](https://github.com/gvart/proschi/compare/tooling-v0.21.0...tooling-v0.22.0) (2026-11-21)
 
 
