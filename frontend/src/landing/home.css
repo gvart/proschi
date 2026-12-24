@@ -678,6 +678,8 @@ h3 {
 }
 .path__go {
   margin-top: 6px;
+  font-size: var(--fs-14);
+  white-space: nowrap;
   font-weight: 800;
   font-stretch: 110%;
   transition: transform var(--d-spring) var(--e-spring);

@@ -78,10 +78,10 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
   const sized = useStore((s) => s.getNodes().every((n) => !!n.width && !!n.height));
   // Re-run when the recorded pane size changes, so a fit held back for a stale size happens once it is right.
   const paneSize = useStore((s) => `${s.width}x${s.height}`);
-  const top = Math.max(0, Math.round(inset?.top ?? 0));
-  const bottom = Math.max(0, Math.round(inset?.bottom ?? 0));
+  const coverTop = Math.max(0, Math.round(inset?.top ?? 0));
+  const coverBottom = Math.max(0, Math.round(inset?.bottom ?? 0));
   const right = Math.max(0, Math.round(rightInset ?? 0));
-  const baseKey = `${key}|${top}|${bottom}`;
+  const baseKey = `${key}|${coverTop}|${coverBottom}`;
   // A resized window re-fits like a glide (not the pane alone: a panel opening beside it must not move the view).
   const resized = useWindowResizes();
   const fitKey = `${baseKey}|${right}|${glide}|${still}|${resized}`;
@@ -162,8 +162,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     // The edit is seen once its nodes are (a fit for a bar closing may come between the text and its layout).
     const sameIds = ids.size === before.size && [...ids].every((id) => before.has(id));
     if (!sameIds) fittedEdited.current = editedRef.current;
+    const { top, bottom } = fitInset(coverTop, coverBottom, height);
     const free = height - top - bottom;
-    const covered = (top || bottom) && free > height / 4;
+    const covered = top > 0 || bottom > 0;
     // Beside a floating panel only while that leaves a usable strip; past that the panel is the reader's focus.
     const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
     const freeHeight = covered ? free : height;
@@ -262,8 +263,9 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
     const { getNodes, minZoom, maxZoom, nodeOrigin, width, height } = store.getState();
     const nodes = getNodes().filter((n) => !n.hidden);
     if (nodes.length === 0 || !width || !height) return;
+    const { top, bottom } = fitInset(coverTop, coverBottom, height);
     const free = height - top - bottom;
-    const covered = (top || bottom) && free > height / 4;
+    const covered = top > 0 || bottom > 0;
     const freeWidth = width - right >= MIN_FIT_WIDTH ? width - right : width;
     const fitted = getViewportForBounds(getNodesBounds(nodes, nodeOrigin), freeWidth, covered ? free : height, minZoom, Math.min(maxZoom, FIT_MAX_ZOOM), PADDING);
     const { domNode } = store.getState();
@@ -294,6 +296,15 @@ export function useFitOnChange(key: string, { duration, wrapper, inset, glide = 
 
 /** What a card over the pane must not cover: a component, not a group's frame around some (its members count). */
 const boxed = (n: Node) => n.type !== 'groupNode';
+
+/**
+ * What covers the pane's top and bottom, as far as fitting around it leaves room: past that only the top (the canvas
+ * bars, which would hide the first components), else nothing.
+ */
+function fitInset(top: number, bottom: number, height: number): { top: number; bottom: number } {
+  if (height - top - bottom > height / 4) return { top, bottom };
+  return height - top > height / 4 ? { top, bottom: 0 } : { top: 0, bottom: 0 };
+}
 
 /** How far inside the view's edge an addition is kept when the view goes to it (screen pixels). */
 const IN_VIEW_MARGIN = 32;

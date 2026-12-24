@@ -19,6 +19,10 @@ export interface EditorTourProps {
   /** Code or Visual: the first steps show the text in the code pane, or on the canvas. */
   mode: EditorMode;
   hasTraffic: boolean;
+  /** The first component past its capacity under the live what-if, by name. */
+  overloaded?: string;
+  /** Multiplies all traffic on the canvas (1: as written), without touching the text. */
+  setTraffic: (multiplier: number) => void;
   /** The share link was just copied. */
   copied: boolean;
   setMobilePane: (pane: 'code' | 'diagram') => void;
@@ -39,9 +43,9 @@ const q = (selector: string) => () => {
 
 const Code = ({ children }: { children: string }) => <code className="rounded-sm bg-ink/5 px-1 py-0.5 font-mono text-[0.8125rem] text-ink">{children}</code>;
 
-/** The editor's first-run tour: text → diagram, edit (Code only; the canvas has its own hints), play, results, share. */
+/** The editor's first-run tour: text → diagram, edit (Code only; the canvas has its own hints), play, break it with traffic, results, share. */
 export default function EditorTour(props: EditorTourProps) {
-  const { source, nodes, diagramKey, canPlay, playing, view, mode, hasTraffic, copied, setMobilePane, stopPlaying, edit, selectInEditor, openHldExample, onClose, onCover } = props;
+  const { source, nodes, diagramKey, canPlay, playing, view, mode, hasTraffic, overloaded, setTraffic, copied, setMobilePane, stopPlaying, edit, selectInEditor, openHldExample, onClose, onCover } = props;
   const visual = mode === 'visual';
   const phone = useIsPhone();
   const [editing, setEditing] = useState<{ baseline: string; target?: NameTarget }>();
@@ -169,6 +173,27 @@ export default function EditorTour(props: EditorTourProps) {
             auto: true,
             settleMs: 300,
           },
+      ...(hasTraffic
+        ? [
+            {
+              id: 'break',
+              title: 'Now break it',
+              target: q('[data-testid="whatif-open"]'),
+              sides: ['left', 'bottom'],
+              // A phone shows the components turning red under the card.
+              dock: 'top',
+              onEnter: () => {
+                stopPlaying();
+                setMobilePane('diagram');
+              },
+              body: <p>The bars on the components show how busy each one is. Send more traffic and see which one gives out first.</p>,
+              task: phone ? 'Press Send 10× traffic.' : 'Drag the traffic slider up until a component turns red.',
+              done: !!overloaded,
+              doneText: `${overloaded ?? 'It'} is past its limit: this design needs more there first.`,
+              action: overloaded ? undefined : { label: 'Send 10× traffic', run: () => setTraffic(10) },
+            } satisfies TourStep,
+          ]
+        : []),
       {
         id: 'scale',
         title: 'Will it scale?',
@@ -177,6 +202,7 @@ export default function EditorTour(props: EditorTourProps) {
         align: 'end',
         onEnter: () => {
           stopPlaying();
+          setTraffic(1);
           setMobilePane('diagram');
         },
         body: hasTraffic ? (
@@ -211,7 +237,7 @@ export default function EditorTour(props: EditorTourProps) {
         doneText: 'Link copied. Paste it anywhere.',
       },
     ],
-    [phone, visual, source, nodes, diagramKey, target, edited, playing, canPlay, played, view, hasTraffic, shared, setMobilePane, selectInEditor, edit, stopPlaying, openHldExample],
+    [phone, visual, source, nodes, diagramKey, target, edited, playing, canPlay, played, view, hasTraffic, overloaded, setTraffic, shared, setMobilePane, selectInEditor, edit, stopPlaying, openHldExample],
   );
 
   return <Tour label="Quick tour" steps={steps} phone={phone} onClose={onClose} onCover={onCover} />;

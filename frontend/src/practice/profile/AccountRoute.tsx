@@ -90,7 +90,10 @@ export default function AccountRoute({ account, activity }: { account: Account; 
 /** Back from a checkout: its status (and the welcome to Pro) above the sections, scrolled into view. */
 function CheckoutReturn() {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: 'nearest' }), []);
+  // In braces: scrolling returns a promise in newer browsers, which React would call as the effect's cleanup.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   return (
     <div ref={ref} className="mt-6 max-w-3xl scroll-mt-24 min-[900px]:ml-[16rem]">
       <CheckoutStatus />

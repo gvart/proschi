@@ -357,9 +357,16 @@ export default function Playground() {
   const [whatIfState, setWhatIfState] = useState<{ doc: string; whatIf: LiveWhatIf }>({ doc: current.id, whatIf: NO_WHATIF });
   const whatIf = whatIfState.doc === current.id ? whatIfState.whatIf : NO_WHATIF;
   const setWhatIf = useCallback((next: LiveWhatIf) => setWhatIfState({ doc: current.id, whatIf: next }), [current.id]);
+  /** The tour's traffic step: only the multiplier. */
+  const setTraffic = useCallback((multiplier: number) => setWhatIf({ ...NO_WHATIF, multiplier }), [setWhatIf]);
   const whatIfOptions = useMemo(() => liveOptions(diagram, whatIf), [diagram, whatIf]);
   /** The analysis the canvas and Results show: the design as written, or under the what-if. */
   const simulation = useWhatIfSimulation(diagram, baseSimulation, whatIfOptions);
+  /** The busiest component past its capacity, by name: what broke first, for the tour. */
+  const overloaded = useMemo(() => {
+    const worst = simulation.analysis.nodes.filter((n) => n.saturated).sort((a, b) => b.utilization - a.utilization)[0];
+    return worst && (diagram.nodes.find((n) => n.id === worst.id)?.name ?? worst.id);
+  }, [simulation.analysis, diagram]);
   /** What the canvas shows of the document's systems: collapsed, expanded in place, or navigated into. */
   const systems = useSystemView(current.id, diagram, simulation.analysis, simulation.results);
   const { shown } = systems;
@@ -1809,6 +1816,8 @@ export default function Playground() {
             view={view}
             mode={mode}
             hasTraffic={(diagram.traffic ?? []).length > 0}
+            overloaded={overloaded}
+            setTraffic={setTraffic}
             copied={copied}
             setMobilePane={setMobilePane}
             stopPlaying={stopPlaying}

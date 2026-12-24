@@ -179,7 +179,10 @@ export default function RunScreen(props: RunScreenProps) {
   );
 
   // A run starts (or resumes) with the page at the top, wherever the scenario list was scrolled to.
-  useEffect(() => window.scrollTo({ top: 0 }), []);
+  // In braces: scrolling returns a promise in newer browsers, which React would call as the effect's cleanup.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
 
   // A new wave: a fresh plan from the deployed board, its stamp, and the page back at the top (the forecast).
   const waveKey = `${s.wave}:${s.phase === 'plan'}`;

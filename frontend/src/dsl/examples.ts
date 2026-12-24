@@ -75,10 +75,10 @@ usecase "Create a note" {
 
 # How much load the use case gets: Results shows what it does to each node.
 traffic {
-  "Create a note" 200 rps
+  "Create a note" 1000 rps
 }
 
-# What must hold under that load: Tests checks each line.
+# What must hold under that load: Results checks each line.
 # Try removing an x2 above and watch availability fail.
 requirements {
   p99 "Create a note" < 200ms
