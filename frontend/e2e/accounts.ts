@@ -71,6 +71,8 @@ export async function mockSignedIn(page: Page, me: Me = SIGNED_IN): Promise<void
     [/^\/api\/me\/apps$/, { apps: [] }],
     [/^\/api\/me\/activity$/, { day: '', goal: { reviews: me.user.dailyGoal ?? 10, solves: 1 }, days: [] }],
     [/^\/api\/me\/achievements$/, { achievements: [], skills: { readiness: 0, topics: [], weakest: [] }, stats: { reviews: 0, mastered: 0, longestStreak: 0, estimateStreak: 0, solved: 0 } }],
+    // No job being prepared for (job.accounts.e2e.ts mocks one).
+    [/^\/api\/roadmap\/job$/, { prep: null }],
     [/^\/api\/cards\/state$/, { states: {}, today: { reviews: 0, new: 0 } }],
     [/^\/api\/stats$/, { problems: {}, solvers: 0 }],
     [/^\/api\/stats\/[^/]+$/, { attempted: 0, solved: 0, medianRunsToSolve: null, costUsd: null, p99Ms: null, you: null }],

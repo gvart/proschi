@@ -5,8 +5,6 @@ export async function mockPlanApi(page: Page, plan: Record<string, unknown> | nu
   const puts: Record<string, unknown>[] = [];
   // A solve kept in this browser goes to the account on sign-in.
   await page.route('**/api/me/import', (route) => route.fulfill({ json: {} }));
-  // No job being prepared for, whose problems would come first.
-  await page.route('**/api/roadmap/job', (route) => route.fulfill({ json: { prep: null } }));
   await page.route('**/api/me/interview-plan', (route) => {
     const method = route.request().method();
     if (method === 'PUT') {
