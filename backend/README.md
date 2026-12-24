@@ -622,6 +622,15 @@ Both are Pro (docs/design/paid-plans.md P1, P9) and need `ANTHROPIC_API_KEY`
   interview. Without `?interview`, `pending` names a verdict from the last
   minute whose picks are still being made. 401 signed out, 402
   `{error: "plan_required"}` off Pro.
+- **`/api/roadmap/job`** (P60, `src/jobPrep.ts`, feature `job_prep`, Pro):
+  the job the account prepares for. `GET` answers `{prep: {createdAt, title,
+  company?, level, summary, focus: [{area, why}], questions, steps: [{kind,
+  id, reason}], mocks} | null}`; `POST {posting}` (200 to 20,000 characters)
+  reads one with a Sonnet call charged as `job_prep` and replaces it: 201
+  `{prep, credits}`, 402 `no_credits`, 422 `not_a_posting` (charged, the model
+  read it), 502 when the call fails; `DELETE` removes it on any plan. The
+  posting is never stored. `POST /api/interviews {job: true}` holds the
+  interview for that job.
 - **`GET /api/interviews`** lists every session for the start screen; off
   Pro only the latest finished one keeps its verdict.
 - **`GET /api/me/interviews/solo`** (P53): `{sessions: [{problem,

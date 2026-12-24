@@ -50,7 +50,7 @@ interface RecRow {
 }
 
 /** The candidates for this user: every roadmap problem (solved or not) and every card topic with its mastery; the weakest topics. */
-async function candidatesFor(env: Env, user: User): Promise<{ candidates: Candidates; weakest: string[] }> {
+export async function candidatesFor(env: Env, user: User): Promise<{ candidates: Candidates; weakest: string[] }> {
   const t = now();
   const [{ answer }, solvedRows] = await Promise.all([
     evaluate(env.DB, user, new Date(t * 1000).toISOString().slice(0, 10), t),

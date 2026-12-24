@@ -21,6 +21,7 @@ import { BOARD_METRICS, cacheKey } from './stats';
 import { exportBilling, exportBillingWebhooks, revokeOnDelete } from './billing';
 import { exportCredits, tombstoneStatements } from './credits';
 import { exportCharges } from './meter';
+import { exportJobPrep } from './jobPrep';
 import { exportRoadmapRecs } from './roadmap';
 import { exportInterviews } from './interviews';
 import { exportSoloInterviews } from './soloInterviews';
@@ -327,6 +328,8 @@ export async function exportMe(request: Request, ctx: Ctx): Promise<Response> {
     partnerSessions: await exportPartnerSessions(ctx.env, user.id),
     // The AI roadmap's picks (Pro): the next steps picked after an interview or a review, each with its reason.
     roadmapRecs: await exportRoadmapRecs(DB, user.id),
+    // The job being prepared for (Pro): what was read out of its posting, which is not kept.
+    jobPrep: await exportJobPrep(DB, user.id),
     // Messages sent with Send feedback, with their context and, if attached, the diagram (the screenshots' type and size; the operator's notes stay out).
     feedback: await exportFeedback(DB, user.id),
   };

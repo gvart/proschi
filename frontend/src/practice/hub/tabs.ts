@@ -55,11 +55,14 @@ export const mockInterviewHref = () => '#/interview';
  * belongs to the roadmap: a guide, or the roadmap itself shown in place of a
  * locked problem (a problem opened from the roadmap is the problem page,
  * which PracticeApp decides first). `#/interview` is the mock interview's
- * set-up; `#/interview/<id>` its room, which stays bare.
+ * set-up; `#/interview/<id>` its room, which stays bare. `#/job` (preparing
+ * for a job) counts as the roadmap's.
  */
 export function hubTabOf(route: string): HubTab | undefined {
   if (route === '') return 'problems';
   const [head, rest] = route.split('/');
+  // Preparing for a job is a path of its own through the same problems.
+  if (route === 'job') return 'roadmap';
   if (head === 'problems' || (head === 'interview' && rest !== undefined)) return undefined;
   return HUB_TABS.find((t) => t.id === head)?.id;
 }

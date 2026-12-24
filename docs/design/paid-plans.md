@@ -707,3 +707,18 @@ id; don't rewrite old ones.
   until it is used once or dismissed (`proschi.prep.askTip`), and the
   coach's empty state repeats it with two or three example asks for the
   stage on screen.
+- **P60. Preparing for one job is Pro, and paid for in credits.** The page
+  `#/job` takes a pasted job posting (never a link: the server fetches
+  nothing). One Sonnet call (`src/ai/jobPrep.ts`) reads the job's title,
+  level and focus areas, writes the questions to have an answer to, and picks
+  a study list and mock interviews from the site's problems and card topics
+  (P9: ids that don't exist are dropped). The posting is a stranger's text:
+  fenced as data, and not stored; the result is, one per account (migration
+  0039). The page and the prompt say "likely": nobody here knows a company's
+  real questions. A mock interview started with `job: true` gives the
+  interviewer and the verdict the job as data after the cached problem, for
+  its level and focus; the problem, its hidden facts and the phases stay the
+  same. On Max the interview-date plan (P55) puts the job's problems and mock
+  interviews first. Off Pro the page shows a hand-written sample and the way
+  to Pro. It is Pro rather than Max because it is the reason to subscribe for
+  someone with an interview coming, and its cost is covered by the credits.

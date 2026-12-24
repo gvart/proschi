@@ -72,9 +72,9 @@ export async function listInterviews(): Promise<{ interviews: AiInterview[] } | 
   }
 }
 
-/** Starts one; `replace` ends the open one first (the credits it used are not returned); `deep` asks for a Deep verdict (Max). */
-export const startInterview = (problem: string, minutes: Duration, replace = false, deep = false) =>
-  api<{ interview: AiInterview }>('/api/interviews', { method: 'POST', body: { problem, minutes, ...(replace ? { replace: true } : {}), ...(deep ? { deep: true } : {}) } });
+/** Starts one; `replace` ends the open one first (the credits it used are not returned); `deep` asks for a Deep verdict (Max); `job` holds it for the job prepared for (Pro). */
+export const startInterview = (problem: string, minutes: Duration, replace = false, deep = false, job = false) =>
+  api<{ interview: AiInterview }>('/api/interviews', { method: 'POST', body: { problem, minutes, ...(replace ? { replace: true } : {}), ...(deep ? { deep: true } : {}), ...(job ? { job: true } : {}) } });
 export const getInterview = (id: string) => api<{ interview: AiInterview }>(`/api/interviews/${encodeURIComponent(id)}`);
 /** A finished interview's printable report (GET /api/interviews/<id>/report, Max): the last design and its tests while the transcript is kept. */
 export interface InterviewReport extends AiInterview {

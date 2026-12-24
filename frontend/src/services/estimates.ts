@@ -19,6 +19,8 @@ export interface CreditEstimates {
   partner_review: Range;
   partner_build: Range;
   partner_turn: Range;
+  /** Reading a job posting (features.ts job_prep). */
+  job_prep?: Range;
   /** Voice input's server speech-to-text, a minute of audio (where the browser has no speech recognition). */
   voice_minute?: Range;
   /** The mock interview's verdict alone, inside `mock_interview`: what Deep mode multiplies there. */
@@ -38,6 +40,7 @@ export const TYPICAL_COSTS: CreditEstimates = {
   partner_review: { min: 8.36, max: 12.16, worst: 49.4 },
   partner_build: { min: 12.996, max: 20.596, worst: 72.2 },
   partner_turn: { min: 4.028, max: 5.928, worst: 30.4 },
+  job_prep: { min: 2.987, max: 4.127, worst: 16.903 },
   voice_minute: { min: 0.098, max: 0.098, worst: 0.098 },
   verdict: { min: 12.692, max: 16.492, worst: 53.2 },
   // Opus's price per token over Sonnet's (meter.ts DEEP_MULTIPLIER).

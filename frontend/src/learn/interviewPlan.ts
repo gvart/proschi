@@ -78,6 +78,10 @@ export interface PlanInput extends Pick<NextStepsInput, 'topics' | 'due' | 'prob
   carry?: readonly string[];
   /** Today's list when it was made earlier today: kept as is. */
   pinned?: readonly PlanItem[];
+  /** Problems for the job prepared for (jobPrep.ts), in order: first in Learn, open or locked on the roadmap. */
+  focus?: readonly string[];
+  /** That job's mock interviews, best first: before any other. */
+  focusMocks?: readonly string[];
   /** Problems never to plan: the tutorials (practice/roadmapStages.ts OPTIONAL_STEPS). */
   skip?: readonly string[];
 }
@@ -189,7 +193,8 @@ export function buildPlan(input: PlanInput): PlanDay[] {
       items.push(item);
       seen.add(item.problem!);
     };
-    for (const s of steps) if (s.problem && open(s.problem) && unlocked(s.problem)) add(problemItem(s.problem, s.reason, { title: s.title }));
+    for (const id of input.focus ?? []) if (open(id)) add(problemItem(id, 'For the job you are preparing for.', { title: `Try ${byId.get(id)!.title}` }));
+    for (const s of steps) if (s.problem && !seen.has(s.problem) && open(s.problem) && unlocked(s.problem)) add(problemItem(s.problem, s.reason, { title: s.title }));
     for (const id of input.roadmap) {
       if (items.length >= 6) break;
       if (open(id) && !seen.has(id) && unlocked(id)) add(problemItem(id, 'Next on the roadmap.', { title: `Try ${byId.get(id)!.title}` }));
@@ -225,6 +230,8 @@ export function buildPlan(input: PlanInput): PlanDay[] {
 
   const mockProblem = (): string | undefined => {
     const fits = (id: string) => byId.get(id)!.difficulty !== 'easy' && !interviewed.has(id);
+    const forJob = input.focusMocks?.find((id) => byId.has(id) && !interviewed.has(id));
+    if (forJob) return forJob;
     for (const t of weakest) {
       const id = t.related.find((r) => open(r) && fits(r));
       if (id) return id;

@@ -282,6 +282,7 @@ describe('data export', () => {
       credits: [],
       creditCharges: [],
       roadmapRecs: [],
+      jobPrep: null,
       feedback: [],
       aiInterviews: [],
       partnerSessions: [],

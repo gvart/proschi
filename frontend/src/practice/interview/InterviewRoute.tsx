@@ -53,7 +53,7 @@ export default function InterviewRoute({ problemId, query, engine = defaultEngin
     const w = query.get('with');
     return (
       <Page header={header}>
-        {hub(<Setup preselect={query.get('problem') ?? undefined} prefer={w === 'solo' ? 'solo' : w === 'mock' || w === 'ai' ? 'mock' : undefined} onStarted={(p) => (window.location.hash = roomHref(p))} />)}
+        {hub(<Setup preselect={query.get('problem') ?? undefined} prefer={w === 'solo' ? 'solo' : w === 'mock' || w === 'ai' ? 'mock' : undefined} forJob={query.get('job') === '1'} onStarted={(p) => (window.location.hash = roomHref(p))} />)}
       </Page>
     );
   }

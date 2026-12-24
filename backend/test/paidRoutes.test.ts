@@ -233,6 +233,20 @@ const CASES: Record<string, Case> = {
     free: async (who) => planRequired(await send(who, 'GET', '/api/roadmap/next'), 'ai_roadmap'),
     pro: async (who) => expect((await send(who, 'GET', '/api/roadmap/next')).status).toBe(200),
   },
+  'GET api/roadmap/job': {
+    free: async (who) => planRequired(await send(who, 'GET', '/api/roadmap/job'), 'job_prep'),
+    pro: async (who) => expect(await (await send(who, 'GET', '/api/roadmap/job')).json()).toEqual({ prep: null }),
+  },
+  'POST api/roadmap/job': {
+    free: async (who) => planRequired(await send(who, 'POST', '/api/roadmap/job', { posting: 'x' }), 'job_prep'),
+    // Past the plan's check: the posting is too short.
+    pro: async (who) => expect((await send(who, 'POST', '/api/roadmap/job', { posting: 'x' })).status).toBe(400),
+  },
+  // Open on purpose: an account that left Pro can still remove its job.
+  'DELETE api/roadmap/job': {
+    free: async (who) => expect((await send(who, 'DELETE', '/api/roadmap/job')).status).toBe(204),
+    pro: async (who) => expect((await send(who, 'DELETE', '/api/roadmap/job')).status).toBe(204),
+  },
   'POST api/me/documents/*/share': {
     free: async (who) => {
       await syncedDocument(who);

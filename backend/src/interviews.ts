@@ -11,6 +11,7 @@ import type { Env } from './env';
 import { can, planRequired, requireFeature, type FeatureRoute } from './features';
 import { HttpError, json, rateLimit, readJson } from './http';
 import { errorText, log } from './log';
+import { jobRole } from './jobPrep';
 import { balanceMc, CALLS, hold, HOLD_TTL_MS, interviewTurnHoldMc, interviewTurnRoomMc, noCredits, release, settle, settleFailed, topUp, verdictHoldMc, worstMc } from './meter';
 import { recommendAfterInterview } from './roadmap';
 
@@ -191,7 +192,7 @@ function summary(row: Row) {
   };
 }
 
-/** POST /api/interviews {problem, minutes, replace?, deep?}. */
+/** POST /api/interviews {problem, minutes, replace?, deep?, job?}: with `job`, held for the job the account prepares for (src/jobPrep.ts). */
 export const startInterview = interviewRoute((env) => env.INTERVIEW_START_LIMITER, async (request: Request, ctx: Ctx, user: User): Promise<Response> => {
   const body = await readJson(request);
   const context = typeof body.problem === 'string' ? problemContext(body.problem) : undefined;
@@ -201,6 +202,7 @@ export const startInterview = interviewRoute((env) => env.INTERVIEW_START_LIMITE
 
   if (body.replace !== undefined && typeof body.replace !== 'boolean') throw new HttpError(400, 'replace must be a boolean');
   if (body.deep !== undefined && typeof body.deep !== 'boolean') throw new HttpError(400, 'deep must be a boolean');
+  if (body.job !== undefined && typeof body.job !== 'boolean') throw new HttpError(400, 'job must be a boolean');
   const deep = body.deep === true;
   if (deep && !can(user, 'deep_mode', ctx.env).ok) return planRequired('deep_mode');
   // One session at a time: an open one is resumed, or ended on purpose (its credit is not returned).
@@ -222,7 +224,7 @@ export const startInterview = interviewRoute((env) => env.INTERVIEW_START_LIMITE
   const held = await hold(ctx.env, user.id, verdictHoldMc(ctx.env, deep), id, WALL_CLOCK_MS + VERDICT_HOLD_EXTRA_MS);
   if (!held.ok) return noCredits(needed, held.balanceMc);
 
-  const { state, opening } = start(context, minutes as Duration, now);
+  const { state, opening } = start(context, minutes as Duration, now, body.job === true ? await jobRole(ctx.env, user) : undefined);
   await DB.batch([
     DB.prepare("UPDATE ai_interviews SET status = 'abandoned', ended_at = ?2, verdict_hold = NULL WHERE user_id = ?1 AND status IN ('active', 'finishing')").bind(user.id, now),
     DB.prepare("INSERT INTO ai_interviews (id, user_id, problem_id, duration_min, status, state, started_at, verdict_hold, deep) VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)").bind(

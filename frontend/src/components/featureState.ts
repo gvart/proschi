@@ -35,7 +35,7 @@ const BILLING_OFF: FeatureState = { ok: false, reason: 'billing_off', loading: f
  * server there too: on for an account on Pro or Max, off without a hint
  * otherwise (P53, P55, P56, P57).
  */
-const METERED: ReadonlySet<FeatureId> = new Set<FeatureId>(['ai_interview', 'ai_roadmap', 'design_partner', 'deep_mode']);
+const METERED: ReadonlySet<FeatureId> = new Set<FeatureId>(['ai_interview', 'ai_roadmap', 'design_partner', 'deep_mode', 'job_prep']);
 
 export type FeatureLookup = (id: FeatureId) => FeatureState;
 

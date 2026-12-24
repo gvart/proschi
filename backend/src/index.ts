@@ -83,6 +83,7 @@ import { changePlan, createCheckout, createPortal, getPlan, webhook as billingWe
 import { getEstimates, getUsage } from './meter';
 import { finishInterview, getInterview, interviewHistory, interviewReport, interviewTurn, listInterviews, startInterview } from './interviews';
 import { createPartnerSession, decidePartnerChange, getPartnerSession, postPartnerTurn } from './partner';
+import { createJobPrep, deleteJobPrep, getJobPrep } from './jobPrep';
 import { getRoadmapNext } from './roadmap';
 import { transcribe } from './voice';
 import { deleteFeedback, getFeedback, getFeedbackFile, listFeedback, patchFeedback, postFeedback } from './feedback';
@@ -191,6 +192,7 @@ import { deleteFeedback, getFeedback, getFeedbackFile, listFeedback, patchFeedba
  *   POST   /api/partner/sessions/<id>/turns {intent, message, source, files?, changeId?}   one turn: {turn, credits} (402 no_credits, 409 turn_in_progress)
  *   POST   /api/partner/sessions/<id>/changes/<changeId> {decision}   accepted or rejected: 204
  *   GET    /api/roadmap/next[?interview=]  the AI roadmap's next 3 picks, Pro (402 plan_required, 501 without the AI key)
+ *   GET    /api/roadmap/job                preparing for a job, Pro: what its posting asks for and what to do (POST {posting} reads one, charged in credits; DELETE removes it, any plan)
  *   GET    /s/<id>                          a short link: preview meta tags, then the editor
  *   GET    /s/<id>.png                      its preview image (→ /og.png without one)
  *   POST   /api/metrics {event} | {events}  anonymous daily usage counts (allow-listed event names, no identifiers)
@@ -225,6 +227,9 @@ export const PAID_ROUTES: readonly (readonly [method: string, path: string, rout
   ['POST', 'api/interviews/*/finish', finishInterview],
   ['GET', 'api/interviews/*/report', interviewReport],
   ['GET', 'api/roadmap/next', getRoadmapNext],
+  ['GET', 'api/roadmap/job', getJobPrep],
+  ['POST', 'api/roadmap/job', createJobPrep],
+  ['DELETE', 'api/roadmap/job', deleteJobPrep],
   ['GET', 'api/me/documents/*/share', getDocumentShare],
   ['POST', 'api/me/documents/*/share', createDocumentShare],
   ['DELETE', 'api/me/documents/*/share', revokeDocumentShare],
