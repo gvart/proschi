@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-20
+updated: 2026-12-24
 ---
 
 # Writing practice problems
@@ -731,6 +731,14 @@ without Pro, with billing on, it shows the way to Pro instead. Without
 an Anthropic key on the server (`GET /api/roadmap/next` answers 501), or with no picks
 yet, the roadmap keeps its own order (backend `src/roadmap.ts`,
 `src/ai/roadmap.ts`).
+
+**Prepare for a job** (`practice/#/job`, Pro) reads a job posting the learner
+pastes: what the job's system design interview will likely be about, the
+problems and card topics to do for it, in order, and mock interviews the
+interviewer holds for that job. It picks only from the problems and topics
+that exist, and the posting is not kept. On Max the interview plan puts the
+job's problems and mock interviews first (`frontend/src/practice/job/`,
+backend `src/jobPrep.ts`, `src/ai/jobPrep.ts`).
 
 The stages are plain data in `frontend/src/practice/roadmap.ts` (`ROADMAP`):
 each has an `id`, a `title`, a sentence or two on what it teaches and why it

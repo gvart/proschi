@@ -3,6 +3,8 @@ import { addUsage, emptyUsage, MAX_DESIGN_CHARS, MAX_MESSAGE_CHARS, MAX_TURNS, t
 import { CALCULATE_TOOL, calculate, calculateTool, CalcError, formatNumber } from './calc';
 import { AiError, collect, HAIKU, malformed, OPUS, SONNET, type ClaudeClient, type MessageParam, type MessageRequest, type MessageResult, type ModelUsage, type TextBlock, type ToolResultBlock, type Usage } from './client';
 import { approxTokens, gradeDesign, type DesignGrade, type ProblemContext } from './context';
+import { jobName } from '../../../frontend/src/learn/jobPrep';
+import { roleText, type JobRole } from './jobPrep';
 import { knownFactsBlock, knownTopics, revealedIn } from './facts';
 import { fence, HINT_PROMPT, INTERVIEWER_PROMPT, VERDICT_PROMPT } from './prompts';
 
@@ -68,6 +70,8 @@ export interface InterviewState {
   usage: SessionUsage;
   /** The last design sent and the server's run of it. */
   design?: { source: string; grade: DesignGrade };
+  /** The job the candidate prepares for (P60), when the interview was set up for it. */
+  role?: JobRole;
   /** Set by verdict(). */
   finished?: true;
 }
@@ -130,11 +134,12 @@ export function currentPhase(state: InterviewState, elapsedMs: number): Phase {
   return phaseIndex(byClock) > phaseIndex(state.phase) ? byClock : state.phase;
 }
 
-function systemBlocks(prompt: string, context: ProblemContext): TextBlock[] {
+function systemBlocks(prompt: string, context: ProblemContext, role?: JobRole): TextBlock[] {
   // The context is the large, stable part: cached for an hour, since a design phase can go quiet for longer than 5 minutes.
   return [
     { type: 'text', text: prompt },
     { type: 'text', text: context.text, cache_control: { type: 'ephemeral', ttl: '1h' } },
+    ...(role ? [{ type: 'text' as const, text: roleText(role) }] : []),
   ];
 }
 
@@ -142,11 +147,11 @@ const SESSION_OPENING = (durationMin: Duration) =>
   `<session_start duration_minutes="${durationMin}">The candidate opened the interview. The next message is your greeting; the interview starts in the clarify phase.</session_start>`;
 
 /** The interviewer's first message and the first state. No model call: the greeting is the same every time. */
-export function start(context: ProblemContext, durationMin: Duration, now: number): { state: InterviewState; opening: string } {
+export function start(context: ProblemContext, durationMin: Duration, now: number, role?: JobRole): { state: InterviewState; opening: string } {
   const p = context.problem;
   const share = (phase: Phase) => Math.round(PHASE_SHARE[phase] * durationMin);
   const opening =
-    `Hi, I'll be your interviewer. Today we'll design ${p.title}: ${p.summary.replace(/\.$/, '')}. ` +
+    `Hi, I'll be your interviewer${role ? `, for practice towards ${jobName(role)}` : ''}. Today we'll design ${p.title}: ${p.summary.replace(/\.$/, '')}. ` +
     `We have ${durationMin} minutes: about ${share('clarify')} to clarify the requirements, ${share('estimate')} to estimate, ${share('design')} to design and ${share('wrapup')} to wrap up. ` +
     `The statement leaves out the scale and the constraints, so start by asking me what you need to know.`;
   const state: InterviewState = {
@@ -160,6 +165,7 @@ export function start(context: ProblemContext, durationMin: Duration, now: numbe
     covered: [],
     turns: 0,
     usage: emptyUsage(),
+    ...(role ? { role } : {}),
   };
   return { state, opening };
 }
@@ -294,7 +300,7 @@ export async function turn(deps: Deps, state: InterviewState, input: TurnInput):
   const request: MessageRequest = {
     model: SONNET,
     max_tokens: REPLY_MAX_TOKENS,
-    system: systemBlocks(INTERVIEWER_PROMPT, context),
+    system: systemBlocks(INTERVIEWER_PROMPT, context, state.role),
     messages: conversation(next, state.durationMin),
     // A conversational turn needs no extended thinking; it keeps replies quick and the history free of thinking blocks.
     thinking: { type: 'between_tools' },
@@ -555,7 +561,7 @@ export async function verdict(
   const request: MessageRequest = {
     model,
     max_tokens: VERDICT_MAX_TOKENS,
-    system: systemBlocks(VERDICT_PROMPT, context),
+    system: systemBlocks(VERDICT_PROMPT, context, state.role),
     messages: [{ role: 'user', content: sessionReport(context, state, now) }],
     thinking: { type: 'adaptive' },
     output_config: { effort: 'high', format: { type: 'json_schema', schema: VERDICT_SCHEMA } },

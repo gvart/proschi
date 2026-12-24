@@ -29,6 +29,7 @@ interface SetupReviewProps {
   onSound: (on: boolean) => void;
   /** The interviewer's part; absent on your own, which is free. */
   mock?: {
+    job?: ReactNode;
     cost?: ReactNode;
     deep?: ReactNode;
   };
@@ -76,6 +77,7 @@ export default function SetupReview({ rows, onEdit, soundOn, onSound, mock, erro
 
       {mock ? (
         <>
+          {mock.job}
           {mock.cost}
           {mock.deep}
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted" data-testid="consent-line">
@@ -100,6 +102,19 @@ export default function SetupReview({ rows, onEdit, soundOn, onSound, mock, erro
         </p>
       )}
     </div>
+  );
+}
+
+/** Whether the interviewer holds the interview for the job prepared for (`#/job`, Pro). */
+export function JobInterview({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label data-testid="interview-job" className={`flex cursor-pointer items-start gap-3 rounded-sm border-bw-1 px-4 py-3 text-sm text-ink ${on ? 'border-ink bg-pop-yellow/25' : 'border-ink/25 hover:border-ink'}`}>
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-ink" />
+      <span>
+        <span className="font-semibold">Hold it for {name}</span>
+        <span className="mt-0.5 block text-xs text-ink/75">The interviewer goes by that job’s level and presses on what its posting asks for.</span>
+      </span>
+    </label>
   );
 }
 

@@ -14,6 +14,8 @@ import { DEFAULT_DURATION, DURATIONS, PHASES, PHASE_SHARE, startSession, type Du
 import { discardSession, loadSession, saveSession } from '../modes/store';
 import { confirm } from '../../design/dialogs';
 import { giveConsent, listInterviews, saveActive, startError, startInterview, type AiInterview } from '../modes/ai/api';
+import { jobName } from '../../learn/jobPrep';
+import { useJob } from '../job/api';
 import { interviewPool, pickProblem } from './pick';
 import { loadDone, loadLast, recordStart, saveDesign, useSoundPref, useTalkPref, type Kind } from './prefs';
 import { currentStep, nextStep, prevStep, setupSteps, titleOf, type ProblemChoice, type StepId } from './setupSteps';
@@ -21,7 +23,7 @@ import { RadioGroup, StepDots, Tag } from './wizard';
 import MicCheck from './MicCheck';
 import ProblemPicker from './ProblemPicker';
 import ProblemStep from './ProblemStep';
-import SetupReview, { DeepVerdict, DeepVerdictHint, InterviewCost, type ReviewRow } from './SetupReview';
+import SetupReview, { DeepVerdict, DeepVerdictHint, InterviewCost, JobInterview, type ReviewRow } from './SetupReview';
 import './setup.css';
 
 /**
@@ -39,6 +41,8 @@ interface SetupProps {
   preselect?: string;
   /** `?with=mock` (or the older `?interview=mock` on a problem): the interviewer chosen. */
   prefer?: Kind;
+  /** `?job=1`: held for the job prepared for (`#/job`). */
+  forJob?: boolean;
   /** The interview has started on `problem`: open the room. */
   onStarted: (problem: string) => void;
 }
@@ -53,7 +57,7 @@ const QUESTIONS: Record<Exclude<StepId, 'review'>, [string, string]> = {
 
 const STEP_HEADING = 'setup-step-heading';
 
-export default function Setup({ preselect, prefer, onStarted }: SetupProps) {
+export default function Setup({ preselect, prefer, forJob = false, onStarted }: SetupProps) {
   const aiFeature = useFeature('ai_interview');
   const ai = billingEnabled && aiFeature.ok && apiEnabled;
   /** The server's sessions: whether it has the interviewer, the problems done, one still open. */
@@ -92,6 +96,10 @@ export default function Setup({ preselect, prefer, onStarted }: SetupProps) {
   const deepFeature = useFeature('deep_mode');
   const [deepChoice, setDeep] = useState(false);
   const deep = deepFeature.ok && deepChoice;
+  const jobFeature = useFeature('job_prep');
+  /** The job prepared for (`#/job`): the interviewer can hold the interview for it. */
+  const [job] = useJob(ai && jobFeature.ok);
+  const [jobChoice, setJobChoice] = useState(forJob);
   const estimates = useEstimates(ai);
   const estimate = interviewEstimate(estimates, duration, deep);
   const [short, setShort] = useState<{ needed: number; balance: number }>();
@@ -174,7 +182,7 @@ export default function Setup({ preselect, prefer, onStarted }: SetupProps) {
     setError(undefined);
     try {
       giveConsent();
-      const { interview } = await startInterview(problem, duration, replace, deep);
+      const { interview } = await startInterview(problem, duration, replace, deep, !!job && jobChoice);
       refreshCredits();
       saveActive(problem, interview.id);
       begin(problem);
@@ -311,6 +319,7 @@ export default function Setup({ preselect, prefer, onStarted }: SetupProps) {
         mock={
           kind === 'mock'
             ? {
+                job: job ? <JobInterview name={jobName(job)} on={jobChoice} onChange={setJobChoice} /> : undefined,
                 cost: credits && <InterviewCost estimate={estimate} minutes={duration} balance={balance} short={short} notEnough={notEnough} />,
                 deep: deepFeature.ok ? (
                   <DeepVerdict

@@ -35,7 +35,7 @@ export type Usage = {
   /** Speech-to-text (WHISPER): the audio's length, which it is priced by. */
   audio_seconds?: number;
 };
-export type Action = 'mock_interview' | 'design_partner' | 'verdict' | 'next_steps' | 'voice';
+export type Action = 'mock_interview' | 'design_partner' | 'verdict' | 'next_steps' | 'voice' | 'job_prep';
 
 /** Workers AI's speech-to-text model for voice input (src/voice.ts, P39). */
 export const WHISPER = '@cf/openai/whisper-large-v3-turbo';
@@ -278,6 +278,7 @@ export const CALLS = {
   interviewHint: { model: HAIKU, maxOutput: 400, input: 4_000, typicalOutput: [100, 200] },
   verdict: { model: SONNET, maxOutput: 16_000, input: 30_000, typicalOutput: [5_000, 7_000] },
   nextSteps: { model: HAIKU, maxOutput: 1_024, input: 6_000, typicalOutput: [300, 500] },
+  jobPrep: { model: SONNET, maxOutput: 4_096, input: 12_000, typicalOutput: [900, 1_500] },
   partnerReview: { model: SONNET, maxOutput: 16_000, input: 25_000, typicalOutput: [3_000, 5_000] },
   partnerBuild: { model: SONNET, maxOutput: 32_000, input: 15_000, typicalOutput: [6_000, 10_000] },
   partnerTurn: { model: SONNET, maxOutput: 8_000, input: 20_000, typicalOutput: [1_000, 2_000] },
@@ -365,6 +366,7 @@ export function estimates(env: Pick<Env, 'CREDITS_USD_EUR'>) {
     partner_review: one(CALLS.partnerReview),
     partner_build: one(CALLS.partnerBuild),
     partner_turn: one(CALLS.partnerTurn),
+    job_prep: one(CALLS.jobPrep),
     /** Voice input's server speech-to-text, per minute of audio (P39): the same at its worst. */
     voice_minute: range(voiceMc(60, env), voiceMc(60, env), voiceMc(60, env)),
     /** The verdict alone, in the mock interview's estimate: what Deep mode multiplies there (P31). */

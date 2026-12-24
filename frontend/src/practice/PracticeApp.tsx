@@ -8,6 +8,7 @@ import ProblemList from './ProblemList';
 import Roadmap, { RoadmapBanner } from './RoadmapView';
 import NextForYou from './history/NextForYou';
 import InterviewPlan from './plan/InterviewPlan';
+import JobLink from './job/JobLink';
 import { verdictIdOf } from './history/api';
 import { FeaturesContext, useFeatures } from '../components/featureState';
 import { lockedSteps, ROADMAP, roadmapAccess, roadmapFor, roadmapHref, roadmapState, roadmapTarget, routeLock } from './roadmap';
@@ -59,6 +60,8 @@ const ArcadeRoute = lazy(loadArcadeCode);
 // Progress: the level, streak, skill map, roadmap, badges and problems solved, with the cards' topics.
 const loadProgressCode = () => import('./skills/ProgressRoute');
 const ProgressRoute = lazy(loadProgressCode);
+// Preparing for one job, from its posting (Pro).
+const JobRoute = lazy(() => import('./job/JobRoute'));
 // The account and settings page; public profiles, with the cards' topics.
 const AccountRoute = lazy(() => import('./profile/AccountRoute'));
 const PublicProfileRoute = lazy(() => import('./profile/PublicProfileRoute'));
@@ -95,7 +98,7 @@ const firstGuide = GUIDES[0] && { ...GUIDES[0], minutes: guideMinutes[GUIDES[0].
  * `#/review` daily review (`#/review/<topic>` one topic of it), `#/arcade` the
  * system design game (`#/arcade/daily` on today's daily run), `#/challenge`
  * the daily challenge, `#/progress` progress (level, skills, badges, streak),
- * `#/me` the account and settings page, `#/u/<user id>` a public profile and `#/c/<id>` a mastery certificate; hash routes work under
+ * `#/job` preparing for one job from its posting, `#/me` the account and settings page, `#/u/<user id>` a public profile and `#/c/<id>` a mastery certificate; hash routes work under
  * any sub-path. The list (with what the visitor's goal adds above it,
  * hub/HomeExtras.tsx), the roadmap, review, challenge, Arcade and progress
  * pages are the practice hub's sections (hub/tabs.ts). useHashRoute (hashRoute.ts) reads it, and scrolls to the
@@ -224,13 +227,14 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
   const onProgress = route === 'progress' || verdictId !== undefined;
   const onChallenge = route === 'challenge';
   const onArcade = route === 'arcade' || route === 'arcade/daily';
+  const onJob = route === 'job';
   const onMe = route === 'me';
   const onInterview = route === 'interview' || route.startsWith('interview/');
   const profileId = profileIdOf(route);
   const certificateId = certificateIdOf(route);
   const onProfile = onMe || profileId !== undefined || certificateId !== undefined;
   /** A page other than the list or a problem. */
-  const onPage = onRoadmap || !!guide || onReview || onProgress || onChallenge || onArcade || onProfile || onInterview;
+  const onPage = onRoadmap || !!guide || onReview || onProgress || onChallenge || onArcade || onProfile || onInterview || onJob;
   const lessonRoute = fromRoadmap ? !!target?.lesson : route.endsWith('/lesson');
   const problemId = fromRoadmap ? (target?.id ?? '') : lessonRoute ? route.slice(0, -'/lesson'.length) : route;
   const problem = problemId && !onPage ? problems.find((p) => p.id === problemId) : undefined;
@@ -253,7 +257,7 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
   ) : undefined;
   const achievements = useAchievements(account.state, progress);
   // The practice hub's tab: the list (also under an unknown problem's address), the roadmap (with its guides), daily review, the challenge, the Arcade or progress.
-  const hubTab = onRoadmap || guide || onReview || onChallenge || onArcade || onProgress ? hubTabOf(route) : onProfile ? undefined : 'problems';
+  const hubTab = onRoadmap || guide || onReview || onChallenge || onArcade || onProgress || onJob ? hubTabOf(route) : onProfile ? undefined : 'problems';
   // "Continue" on the home: the last problem opened here, while unsolved (the roadmap's next step is the roadmap's own "Up next").
   const problemOpen = problem?.id;
   useEffect(() => {
@@ -276,7 +280,7 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
   const lockedSet = useMemo(() => new Set(lockedNow), [lockedNow]);
   useEffect(() => {
     // The review, challenge, progress and profile pages name themselves.
-    if (onReview || onProgress || onChallenge || onArcade || onProfile || onInterview) return;
+    if (onReview || onProgress || onChallenge || onArcade || onProfile || onInterview || onJob) return;
     document.title = problem
       ? `${problem.title} · Proschi practice`
       : guide
@@ -284,7 +288,7 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
         : onRoadmap
           ? 'Interview prep roadmap · Proschi practice'
           : 'System design practice problems with automatic tests · Proschi';
-  }, [problem, guide, onRoadmap, onReview, onProgress, onChallenge, onArcade, onProfile, onInterview]);
+  }, [problem, guide, onRoadmap, onReview, onProgress, onChallenge, onArcade, onProfile, onInterview, onJob]);
 
   const redirect = problem && interviewLink ? setupHref(problem.id, 'mock') : undefined;
   useEffect(() => {
@@ -379,6 +383,10 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
               <Suspense fallback={<PageLoading label="Loading your progress…" />}>
                 <ProgressRoute account={account} showStreak={showStreak} achievements={achievements} roadmap={roadmapNow} stages={roadmap} activity={activity} progress={progress} verdictId={verdictId} />
               </Suspense>
+            ) : onJob ? (
+              <Suspense fallback={<PageLoading label="Loading your job…" />}>
+                <JobRoute problemTitle={(id) => problems.find((p) => p.id === id)?.title} progress={progress} />
+              </Suspense>
             ) : onArcade ? (
               <Suspense fallback={<PageLoading label="Loading Scale or Fail…" />}>
                 <ArcadeRoute account={account} activity={activity} focusDaily={route === 'arcade/daily'} />
@@ -407,7 +415,12 @@ export default function PracticeApp({ engine }: { engine?: Engine }) {
                 guide={firstGuide}
                 locked={target && lock && lock.kind !== 'open' ? { id: target.id, lock } : undefined}
                 read={lessonsReadIds}
-                planLink={<InterviewPlan account={account} progress={progress} skills={stepsData.skills} roadmap={roadmapOrder} />}
+                planLink={
+                  <>
+                    <JobLink />
+                    <InterviewPlan account={account} progress={progress} skills={stepsData.skills} roadmap={roadmapOrder} />
+                  </>
+                }
                 alsoToday={<NextForYou problemTitle={(id) => problems.find((p) => p.id === id)?.title} steps={{ account, ...stepsData, exclude: lockedNow }} locked={lockedSet} current={roadmapNow.next?.id} />}
               />
             )}

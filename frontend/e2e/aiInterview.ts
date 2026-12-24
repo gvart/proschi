@@ -45,7 +45,7 @@ const REPORT_TESTS = [
 
 export interface InterviewMock {
   turns: { message: string; design?: string; advance?: boolean; stage?: string; worksheet?: { label: string; expression: string; unit?: string }[] }[];
-  starts: { replace: boolean; deep: boolean }[];
+  starts: { replace: boolean; deep: boolean; job?: true }[];
 }
 
 /**
@@ -75,10 +75,10 @@ export async function mockInterviews(
       const parts = new URL(req.url()).pathname.split('/').filter(Boolean);
       if (req.method() === 'GET' && parts.length === 2) return route.fulfill({ json: { interviews: session ? [session] : [] } });
       if (req.method() === 'POST' && parts.length === 2) {
-        const body = req.postDataJSON() as { problem?: string; replace?: boolean; deep?: boolean };
+        const body = req.postDataJSON() as { problem?: string; replace?: boolean; deep?: boolean; job?: boolean };
         const replace = body.replace === true;
         const deep = body.deep === true;
-        mock.starts.push({ replace, deep });
+        mock.starts.push({ replace, deep, ...(body.job === true ? { job: true as const } : {}) });
         if (deep && plan !== 'max') return route.fulfill({ status: 402, json: { error: 'plan_required', feature: 'deep_mode' } });
         if (session?.status === 'active' && !replace) return route.fulfill({ status: 409, json: { error: 'active_session', id: session.id, problem: session.problem } });
         if (left < (opts.needed ?? 30)) return route.fulfill({ status: 402, json: { error: 'no_credits', needed: opts.needed ?? 30, balance: left } });

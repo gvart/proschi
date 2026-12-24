@@ -31,6 +31,7 @@ export const FEATURES: Readonly<Record<FeatureId, { plans: readonly Plan[]; desc
   certificate: { plans: ['max'], description: 'The mastery certificate is part of Max' },
   pro_exports: { plans: ['pro', 'max'], description: 'Embeds without branding, 3x PNG and the HLD as PDF are part of Pro' },
   saved_whatifs: { plans: ['pro', 'max'], description: 'Saved what-ifs compared in Results, and sweeps, are part of Pro' },
+  job_prep: { plans: ['pro', 'max'], description: 'Preparing for a job from its posting is part of Pro' },
 };
 
 /**

@@ -76,8 +76,8 @@ export function picksPrompt(input: PickInput): string {
   ].join('\n\n');
 }
 
-/** Haiku's JSON, checked against the candidates: unknown ids, wrong kinds, repeats and empty reasons are dropped; at most PICKS kept. */
-export function parsePicks(text: string, candidates: Candidates): Pick[] {
+/** Haiku's JSON, checked against the candidates: unknown ids, wrong kinds, repeats and empty reasons are dropped; at most `max` kept. */
+export function parsePicks(text: string, candidates: Candidates, max = PICKS): Pick[] {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -96,7 +96,7 @@ export function parsePicks(text: string, candidates: Candidates): Pick[] {
     if (!known[p.kind].has(p.id) || !reason || seen.has(key)) continue;
     seen.add(key);
     out.push({ kind: p.kind, id: p.id, reason: reason.slice(0, MAX_REASON) });
-    if (out.length === PICKS) break;
+    if (out.length === max) break;
   }
   return out;
 }

@@ -148,6 +148,19 @@ describe('interview plan days', () => {
   });
 });
 
+describe('preparing for a job', () => {
+  it('puts the job’s problems first, locked on the roadmap or not, and its mock interviews before any other', () => {
+    const days = plan({ focus: ['payments', 'gone', 'chat'], focusMocks: ['gone', 'feed'], solved: ['chat'] });
+    expect(days[0].items[0]).toMatchObject({ problem: 'payments', reason: 'For the job you are preparing for.' });
+    const all = days.flatMap((d) => d.items);
+    expect(all.filter((i) => i.problem === 'chat' && i.kind === 'problem')).toEqual([]);
+    expect(all.filter((i) => i.kind === 'interview').map((i) => i.problem)[0]).toBe('feed');
+    // Each once.
+    const keys = all.filter((i) => i.kind === 'problem').map((i) => i.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
 describe('ticking today off', () => {
   const none: PlanActivity = { solved: new Set(), dueNow: 4, reviewsToday: 0, topicsReviewed: new Set(), interviews: 0, ticked: new Set() };
   it('ticks each kind from what was done', () => {

@@ -155,6 +155,8 @@ times a day each of these happens:
 | `break_own` | A diagram of one's own is loaded there; the diagram itself is never sent |
 | `break_broken` | A design is taken past its limit there (once per session) |
 | `break_share` | Share the result is pressed there |
+| `job_open` | The page for preparing for a job is opened (once per session) |
+| `job_read` | A job posting is read; nothing of the posting is counted |
 | `pricing_view` | The pricing page is opened (once per session) |
 | `checkout_start` | A purchase is started: the browser goes on to Polar's checkout |
 | `sign_in` | Someone signs in (counted by the server) |
@@ -492,6 +494,24 @@ reason for each, when, and the interview that prompted it; older picks made
 after a design review, a feature Design partner replaced, keep the reviewed
 problem instead). They are private, part of **Download my data**, and deleted with your
 account.
+
+## Preparing for a job (Pro)
+
+On Pro, you can paste a job posting under **Prepare for a job**. When you
+press **Read the posting**, its text goes to Anthropic's Claude, through
+Cloudflare's AI Gateway, with your weakest card topics, which practice
+problems you have solved and your mastery of each card topic, to say what the
+job's system design interview will likely be about and to pick what to
+practise. The provider uses them only to answer, not to train its models. If
+you hold a mock interview for the job, what was read out of the posting goes
+to the provider with that interview.
+
+**What is stored**: what was read out of the posting (the job's title, company
+and level, the areas and questions to prepare, and the picks), one job at a
+time; a new posting replaces it. The posting itself is not stored. An
+interview held for the job keeps the job's part with its transcript, 90 days.
+It is private, part of **Download my data**, and deleted when you remove the
+job or your account.
 
 ## Feedback
 

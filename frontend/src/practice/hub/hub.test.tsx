@@ -25,6 +25,7 @@ describe('practice hub', () => {
   it('marks the tab of every address that opens inside it', () => {
     expect(hubTabOf('')).toBe('problems');
     expect(hubTabOf('roadmap')).toBe('roadmap');
+    expect(hubTabOf('job')).toBe('roadmap');
     expect(hubTabOf('roadmap/approach')).toBe('roadmap');
     expect(hubTabOf('interview')).toBe('interview');
     expect(hubTabOf('review')).toBe('review');

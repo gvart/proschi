@@ -22,6 +22,8 @@ import { localDay } from '../../learn/review';
 import { loadHistory } from '../modes/store';
 import { soloSummaryCounts } from '../interview/record';
 import { setupHref } from '../interview/links';
+import { useJob } from '../job/api';
+import { useFeature } from '../../components/featureState';
 import type { Progress } from '../progress';
 import { OPTIONAL_STEPS } from '../roadmapStages';
 import type { Account } from '../useAccount';
@@ -210,13 +212,18 @@ function Plan({
   onRemove,
 }: Omit<PlanPanelProps, 'sync'> & { sync: boolean; state: PlanState; settings: PlanSettings; today: string; onChange: () => void; onRemove: () => void }) {
   const loaded = useTodayCards(account);
+  // The job prepared for (`#/job`) leads the plan; today's list waits for it, so it is made once.
+  const jobOn = useFeature('job_prep').ok && sync;
+  const [job, , jobFailed] = useJob(jobOn);
+  const jobKnown = !jobOn || job !== undefined || jobFailed;
   const input = useMemo(() => (loaded ? learnerInput(progress, loaded, skills, Math.floor(Date.now() / 1000)) : undefined), [loaded, progress, skills]);
   const pinned = state.last?.day === today ? state.last.items : undefined;
   const days = useMemo(() => {
-    if (!input) return undefined;
+    if (!input || !jobKnown) return undefined;
+    const focus = job?.steps.filter((s) => s.kind === 'problem').map((s) => s.id);
     const carry = pinned ? undefined : carryOver(state.last, today, new Set(input.solved));
-    return buildPlan({ ...input, today, settings, roadmap, carry, pinned, skip: OPTIONAL_STEPS });
-  }, [input, today, settings, roadmap, pinned, state.last]);
+    return buildPlan({ ...input, today, settings, roadmap, carry, pinned, focus, focusMocks: job?.mocks, skip: OPTIONAL_STEPS });
+  }, [input, today, settings, roadmap, pinned, state.last, job, jobKnown]);
   // Today's list, once made, stays for the day.
   const first = days?.[0];
   useEffect(() => {

@@ -181,6 +181,7 @@ const TABLES = [
   'ai_interviews',
   'ai_interview_messages',
   'roadmap_recs',
+  'job_preps',
   'email_prefs',
   'daily_counts',
   'app_events',

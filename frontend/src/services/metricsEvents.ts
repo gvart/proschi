@@ -29,6 +29,8 @@ export const METRIC_EVENTS = [
   'break_own',
   'break_broken',
   'break_share',
+  'job_open',
+  'job_read',
   'pricing_view',
   'checkout_start',
   'sign_in',

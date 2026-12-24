@@ -43,7 +43,8 @@ VAT included where it applies. Both give:
   a diagram;
 - credits every month: 800 on Pro, 2,200 on Max, counted per calendar month
   (UTC); unused monthly credits don't carry over;
-- interview history and trends, your next steps and private share links.
+- interview history and trends, your next steps, preparing for a job from its
+  posting (paid for in credits) and private share links.
 
 Max adds Deep mode, which runs the verdict and Design partner on the
 strongest model, charged at that model's price, and a printable report of

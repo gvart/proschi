@@ -17,7 +17,7 @@ export const ESTIMATE_MINUTES = 45;
 
 export const getEstimates = (): Promise<CreditEstimates> => api<CreditEstimates>('/api/credits/estimates');
 
-export type UsageAction = 'mock_interview' | 'design_partner' | 'verdict' | 'next_steps' | 'voice';
+export type UsageAction = 'mock_interview' | 'design_partner' | 'verdict' | 'next_steps' | 'voice' | 'job_prep';
 
 export interface UsageItem {
   /** Unix ms. */
@@ -34,6 +34,7 @@ export const USAGE_LABEL: Record<UsageAction, string> = {
   verdict: 'Verdict',
   next_steps: 'Your next steps',
   voice: 'Voice input',
+  job_prep: 'Job posting read',
 };
 
 /** GET /api/credits/usage: the latest charges, newest first. */
