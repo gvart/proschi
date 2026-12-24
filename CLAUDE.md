@@ -14,6 +14,8 @@ Live at <https://proschi.app/>.
   The Scale or Fail game is in `src/game`: a pure engine in `src/game/engine`
   and its content (scenarios, cards, events) in `src/game/content` (see
   `docs/GAME.md`).
+  "What breaks first?" (`/break/`, no account) is in `src/breaker`: a pure
+  engine (`breaker.ts`), its designs (`systems.ts`) and the page.
 - `backend/`: a Cloudflare Worker with D1. It serves `frontend/dist` and the
   API under `/api` and `/auth` (`backend/README.md`).
 - `tooling/`: the `proschi` CLI, language server and VS Code extension.

@@ -693,6 +693,9 @@ h3 {
   font-size: var(--fs-14);
   font-weight: 600;
 }
+.hero__more + .hero__more {
+  margin-top: 6px;
+}
 .hero__more a {
   color: rgb(var(--c-ink));
   text-underline-offset: 3px;

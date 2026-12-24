@@ -151,6 +151,10 @@ times a day each of these happens:
 | `card_review_session` | A daily review session is finished |
 | `challenge_complete` | A daily challenge is finished |
 | `arcade_run_start`, `arcade_run_end` | A Scale or Fail run starts, ends |
+| `break_open` | "What breaks first?" is opened (once per session) |
+| `break_own` | A diagram of one's own is loaded there; the diagram itself is never sent |
+| `break_broken` | A design is taken past its limit there (once per session) |
+| `break_share` | Share the result is pressed there |
 | `pricing_view` | The pricing page is opened (once per session) |
 | `checkout_start` | A purchase is started: the browser goes on to Polar's checkout |
 | `sign_in` | Someone signs in (counted by the server) |
