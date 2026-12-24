@@ -8,16 +8,17 @@ const site = readSite(fileURLToPath(new URL('../../docs', import.meta.url)))
 describe('sitemap', () => {
   it('lists the landing page, the editor, practice, every problem and every docs page, once each', () => {
     const urls = sitemapUrls(site, ['url-shortener', 'pastebin'])
-    expect(urls.slice(0, 5)).toEqual([
+    expect(urls.slice(0, 6)).toEqual([
       'https://proschi.app/',
       'https://proschi.app/app/',
       'https://proschi.app/practice/',
+      'https://proschi.app/break/',
       'https://proschi.app/practice/url-shortener/',
       'https://proschi.app/practice/pastebin/',
     ])
     expect(urls).toContain('https://proschi.app/docs/')
     expect(urls).toContain('https://proschi.app/docs/quickstart/')
-    expect(urls).toHaveLength(5 + site.pages.length)
+    expect(urls).toHaveLength(6 + site.pages.length)
     expect(new Set(urls).size).toBe(urls.length)
   })
 
@@ -30,22 +31,22 @@ describe('sitemap', () => {
 
   it('lists the roadmap guides after the problems', () => {
     const urls = sitemapUrls(site, ['url-shortener'], ['approach'])
-    expect(urls.slice(3, 5)).toEqual(['https://proschi.app/practice/url-shortener/', 'https://proschi.app/practice/approach/'])
-    expect(urls).toHaveLength(5 + site.pages.length)
+    expect(urls.slice(4, 6)).toEqual(['https://proschi.app/practice/url-shortener/', 'https://proschi.app/practice/approach/'])
+    expect(urls).toHaveLength(6 + site.pages.length)
   })
 
   it('lists the review cards\' pages after the guides', () => {
     const cards = ['https://proschi.app/practice/cards/', 'https://proschi.app/practice/cards/caching/']
     const urls = sitemapUrls(site, ['url-shortener'], ['approach'], cards)
-    expect(urls.slice(5, 7)).toEqual(cards)
-    expect(urls).toHaveLength(7 + site.pages.length)
+    expect(urls.slice(6, 8)).toEqual(cards)
+    expect(urls).toHaveLength(8 + site.pages.length)
   })
 
   it('lists the pricing page last, only in a build with paid plans', () => {
     expect(sitemapUrls(site, [])).not.toContain('https://proschi.app/pricing/')
     const urls = sitemapUrls(site, [], [], [], [], true)
     expect(urls.at(-1)).toBe('https://proschi.app/pricing/')
-    expect(urls).toHaveLength(4 + site.pages.length)
+    expect(urls).toHaveLength(5 + site.pages.length)
   })
 
   it('is a valid urlset', () => {

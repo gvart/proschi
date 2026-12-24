@@ -81,6 +81,7 @@ export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
     title: 'Learn',
     links: [
       { label: 'Editor', href: 'app/' },
+      { label: 'What breaks first?', href: 'break/' },
       { label: 'Quickstart', href: 'docs/quickstart/' },
       { label: 'Language reference', href: 'docs/language/' },
       { label: 'How the simulation works', href: 'docs/model/' },

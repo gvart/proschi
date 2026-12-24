@@ -7,14 +7,14 @@ import { blogUrls, readPosts } from './blogSite'
 
 /**
  * The pages search engines should know about: the landing page, the editor,
- * practice, every problem's page, the roadmap's guides, the review cards'
- * pages (`cardPageUrls`, plugins/cardPages.ts), every docs page and the blog
+ * practice, "What breaks first?", every problem's page, the roadmap's guides,
+ * the review cards' pages (`cardPageUrls`, plugins/cardPages.ts), every docs page and the blog
  * (`blogPageUrls`, plugins/blogSite.ts), and the pricing page in a build
  * with paid plans (`pricing`, VITE_BILLING=true).
  */
 export function sitemapUrls(site: SiteConfig, problemIds: string[], guideIds: string[] = [], cardPageUrls: string[] = [], blogPageUrls: string[] = [], pricing = false): string[] {
   const docs = site.pages.map((p) => `${SITE_ORIGIN}docs/${p.slug ? `${p.slug}/` : ''}`)
-  return [SITE_ORIGIN, `${SITE_ORIGIN}app/`, `${SITE_ORIGIN}practice/`, ...problemIds.map(problemUrl), ...guideIds.map(guideUrl), ...cardPageUrls, ...docs, ...blogPageUrls, ...(pricing ? [`${SITE_ORIGIN}pricing/`] : [])]
+  return [SITE_ORIGIN, `${SITE_ORIGIN}app/`, `${SITE_ORIGIN}practice/`, `${SITE_ORIGIN}break/`, ...problemIds.map(problemUrl), ...guideIds.map(guideUrl), ...cardPageUrls, ...docs, ...blogPageUrls, ...(pricing ? [`${SITE_ORIGIN}pricing/`] : [])]
 }
 
 export function sitemapXml(urls: string[]): string {
