@@ -68,3 +68,23 @@ test.describe('What breaks first?', () => {
     await expect(verdict(page)).toContainText('Payments broke first.');
   });
 });
+
+test('the design stays on screen while the traffic climbs', async ({ page }) => {
+  await page.goto('break/');
+  await waitForCanvas(page, 6);
+  await breakIt(page).click();
+  // Every frame of the ramp, in the page: how few components any of them showed.
+  const seen = await page.evaluate(async () => {
+    const shown = () => Array.from(document.querySelectorAll('.react-flow__node')).filter((n) => getComputedStyle(n).visibility === 'visible').length;
+    let frames = 0;
+    let fewest = Infinity;
+    while (!document.querySelector('[data-testid="break-verdict"]')?.textContent?.includes('broke first')) {
+      await new Promise(requestAnimationFrame);
+      fewest = Math.min(fewest, shown());
+      frames++;
+    }
+    return { frames, fewest };
+  });
+  expect(seen.frames).toBeGreaterThan(5);
+  expect(seen.fewest).toBe(6);
+});

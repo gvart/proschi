@@ -929,6 +929,11 @@ h3 {
   border-radius: var(--r-md);
   --c-ink: var(--c-on-slab);
 }
+/* --c-ink is light in here, and so is the button's own surface. */
+.proof__break .ps-btn--secondary {
+  --btn-bg: var(--c-on-slab);
+  --btn-fg: var(--c-slab);
+}
 .break {
   display: grid;
   gap: 28px;

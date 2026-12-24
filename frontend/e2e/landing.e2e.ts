@@ -21,6 +21,23 @@ test.describe('landing page', () => {
     await waitForCanvas(page, 4);
   });
 
+  test('the button to "What breaks first?" can be read on its dark slab, in both themes', async ({ page }) => {
+    const button = page.getByRole('link', { name: /Break a bigger system/ });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      const contrast = await button.evaluate((el) => {
+        const luminance = (colour: string) => {
+          const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map((v) => Number(v) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const { color, backgroundColor } = getComputedStyle(el);
+        const [light, dark] = [luminance(color), luminance(backgroundColor)].sort((a, b) => b - a);
+        return (light + 0.05) / (dark + 0.05);
+      });
+      expect(contrast).toBeGreaterThan(4.5);
+    }
+  });
+
   test('under reduced motion the demo starts at the end, with a button to play the tour', async ({ page }) => {
     await expect(status(page)).toHaveText('This is the real editor. Edit anything, or play the tour.');
     await waitForCanvas(page, 4);
