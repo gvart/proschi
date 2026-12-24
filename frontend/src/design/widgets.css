@@ -11,10 +11,13 @@
 
 /* ---------- cards ---------- */
 
+/* At no specificity, so a card's own layout (flex, grid) wins whichever stylesheet the build puts first. */
+:where(.ps-card) {
+  display: block;
+}
 .ps-card {
   --card-accent: transparent;
   position: relative;
-  display: block;
   margin: 0;
   padding: var(--sp-5);
   background: rgb(var(--c-surface));

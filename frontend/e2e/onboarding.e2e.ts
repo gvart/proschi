@@ -59,7 +59,7 @@ test.describe('editor tour', () => {
   test('Next stays where it first shows on every step', async ({ page }) => {
     await page.goto('app/');
     await waitForCanvas(page, FIRST_RUN_NODES);
-    const steps = ['One design, two ways in', 'Play a use case', 'Will it scale?', 'Share and keep your work'];
+    const steps = ['One design, two ways in', 'Play a use case', 'Now break it', 'Will it scale?', 'Share and keep your work'];
     await clickThrough(page, editorTour(page), steps, 'Quick tour');
   });
 
@@ -78,7 +78,7 @@ test.describe('editor tour', () => {
     test('Next stays where it first shows on every step', async ({ page }) => {
       await page.goto('app/');
       await waitForCanvas(page, FIRST_RUN_NODES);
-      const steps = ['Text in, diagram out', 'Change a line, watch the diagram', 'Play a use case', 'Will it scale?', 'Share and keep your work'];
+      const steps = ['Text in, diagram out', 'Change a line, watch the diagram', 'Play a use case', 'Now break it', 'Will it scale?', 'Share and keep your work'];
       await clickThrough(page, editorTour(page), steps, 'Quick tour');
     });
 
@@ -130,9 +130,16 @@ test.describe('editor tour', () => {
       await page.getByRole('button', { name: 'Next step' }).click();
       await expect(page.getByText(/^Step 2 of \d+$/)).toBeVisible();
       await page.getByRole('button', { name: 'Back to diagram' }).click();
+      // Step 4 sends more traffic than the design takes, on the canvas only, and names what gives out first.
+      await expect(tour).toHaveAccessibleName('Quick tour: Now break it');
+      await tour.getByRole('button', { name: 'Send 10× traffic' }).click();
+      await expect(tour.getByText('Checkout API is past its limit')).toBeVisible();
+      await expect(page.getByTestId('whatif-open')).toContainText('×10');
+      await tour.getByRole('button', { name: 'Next' }).click();
       await expect(tour).toHaveAccessibleName('Quick tour: Will it scale?');
+      await expect(page.getByTestId('whatif-open')).toContainText('×1.0');
 
-      // Step 4 reacts to the Results tab, on the same document: the first-run design has traffic and requirements.
+      // Step 5 reacts to the Results tab, on the same document: the first-run design has traffic and requirements.
       await expect(tour.getByRole('button', { name: 'Open an example' })).toHaveCount(0);
       await page.getByRole('tablist', { name: 'Diagram view' }).getByRole('tab', { name: /Results/ }).click();
       await expect(tour.getByText('Every requirement becomes a check like these.')).toBeVisible();
