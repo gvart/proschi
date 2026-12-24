@@ -7,6 +7,7 @@ import { encodeShareHash, readShareLink } from '../playground/share';
 import { titleOf } from '../playground/documents';
 import AccountMenu from '../practice/AccountMenu';
 import { useAccount } from '../practice/useAccount';
+import { billingEnabled } from '../services/billing';
 import { track } from '../services/metrics';
 import { analyze } from '../sim';
 import { formatUsd } from '../sim/format';
@@ -144,6 +145,8 @@ export default function BreakerApp() {
   };
 
   const editorHref = `../app/${encodeShareHash(design.source)}`;
+  /** The same, on its Results, where the fix plan is (src/fixplan). */
+  const planHref = `../app/?view=results${encodeShareHash(design.source)}`;
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-paper">
@@ -291,7 +294,15 @@ export default function BreakerApp() {
           </div>
         </div>
 
-        <section aria-label="Next" className="mt-10 grid gap-5 sm:grid-cols-2">
+        <section aria-label="Next" className={`mt-10 grid gap-5 sm:grid-cols-2 ${billingEnabled ? 'lg:grid-cols-3' : ''}`}>
+          {billingEnabled && (
+            <a href={planHref} data-testid="break-plan" className="group rounded-brutal border-bw-2 border-ink bg-pop-lilac/20 p-5 shadow-brutal-md">
+              <span className="flex items-center gap-2 font-display text-xl font-bold text-ink">
+                <Wrench size={18} aria-hidden="true" /> Get its fix plan <ArrowRight size={18} aria-hidden="true" />
+              </span>
+              <span className="mt-1 block text-sm text-ink/80">Everything to change to hold up to ×10 the traffic, with what each change costs and risks. The first fix is free to see.</span>
+            </a>
+          )}
           <a href={editorHref} className="group rounded-brutal border-bw-2 border-ink bg-pop-yellow/20 p-5 shadow-brutal-md">
             <span className="flex items-center gap-2 font-display text-xl font-bold text-ink">
               <PenLine size={18} aria-hidden="true" /> Redesign it in the editor <ArrowRight size={18} aria-hidden="true" />

@@ -157,6 +157,8 @@ times a day each of these happens:
 | `break_share` | Share the result is pressed there |
 | `job_open` | The page for preparing for a job is opened (once per session) |
 | `job_read` | A job posting is read; nothing of the posting is counted |
+| `fixplan_open` | A fix plan is made in the editor (once per session) |
+| `fixplan_apply` | A fix is applied from it |
 | `pricing_view` | The pricing page is opened (once per session) |
 | `checkout_start` | A purchase is started: the browser goes on to Polar's checkout |
 | `sign_in` | Someone signs in (counted by the server) |

@@ -31,6 +31,8 @@ export const METRIC_EVENTS = [
   'break_share',
   'job_open',
   'job_read',
+  'fixplan_open',
+  'fixplan_apply',
   'pricing_view',
   'checkout_start',
   'sign_in',

@@ -136,6 +136,7 @@ import { loadHints } from './loadHints';
 const HldView = lazy(() => import('../Hld/HldView'));
 const ResultsPanel = lazy(() => import('../Analysis/ResultsPanel'));
 const ReviewPanel = lazy(() => import('../../review/ReviewPanel'));
+const FixPlanPanel = lazy(() => import('../../fixplan/FixPlanPanel'));
 const PartnerPanel = lazy(() => import('../../partner/PartnerPanel'));
 const ExamplesGallery = lazy(() => import('./ExamplesGallery'));
 const ShortLinksDialog = lazy(() => import('./ShortLinksDialog'));
@@ -823,6 +824,8 @@ export default function Playground() {
     [setSource],
   );
   const undoPartner = useCallback(() => editorRef.current?.undo() ?? false, []);
+  /** Reads a change to this document with its imports, for the fix plan. */
+  const readWithImports = useCallback((s: string) => parse(s, { path: rootPath, resolve: filesResolver(imports ?? {}, rootPath) }), [imports, rootPath]);
   const partnerDiagram = useCallback((s: string) => parse(s, { path: rootPath, resolve: filesResolver(importsNow.current ?? {}, rootPath) }).diagram, [rootPath]);
 
   const copyText = async (text: string, prompt: string) => {
@@ -1553,6 +1556,7 @@ export default function Playground() {
                     whatIf={whatIfOptions && <WhatIfImpact label={whatIfLabel(diagram, whatIf)} base={baseSimulation} now={simulation} onReset={() => setWhatIf(NO_WHATIF)} />}
                     edgeTab={hasPartner && !phone}
                     whatIfs={<SavedWhatIfs diagram={diagram} previewing={whatIf.saved} onPreview={previewWhatIf} useCaseId={selectedUseCaseId} />}
+                    fixPlan={<FixPlanPanel source={source} read={readWithImports} onApply={applyPartner} onFocusNode={focusOnCanvas} onCopy={(text) => void copyText(text, 'Copy the fix plan:')} />}
                     review={
                       <ReviewPanel
                         source={source}

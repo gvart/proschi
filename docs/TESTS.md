@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-10
+updated: 2026-12-24
 ---
 
 # Requirements and tests
@@ -369,6 +369,24 @@ prints the rate at which each node saturates and the highest rate at which
 the requirements still hold. For the paste bin, the API saturates at 8k rps
 and the p99 limit breaks just before, at 7.5k rps. Add `--whatif "Name"` to
 sweep under a what-if.
+
+## Fix plan
+
+In the editor's **Results**, **Fix plan** (Pro) answers "what do I change to
+hold more traffic?". Pick today's traffic, ×2, ×5 or ×10, and it lists the
+changes in order: first what today's traffic or a single failure needs, then
+what the growth needs, then what is larger than either. Within each, the
+least risky and cheapest comes first.
+
+Each change says what it costs a month, how risky it is and how to go about
+it. It is simulated like everything else in Results, so the totals show what
+the design holds, its availability, its cost and the requirements that pass
+with every fix in place. Apply one fix or all of them, or copy the plan as
+Markdown for a ticket. On other plans you see the totals and the first fix.
+
+A fix changes how much of a component runs. It does not add a cache or a
+queue for you, and it lists third-party services whose failure takes a use
+case down, for you to decide on.
 
 ## Selectors and kinds
 
