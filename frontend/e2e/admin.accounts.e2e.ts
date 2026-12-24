@@ -163,13 +163,32 @@ test.describe('admin panel', () => {
     await expect(page.locator('.adm-tip')).toBeVisible();
   });
 
+  test('site usage shows the steps from a visit to a subscription, and guests beside signed-in users', async ({ page }) => {
+    await mockAdmin(page, signedIn);
+    await page.goto('admin/#/usage');
+    await expect(nav(page).getByRole('link', { name: 'Site usage' })).toHaveAttribute('aria-current', 'page');
+    const steps = page.getByRole('region', { name: 'From visit to subscription' }).getByRole('listitem');
+    await expect(steps).toHaveCount(7);
+    await expect(steps.nth(2)).toContainText('Diagram edited');
+    await expect(steps.nth(2)).toContainText('of home page visits');
+    const opened = page.getByRole('figure', { name: 'Editor opened', exact: true });
+    await expect(opened).toContainText('Guests');
+    await expect(opened).toContainText('Signed in');
+    await expect(page.getByRole('figure', { name: 'Edited in Code or Visual', exact: true })).toContainText('Visual');
+    await expect(page.getByRole('row', { name: /^Checkout start / })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Last 7 days' }).click();
+    await expect(page).toHaveURL(/#\/usage\/7$/);
+    await expect(steps.first()).toContainText('vs previous 7 days');
+  });
+
   test('the sidebar groups the pages, marks the current one, and keeps the old hashes working', async ({ page }) => {
     await mockAdmin(page, signedIn);
     await page.goto('admin/#/shares');
     await expect(page).toHaveURL(/#\/links$/);
     await expect(nav(page).getByRole('link', { name: 'Links' })).toHaveAttribute('aria-current', 'page');
     for (const group of ['People', 'Outreach', 'Revenue', 'AI', 'Content', 'System']) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
-    await expect(nav(page).getByRole('link')).toHaveCount(13);
+    await expect(nav(page).getByRole('link')).toHaveCount(14);
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
     await nav(page).getByRole('link', { name: 'Webhooks' }).click();

@@ -1,7 +1,7 @@
 /** The admin panel's pages, grouped as the sidebar shows them, and the address hash that names one (#/users/<id>). */
 
 export const GROUPS = [
-  { label: 'Overview', items: [{ id: 'overview', label: 'Overview', description: 'Growth, revenue and AI at a glance, and what needs attention.' }] },
+  { label: 'Overview', items: [{ id: 'overview', label: 'Overview', description: 'Growth, revenue and AI at a glance, and what needs attention.' }, { id: 'usage', label: 'Site usage', description: 'What visitors do, signed in or not: anonymous daily counts, no one is identified.' }] },
   { label: 'People', items: [{ id: 'users', label: 'Users', description: 'Search accounts, open one, and moderate it.' }, { id: 'inbox', label: 'Inbox', description: 'Messages sent from the app: bugs, questions and proposals.' }] },
   { label: 'Outreach', items: [{ id: 'campaigns', label: 'Campaigns', description: 'Give credits, email product news and show announcements in the app.' }] },
   { label: 'Revenue', items: [{ id: 'billing', label: 'Billing', description: 'Pro accounts, pack orders and refunds. Amounts live in Polar.' }] },
@@ -35,7 +35,7 @@ const ALIASES: Record<string, PageId> = { shares: 'links' };
 
 export interface Route {
   page: PageId;
-  /** #/users/<id>: one account; #/events/<kind>: events of one kind; #/overview/<days>: the time range. */
+  /** #/users/<id>: one account; #/events/<kind>: events of one kind; #/overview/<days>, #/usage/<days>: the time range. */
   param?: string;
 }
 

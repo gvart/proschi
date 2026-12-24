@@ -1,6 +1,7 @@
 import { api, apiEnabled } from './api';
 import { confirm } from '../design/dialogs';
 import type { FeatureAccess, FeatureId } from './featureContract';
+import { track } from './metrics';
 
 /**
  * The plans and credits (backend/src/billing.ts, docs/design/paid-plans.md
@@ -77,6 +78,7 @@ export const announcePlanChanged = (plan?: string): void => void window.dispatch
 /** Sends the browser to Polar's checkout for `product`. */
 export async function checkout(product: Product): Promise<void> {
   const { url } = await api<{ url: string }>('/api/billing/checkout', { method: 'POST', body: { product } });
+  track('checkout_start');
   window.location.assign(url);
 }
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-19
+updated: 2026-12-24
 ---
 
 # Privacy
@@ -138,6 +138,9 @@ times a day each of these happens:
 | `landing_view` | The home page is opened (once per browser tab session) |
 | `editor_open` | The editor is opened (once per session) |
 | `editor_first_edit` | The first edit in the editor (once per browser, ever) |
+| `editor_open_guest`, `editor_open_member` | The editor is opened signed out, or signed in (once per session) |
+| `editor_edit_guest`, `editor_edit_member` | A diagram is edited signed out, or signed in (once per session) |
+| `editor_edit_code`, `editor_edit_visual` | A diagram is edited in Code mode, or in Visual mode (once each per session) |
 | `simulation_run` | The editor's Results or HLD tab or the load overlay is first shown (once per session) |
 | `test_run` | The tests of a practice problem are run, or the editor's Results tab is first shown in a session |
 | `share_link_created` | A share link is copied |
@@ -148,6 +151,8 @@ times a day each of these happens:
 | `card_review_session` | A daily review session is finished |
 | `challenge_complete` | A daily challenge is finished |
 | `arcade_run_start`, `arcade_run_end` | A Scale or Fail run starts, ends |
+| `pricing_view` | The pricing page is opened (once per session) |
+| `checkout_start` | A purchase is started: the browser goes on to Polar's checkout |
 | `sign_in` | Someone signs in (counted by the server) |
 | `email_opt_in` | Someone asks for email reminders on the account page (a confirmation link is sent) |
 | `email_reminder_sent` | Reminder emails sent (counted by the server, how many each hour's run sent) |
@@ -155,7 +160,8 @@ times a day each of these happens:
 **What is sent and kept**: the page sends only the names of these events
 (`POST /api/metrics`), a few at a time. The server adds them to one number
 per day (UTC) and event, e.g. `2026-10-06, editor_open, 412`, and keeps
-nothing else: no user id even when you are signed in, no IP address, no
+nothing else: that someone was signed in or not is all a count can say, never
+who. No user id is kept even when you are signed in, no IP address, no
 cookie or device id, no page address or referrer, no problem id, no time of
 day. Your IP address is used only for the minute-long rate limit that keeps
 the counts from being flooded, and is never written down. Because a count

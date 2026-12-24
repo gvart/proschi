@@ -34,6 +34,8 @@ const FUNNEL = [
   ['test_run', 'Tests run'],
   ['problem_solve', 'Problem solved (first time)'],
   ['sign_in', 'Signed in'],
+  ['pricing_view', 'Pricing viewed'],
+  ['checkout_start', 'Checkout started'],
   ['card_review_session', 'Card review session finished'],
   ['challenge_complete', 'Daily challenge finished'],
   ['arcade_run_start', 'Arcade run started'],

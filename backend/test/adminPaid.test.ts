@@ -397,7 +397,7 @@ describe('admin: the paid product', () => {
     }
     const trends = (await (await adminCall('/api/admin/trends?days=30', admin)).json()) as { points: Record<string, number | string>[]; usage: { days: { counts: Record<string, number> }[] } };
     const at = (n: number) => trends.points[trends.points.length - 1 - n];
-    expect(at(0)).toEqual({ day: day(0), signups: 1, active: 2, interviewsStarted: 0, interviewsFinished: 0, aiCostUsd: 0, topupOrders: 1, webhookFailures: 1, proSubscribers: 1 });
+    expect(at(0)).toEqual({ day: day(0), signups: 1, active: 2, interviewsStarted: 0, interviewsFinished: 0, aiCostUsd: 0, topupOrders: 1, webhookFailures: 1, subscriptionsStarted: 0, proSubscribers: 1 });
     expect(at(1)).toMatchObject({ interviewsFinished: 1 });
     expect(at(2)).toMatchObject({ interviewsStarted: 1, aiCostUsd: 0.5 });
     expect(at(3)).toMatchObject({ signups: 1, active: 1 });
@@ -405,6 +405,7 @@ describe('admin: the paid product', () => {
     expect([at(10).active, at(4).active, at(9).active, at(11).active]).toEqual([1, 1, 1, 0]);
     // Pro counted back from today: Bob from 5 days ago, nobody before.
     expect([at(5).proSubscribers, at(6).proSubscribers]).toEqual([1, 0]);
+    expect([at(5).subscriptionsStarted, at(6).subscriptionsStarted]).toEqual([1, 0]);
     expect(trends.usage.days.at(-1)!.counts).toEqual({ editor_open: 4 });
   });
 

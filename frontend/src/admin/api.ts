@@ -85,6 +85,8 @@ export interface TrendPoint {
   /** Credit top-ups paid. */
   topupOrders: number;
   webhookFailures: number;
+  /** Pro and Max subscriptions that became active. */
+  subscriptionsStarted: number;
   /** Counted back from today's with the webhook log (90 days). */
   proSubscribers: number;
 }

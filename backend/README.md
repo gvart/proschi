@@ -530,7 +530,11 @@ signed-in user's first verified solve of a problem (not an imported one).
 The page sends `problem_solve` only when not signed in, so a solve counts
 once. The daily cron deletes days older than 400 days.
 
-To read them, set the secret `METRICS_TOKEN` (at least 16 characters;
+The admin panel's **Site usage** page shows them: visits, edits, sign-ups,
+pricing and checkout as steps against the period before, guests against
+signed-in users, and Code against Visual mode.
+
+To read them from a terminal, set the secret `METRICS_TOKEN` (at least 16 characters;
 `npx wrangler secret put METRICS_TOKEN`) and run
 
 ```sh

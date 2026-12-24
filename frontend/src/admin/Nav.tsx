@@ -1,8 +1,9 @@
-import { Activity, ClipboardList, Cloud, CreditCard, Inbox, KeyRound, LayoutDashboard, Link2, Megaphone, ScrollText, Sparkles, Users, Webhook, type LucideIcon } from 'lucide-react';
+import { Activity, ChartNoAxesColumn, ClipboardList, Cloud, CreditCard, Inbox, KeyRound, LayoutDashboard, Link2, Megaphone, ScrollText, Sparkles, Users, Webhook, type LucideIcon } from 'lucide-react';
 import { GROUPS, routeHash, type PageId } from './route';
 
 const ICONS: Record<PageId, LucideIcon> = {
   overview: LayoutDashboard,
+  usage: ChartNoAxesColumn,
   users: Users,
   inbox: Inbox,
   campaigns: Megaphone,
