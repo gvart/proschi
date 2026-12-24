@@ -31,7 +31,7 @@ const BILLING_OFF: FeatureState = { ok: false, reason: 'billing_off', loading: f
  * The features that spend credits (Claude or Whisper): hidden, whatever the
  * server says, in a build without paid plans. The rest (share_links,
  * interview_history, interview_report, design_diff, interview_plan,
- * data_export, certificate, pro_exports, saved_whatifs) cost nothing to run and follow the
+ * data_export, certificate, pro_exports, saved_whatifs, fix_plan) cost nothing to run and follow the
  * server there too: on for an account on Pro or Max, off without a hint
  * otherwise (P53, P55, P56, P57).
  */

@@ -66,6 +66,7 @@ describe('features', () => {
       pro_exports: { ok: false, reason: 'needs_pro' },
       saved_whatifs: { ok: false, reason: 'needs_pro' },
       job_prep: { ok: false, reason: 'needs_pro' },
+      fix_plan: { ok: false, reason: 'needs_pro' },
     });
     await setPlan(id, 'pro');
     // Pro has every feature but Max's.

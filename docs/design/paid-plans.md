@@ -722,3 +722,18 @@ id; don't rewrite old ones.
   interviews first. Off Pro the page shows a hand-written sample and the way
   to Pro. It is Pro rather than Max because it is the reason to subscribe for
   someone with an interview coming, and its cost is covered by the credits.
+- **P61. The fix plan is Pro, and computed, not generated.** The "full review
+  of your own system" is a plan of changes in the editor's Results
+  (`frontend/src/fixplan/`, feature `fix_plan`): for today's traffic or ×2,
+  ×5 or ×10 of it, what to resize, split, double or shrink, in order of
+  urgency (needed today or a single point of failure, needed for the growth,
+  a saving), then risk (low: more of something stateless; medium: a replica
+  of a store or cache, fewer of anything, asking someone else; high: sharding), then cost.
+  Each change is simulated on its own and all of them together, so the
+  numbers are the simulation's, there is no model call and it costs no
+  credits. A cloud provider's managed load balancer, queue or object storage
+  is not told to run twice. What size can't fix (someone else's service being
+  down) is listed to decide on. Pro applies a fix or all of them with a
+  click and copies the plan as Markdown. Other plans, signed out too, see
+  the totals and the first fix; the gate is in the page, like P57's. The
+  free automatic review stays as it is. `/break/` links to it.
