@@ -379,6 +379,18 @@ test.describe('editor', () => {
     expect(download.suggestedFilename()).toBe('e-commerce-platform.svg');
     expect(download.url()).toMatch(/^data:image\/svg\+xml/);
     await expect(views.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
+    // The image has no stylesheet: its lines and the backgrounds of their labels carry their own colours.
+    const drawn = await page.evaluate((url) => {
+      const image = new DOMParser().parseFromString(decodeURIComponent(url.slice(url.indexOf(',') + 1)), 'image/svg+xml');
+      const styles = (selector: string, name: string) => Array.from(image.querySelectorAll<SVGElement>(selector)).map((e) => e.style.getPropertyValue(name));
+      return { lines: styles('.react-flow__edge-path', 'stroke'), labels: styles('.react-flow__edge-textbg', 'fill') };
+    }, download.url());
+    expect(drawn.lines.length).toBeGreaterThan(5);
+    expect(drawn.labels.length).toBeGreaterThan(3);
+    for (const colour of [...drawn.lines, ...drawn.labels]) expect(colour).toMatch(/^rgb/);
+    expect(new Set(drawn.labels)).not.toContain('rgb(0, 0, 0)');
+    // The page's own shapes are left as they were.
+    expect(await page.locator('.react-flow__edge-textbg').first().getAttribute('style')).toBeFalsy();
   });
 
   test('Export has the Mermaid and file downloads; the canvas has no menu of its own', async ({ page }) => {

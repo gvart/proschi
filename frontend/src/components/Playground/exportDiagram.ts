@@ -55,11 +55,54 @@ export async function exportImage(format: 'png' | 'svg', nodes: Node[], viewport
   const { toPng, toSvg } = await import('html-to-image');
   const bounds = { ...getRectOfNodes(nodes) };
   const copy = legend ? placeLegend(legend, viewport, bounds) : undefined;
+  const restore = inlineSvgStyles(viewport);
   try {
     await renderImage(format, viewport, bounds, fileName, toPng, toSvg, scale);
   } finally {
+    restore();
     copy?.remove();
   }
+}
+
+/** What the stylesheet may set on the shapes and labels inside an SVG. */
+const SVG_STYLES = [
+  'display', 'visibility', 'opacity', 'color',
+  'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'paint-order',
+  'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline',
+];
+
+/**
+ * Writes the computed style of everything inside the viewport's SVGs (the
+ * connections and their labels) inline, and returns what undoes it.
+ * html-to-image copies an <svg> whole, with its own computed style but not its
+ * descendants': in the image, which has no stylesheet, a line would lose its
+ * stroke and a label's background turn black. The page looks the same meanwhile.
+ */
+function inlineSvgStyles(viewport: HTMLElement): () => void {
+  // All read before any is written, so the browser computes the styles once.
+  const read = Array.from(viewport.querySelectorAll<SVGElement>('svg *'))
+    .filter((element) => element instanceof SVGElement)
+    .map((element) => {
+      const computed = getComputedStyle(element);
+      return { element, values: SVG_STYLES.map((name) => [name, computed.getPropertyValue(name)] as const) };
+    });
+  const undo: (() => void)[] = [];
+  for (const { element, values } of read) {
+    const { style } = element;
+    for (const [name, value] of values) {
+      const before = style.getPropertyValue(name);
+      const priority = style.getPropertyPriority(name);
+      style.setProperty(name, value, priority);
+      const written = style.getPropertyValue(name);
+      undo.push(() => {
+        // Changed meanwhile (React drew it again): the newer value stays.
+        if (style.getPropertyValue(name) !== written) return;
+        if (before) style.setProperty(name, before, priority);
+        else style.removeProperty(name);
+      });
+    }
+  }
+  return () => undo.forEach((step) => step());
 }
 
 /** Puts a copy of the legend into the viewport at the diagram's bottom right and grows `bounds` to take it in. */
@@ -159,18 +202,23 @@ export async function renderPreviewPng(viewport: HTMLElement, maxBytes: number):
   const bounds = drawnBounds(viewport);
   if (!bounds) return undefined;
   const { toPng } = await import('html-to-image');
-  for (const factor of [1, 0.5]) {
-    const width = PREVIEW_WIDTH * factor;
-    const height = PREVIEW_HEIGHT * factor;
-    const { zoom, x, y } = previewTransform(bounds, width, height, PADDING * factor);
-    const url = await toPng(viewport, {
-      backgroundColor: paperColor(),
-      width,
-      height,
-      pixelRatio: 1,
-      style: { width: `${width}px`, height: `${height}px`, transform: `translate(${x}px, ${y}px) scale(${zoom})`, transformOrigin: '0 0' },
-    });
-    if (dataUrlBytes(url) <= maxBytes) return url;
+  const restore = inlineSvgStyles(viewport);
+  try {
+    for (const factor of [1, 0.5]) {
+      const width = PREVIEW_WIDTH * factor;
+      const height = PREVIEW_HEIGHT * factor;
+      const { zoom, x, y } = previewTransform(bounds, width, height, PADDING * factor);
+      const url = await toPng(viewport, {
+        backgroundColor: paperColor(),
+        width,
+        height,
+        pixelRatio: 1,
+        style: { width: `${width}px`, height: `${height}px`, transform: `translate(${x}px, ${y}px) scale(${zoom})`, transformOrigin: '0 0' },
+      });
+      if (dataUrlBytes(url) <= maxBytes) return url;
+    }
+  } finally {
+    restore();
   }
   return undefined;
 }

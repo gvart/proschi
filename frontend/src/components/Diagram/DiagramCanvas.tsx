@@ -1,5 +1,6 @@
+import { useCallback, useMemo, useState } from 'react';
 import ReactFlow, { Background, BackgroundVariant, Controls, Panel, ReactFlowProvider } from 'reactflow';
-import type { Edge, EdgeTypes, Node } from 'reactflow';
+import type { Edge, EdgeTypes, Node, NodeChange } from 'reactflow';
 import 'reactflow/dist/style.css';
 import ComponentNode from '../Canvas/ComponentNode';
 import GroupNode from '../Canvas/GroupNode';
@@ -36,12 +37,31 @@ interface DiagramCanvasProps {
   legend?: LegendEntry[];
 }
 
+type Size = { width: number; height: number };
+
+/**
+ * `nodes` with the size React Flow measured for each. It hides a node that
+ * comes without one until it has measured it again, so a canvas whose nodes
+ * change on every frame (the load on /break/) would stay blank.
+ */
+function useMeasured(nodes: Node[]): { nodes: Node[]; onNodesChange: (changes: NodeChange[]) => void } {
+  const [sizes, setSizes] = useState<ReadonlyMap<string, Size>>(new Map());
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    const measured = changes.flatMap((c) => (c.type === 'dimensions' && c.dimensions ? [[c.id, c.dimensions] as const] : []));
+    if (measured.length > 0) setSizes((before) => new Map([...before, ...measured]));
+  }, []);
+  const sized = useMemo(() => nodes.map((n) => (sizes.has(n.id) ? { ...n, ...sizes.get(n.id) } : n)), [nodes, sizes]);
+  return { nodes: sized, onNodesChange };
+}
+
 function Canvas({ nodes, edges, compact, fitKey, still, fitDuration, edgeTypes, legend }: DiagramCanvasProps) {
   useFitOnChange(`${nodes.map((n) => n.id).join('|')}#${fitKey ?? ''}`, { duration: fitDuration });
+  const measured = useMeasured(nodes);
 
   return (
     <ReactFlow
-      nodes={nodes}
+      nodes={measured.nodes}
+      onNodesChange={measured.onNodesChange}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes ?? ROUTED_EDGE_TYPES}
